@@ -604,7 +604,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const t=TOWERS[tower].box.getCenter(new THREE.Vector3()),v=THREE.MathUtils.degToRad(camera.fov/2),h=Math.atan(Math.tan(v)*camera.aspect),half=Math.min(v,h);
   const wide=camera.aspect>1.2,theta=Math.atan2(c.x-t.x,c.z-t.z)+.55,distance=Math.hypot(s.x,s.z)/2/Math.tan(half)*(wide?.95:1.42);
   const target=new THREE.Vector3(c.x,floorTop(floor)+.6,c.z);
-  if(wide)target.addScaledVector(new THREE.Vector3(Math.cos(theta),0,-Math.sin(theta)),-distance*.09);   // panel on the left
+  if(wide&&!touch())target.addScaledVector(new THREE.Vector3(Math.cos(theta),0,-Math.sin(theta)),-distance*.09);   // panel on the left
   return {target,phi:.61,theta,distance};
  }
  // The overview camera stops ~40 m from its target; a single apartment needs it closer, only while it is shown.
@@ -675,11 +675,17 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const c=inside&&interior.finish?.doors;if(!c)return;
   for(const m of buildingMaterials)if(/SOSNA_GORIZONTAL/.test(m.name||'')){doorSaved.set(m,m.color.clone());m.color.set(c)}
  }
+ const touch=()=>document.documentElement.classList.contains('is-touch'),hideUI=on=>document.body.classList.toggle('ui-hidden',on&&inside&&touch());
+ // Phones and tablets (css/touch.css): the way in and out of the flat, and a button that brings the hidden panels back.
+ const bar=document.createElement('div');bar.className='apt-bar';
+ bar.innerHTML='<button type="button" class="apt-enter" data-inside>Войти в квартиру</button><button type="button" class="apt-exit" data-inside aria-label="Выйти из квартиры">← Выйти</button><button type="button" class="apt-menu" aria-label="Показать или скрыть меню"><i></i></button>';
+ for(const type of ['pointerdown','pointerup'])bar.addEventListener(type,e=>e.stopPropagation());   // not a tap on the scene
+ bar.querySelector('.apt-menu').addEventListener('click',()=>hideUI(!document.body.classList.contains('ui-hidden')));host.append(bar);
  function setInside(on,fly=true){
   if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);
   const cove=aptModel?.getObjectByName('finish-cove');if(cove)cove.visible=on;tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
-  clearTimeout(tighten);walker.enable(on);document.body.classList.toggle('is-walking',on);if(on)walkMap();else walkKey='';
+  clearTimeout(tighten);walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on);if(on)walkMap();else walkKey='';
   if(on){
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
@@ -736,6 +742,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const eye=new THREE.Vector3(hit.point.x,floorTop(floor)+.01+EYE,hit.point.z);   // no way on foot (a loggia behind its glazing): jump
   dissolve.run(()=>views.flyTo(eyePose(eye,controls.target.clone().sub(camera.position)),{view:'explorer',duration:0,guard:false}));
  }
+ const typeName=t=>(touch()?t.replace(/\.?\s*КВ\./i,''):t).replace(/"([^"]+)"/,'«$1»');
  let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight});   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
  function pickApartment(i){
   const a=floorData?.apartments[i];if(state!=='floor'&&state!=='apartment'||!a)return;
@@ -767,14 +774,14 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   if(sheet?.floors.length>1)info.append(el('div','explorer-floor-type',`Одна планировка на этажах ${sheet.floors.join(', ')} (лист ${sheet.sheet})`));
   if(floorData){const list=el('div','explorer-info-apartments');
    floorData.apartments.forEach((a,i)=>{const row=el('div','explorer-apt-item');
-    row.append(el('span','explorer-apt-type',a.type.replace(/"([^"]+)"/,'«$1»')),el('span','explorer-apt-badge',a.model?'3D':'скоро'),
+    row.append(el('span','explorer-apt-type',typeName(a.type)),el('span','explorer-apt-badge',a.model?'3D':'скоро'),
      el('span','explorer-apt-area',`${a.area.toLocaleString('ru-RU',{minimumFractionDigits:1})} м²`));
     row.dataset.apt=i;row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-pressed',String(apt===a));row.style.cursor='pointer';
     row.title=a.model?'Показать квартиру в 3D':'3D-модель готовится';if(!a.model)row.classList.add('is-unavailable');if(i===zoneHover)row.classList.add('is-hover');
     list.append(row)});
    info.append(list);
-   if(floorData.reconstruction&&!apt)info.append(el('div','explorer-info-note',floorData.reconstruction+'.'));
-   if(note)info.append(el('div','explorer-info-note',note));
+   if(floorData.reconstruction&&!apt)info.append(el('div','explorer-info-note',touch()?'Перегородки — реконструкция по листу.':floorData.reconstruction+'.'));
+   if(note)info.append(el('div','explorer-info-note',touch()&&apt?.reconstructed?'Перегородки — реконструкция по листу.':note));
    if(state==='floor'&&!apt)info.append(el('div','explorer-info-hint','Выберите квартиру — в списке или на плане'));
    if(apt?.inside&&aptModel){const b=el('button','explorer-back-btn explorer-inside-btn',inside?'Вид сверху':'Вид изнутри');b.type='button';b.dataset.inside='';
     info.append(b);if(inside)info.append(el('div','explorer-info-hint',coarse.matches?'Ведите пальцем — осмотреться · кружок внизу — идти · касание пола — дойти':'W A S D или стрелки — идти, Shift — быстрее · тяните мышью — осмотреться · клик по полу — дойти'))}
@@ -813,7 +820,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   return box;
  }
  function goTour(i){
-  const p=(twin?.tour||apt?.tour)?.[i];if(!p||!inside)return;   // the twin's tour, else the floor data's (tools/apartments/make_tours.py)
+  const p=(twin?.tour||apt?.tour)?.[i];if(!p||!inside)return;hideUI(true);   // the twin's tour, else the floor data's (tools/apartments/make_tours.py)
   walker.stop();
   const e=objToScene(p.eye[0]/1000,p.eye[1]/1000,EYE),l=objToScene(p.look[0]/1000,p.look[1]/1000,EYE);
   dissolve.run(()=>views.flyTo(eyePose(e,l.sub(e),(p.look_down_deg||0)*Math.PI/180),{view:'explorer',duration:0,guard:false}));
@@ -831,9 +838,9 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const crumbs=document.getElementById('explorer-crumbs');
   if(crumbs){
    const parts=[`<button type="button" class="explorer-crumb" data-crumb="towers">Башни</button>`];
-   if(tower)parts.push(`<button type="button" class="explorer-crumb" data-crumb="tower">Башня ${TOWERS[tower].label}</button>`);
+   if(tower)parts.push(`<button type="button" class="explorer-crumb" data-crumb="tower">${touch()?'':'Башня '}${TOWERS[tower].label}</button>`);
    if(floor!=null)parts.push(apt?`<button type="button" class="explorer-crumb" data-crumb="floor">Этаж ${floor}</button>`:`<span class="explorer-crumb" data-crumb="floor">Этаж ${floor}</span>`);
-   if(apt)parts.push(`<span class="explorer-crumb">${apt.type.replace(/"([^"]+)"/,'«$1»')}</span>`);
+   if(apt)parts.push(`<span class="explorer-crumb">${typeName(apt.type)}</span>`);
    crumbs.innerHTML=parts.join('<span class="explorer-crumb-sep" aria-hidden="true">›</span>');
   }
   onState({state,tower,floor});
@@ -871,7 +878,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   else showBand(null);
  }
  let down=null;
- host.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
+ host.addEventListener('pointerdown',e=>{down=e.target.tagName==='CANVAS'?{x:e.clientX,y:e.clientY}:null;   // a tap on a panel is not a tap on the scene behind it
+  if(inside&&touch()&&!document.body.classList.contains('ui-hidden')&&e.target.tagName==='CANVAS'){down=null;hideUI(true)}});   // the first tap on the scene only closes the menu
  host.addEventListener('pointermove',e=>{if(state==='off'||inside||e.buttons)return;
   if(state==='floor'){const z=zoneUnder(e);if(z!==zoneHover)setZoneHover(z);if(z!=null){showBand(null);host.style.cursor='pointer';return}}
   hover(under(e))});

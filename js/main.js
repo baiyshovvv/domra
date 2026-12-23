@@ -106,15 +106,16 @@ function setHour(hour){
 function setDate(date){
  currentDate=date;dateInput.value=isoDate(date);
  const {sunrise,sunset}=sunTimes(date);
- sunTimesLabel.textContent=sunrise&&sunset?`☀ ${fmtHour(sunrise)} – ${fmtHour(sunset)}`:'';
+ sunTimesLabel.textContent=sunrise&&sunset?`☀\uFE0E ${fmtHour(sunrise)} – ${fmtHour(sunset)}`:'';
  setHour(currentHour);
 }
 dateInput.addEventListener('change',()=>{const d=parseDate(dateInput.value);if(d)setDate(d)});
 // The page opens on 21 June (long evening light); this button switches to the sun of the real current day.
 document.getElementById('date-today').addEventListener('click',()=>setDate(parseDate(isoDate(new Date()))));
-function chooseTime(hour){timeAuto=false;timePlay.textContent='▶ Авто';timePlay.setAttribute('aria-pressed','false');setHour(hour)}
+const playText=on=>(on?'Ⅱ':'▶\uFE0E')+(document.documentElement.classList.contains('is-touch')?'':on?' Стоп':' Авто');timePlay.textContent=playText(false);
+function chooseTime(hour){timeAuto=false;timePlay.textContent=playText(false);timePlay.setAttribute('aria-pressed','false');setHour(hour)}
 timeSlider.addEventListener('input',()=>chooseTime(timeSlider.value));
-timePlay.addEventListener('click',()=>{timeAuto=!timeAuto;timePlay.textContent=timeAuto?'Ⅱ Стоп':'▶ Авто';timePlay.setAttribute('aria-pressed',String(timeAuto));});
+timePlay.addEventListener('click',()=>{timeAuto=!timeAuto;timePlay.textContent=playText(timeAuto);timePlay.setAttribute('aria-pressed',String(timeAuto));});
 
 // ── Views and resizing
 let explorer=null;

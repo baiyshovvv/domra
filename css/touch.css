@@ -1,0 +1,102 @@
+/* Phones and tablets (html.is-touch: coarse pointer or a screen up to 700 px, set in index.html). Loaded last.
+   Small controls round the picture; inside a flat everything is hidden but the way out, the menu button and the stick. */
+.apt-bar{display:none}
+.is-touch .apt-bar{display:block}
+.apt-bar button{position:absolute;z-index:14;display:none;align-items:center;justify-content:center;height:40px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ivory);font:500 13px/1 inherit;font-family:inherit;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);touch-action:manipulation;cursor:pointer}
+body[data-explorer-mode="apartment"] .apt-enter{display:flex}
+body[data-explorer-mode="inside"] :is(.apt-exit,.apt-menu){display:flex}
+.apt-bar .apt-enter{left:50%;transform:translateX(-50%);bottom:calc(max(4px,var(--sab)) + 78px);height:46px;padding:0 26px;border-radius:23px;border-color:transparent;background:var(--gold);color:#182b30;font-size:15px;font-weight:600;white-space:nowrap;box-shadow:0 6px 20px #0006}
+.apt-bar .apt-exit{top:max(12px,var(--sat));left:max(12px,var(--sal));padding:0 16px}
+.apt-bar .apt-menu{top:max(12px,var(--sat));right:max(12px,var(--sar));width:40px;padding:0;z-index:26}
+.apt-menu i,.apt-menu i::before,.apt-menu i::after{display:block;width:16px;height:1.5px;background:currentColor;border-radius:1px;transition:transform .2s}
+.apt-menu i{position:relative}.apt-menu i::before,.apt-menu i::after{content:"";position:absolute;left:0}
+.apt-menu i::before{top:-5px}.apt-menu i::after{top:5px}
+body:not(.ui-hidden) .apt-menu i{background:transparent}
+body:not(.ui-hidden) .apt-menu i::before{transform:translateY(5px) rotate(45deg)}
+body:not(.ui-hidden) .apt-menu i::after{transform:translateY(-5px) rotate(-45deg)}
+
+/* Inside */
+.is-touch body.ui-hidden :is(.brand,.time-panel,.bottom-bar,.gallery-link,.explorer-panel){visibility:hidden;opacity:0;pointer-events:none}
+.is-touch body.ui-hidden :is(.explorer-panel,.bottom-bar,.time-panel) *{pointer-events:none}
+.is-touch body[data-explorer-mode="inside"] .brand{display:none}
+.is-touch body[data-explorer-mode="inside"] .time-panel{right:calc(max(12px,var(--sar)) + 48px)}
+.is-touch body[data-explorer-mode="inside"] .explorer-panel{transform:none}
+.is-touch body[data-explorer-mode="inside"] :is(.explorer-toggle-tab,.explorer-inside-btn){display:none}
+.is-touch .walk-stick{left:max(22px,var(--sal));margin-left:0;bottom:calc(max(12px,var(--sab)) + 24px)}
+.is-touch body:not(.ui-hidden) .walk-stick{display:none}
+
+/* Time: a pill, the slider on tap */
+.is-touch .time-panel{width:auto;padding:0;background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:20px;z-index:25;top:max(12px,var(--sat));right:max(12px,var(--sar))}
+.is-touch .time-summary{display:inline-flex;gap:6px;min-height:0;height:34px;padding:0 12px;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:17px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.is-touch :is(.time-desktop-label,.time-marks){display:none}
+.is-touch .time-pill-icon{display:inline-block;font-size:12px;color:var(--gold)}
+.is-touch .time-pill{pointer-events:none}   /* a tap on <output> itself does not open <details> */
+.is-touch .time-clock{font-size:13px;font-weight:500}
+.is-touch .time-panel[open]>.time-backdrop{display:block;position:fixed;inset:0;z-index:98}
+.is-touch .time-dropdown{display:none;position:absolute;top:calc(100% + 8px);right:0;width:250px;max-width:calc(100vw - 24px);padding:10px 14px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);z-index:99}
+.is-touch .time-panel[open]>.time-dropdown{display:block}
+.is-touch .time-play{min-width:44px;min-height:40px;padding:0}
+
+/* Bottom row: the views and the gear side by side */
+.is-touch .tool{min-height:38px;padding:8px 6px;font-size:12px}
+.is-touch .view-controls{padding:3px;gap:2px;border-radius:12px}
+.is-touch .view-controls .tool{border-radius:9px}
+.is-touch .material-control .tool{min-height:44px;min-width:44px;padding:0;justify-content:center;border-radius:12px}
+.is-touch .material-control .tool-text{display:none}
+.is-touch body[data-explorer]:not([data-explorer="off"]) .gallery-link{display:none}
+
+body:has(.quality-menu[open]) .apt-enter{visibility:hidden}
+
+/* Panel: names and areas only */
+.is-touch :is(.explorer-eyebrow,.explorer-section-title,.explorer-info-title,.explorer-floor-type,.explorer-info-hint,.explorer-apt-badge,.floor-name,.explorer-inside-btn,.tower-details small){display:none!important}
+.is-touch body[data-explorer] #explorer-info{border:0;background:transparent;padding:0}
+/* rooms to go to, one per line */
+.is-touch .explorer-twin-tour{flex-direction:column;margin-top:0!important}
+.is-touch .explorer-twin-tour .explorer-back-btn{display:block;width:100%;height:auto;min-height:36px;padding:8px 10px!important;text-align:left;font-size:12px!important;line-height:1.25;border-radius:6px;margin:0}
+.is-touch body[data-explorer-mode="inside"] :is(.explorer-info-apartments,.explorer-info-note,#explorer-back,.explorer-header){display:none}
+.is-touch body[data-explorer-mode="inside"] .explorer-twin{margin-top:0!important}
+.is-touch .explorer-info-apartments{margin:0;padding:0;border:0}
+
+@media(max-width:700px){
+ .is-touch body[data-explorer]:not([data-explorer="off"]) .bottom-bar{grid-template-columns:1fr auto}
+ .is-touch body[data-explorer]:not([data-explorer="off"]) .view-controls{grid-row:1;grid-column:1}
+ .is-touch body[data-explorer]:not([data-explorer="off"]) .material-control{grid-row:1;grid-column:2;justify-self:end}
+ .is-touch body[data-explorer]:not([data-explorer="off"]) .brand span{display:none}
+ .is-touch .brand strong{font-size:16px}
+ .is-touch .explorer-panel{width:150px;padding:8px}
+ .is-touch .explorer-toggle-tab{width:28px;height:40px;top:6px}
+ .is-touch body[data-explorer-mode="inside"] .explorer-panel{top:calc(max(12px,var(--sat)) + 52px);max-height:calc(100dvh - 160px)}
+ .is-touch body[data-explorer="floor"] .explorer-apt-item{min-height:36px}
+ .is-touch body[data-explorer="floor"] .explorer-apt-type{font-size:12px}
+ .is-touch body[data-explorer="floor"] .explorer-apt-area{font-size:11px}
+}
+@media(min-width:701px){
+ .is-touch .brand{top:max(16px,var(--sat));left:max(20px,var(--sal))}
+ .is-touch .brand strong{font-size:20px}
+ .is-touch .brand span{display:none}
+ .is-touch .bottom-bar{left:max(20px,var(--sal));right:max(20px,var(--sar));bottom:max(24px,var(--sab));height:44px}
+ .is-touch .view-controls .tool{padding:8px 16px}
+ /* the panel slides off to the left, its tab stays at the edge */
+ .is-touch .explorer-panel{top:64px;bottom:auto;left:0;width:216px;padding:12px 12px 12px max(12px,var(--sal));gap:8px;max-height:calc(100dvh - 150px);border-left:0;border-radius:0 12px 12px 0;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+ .is-touch .explorer-panel.is-collapsed{transform:translateX(-100%)}
+ .is-touch .explorer-toggle-tab{display:flex;right:auto;left:100%;top:8px;border:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0;box-shadow:none}
+ .is-touch .tab-arrow{transform:scaleX(-1)}
+ .is-touch body[data-explorer="floor"] #explorer-floors{flex-direction:row;overflow:auto hidden;max-height:none;padding:0;scrollbar-width:none}
+ .is-touch body[data-explorer="floor"] #explorer-floors::-webkit-scrollbar{display:none}
+ .is-touch body[data-explorer="floor"] .explorer-floor-btn{width:auto;min-width:40px;height:36px;padding:0;justify-content:center}
+ .is-touch .explorer-floor-btn{justify-content:center;height:36px}
+ .is-touch body[data-explorer="tower"] #explorer-floors{max-height:none}
+ .is-touch .explorer-apt-item{padding:9px 10px}
+ .is-touch :is(.explorer-apt-type,.explorer-apt-area){font-size:13px}
+ .is-touch .explorer-back-btn .back-text{display:none}
+ .is-touch body[data-explorer-mode="inside"] .explorer-panel{top:calc(max(12px,var(--sat)) + 52px)}
+ .is-touch body[data-explorer-mode="inside"] .explorer-floors-wrap{display:none}
+}
+@media(min-width:701px) and (max-height:500px){
+ .is-touch .bottom-bar{bottom:max(8px,var(--sab))}
+ .is-touch body[data-explorer]:not([data-explorer="off"]) .brand{display:none}
+ .is-touch .explorer-panel{top:8px;max-height:calc(100dvh - 72px)}
+ .is-touch .apt-bar .apt-enter{bottom:calc(max(8px,var(--sab)) + 54px);height:40px}
+}
+.is-touch .tool-icon{font-size:20px;line-height:1}
+@media(min-width:701px) and (max-height:500px){.is-touch .map-credit{right:auto;left:max(20px,var(--sal));bottom:4px}.is-touch body.is-walking .map-credit{left:auto;right:28px}}
