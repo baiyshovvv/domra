@@ -47,7 +47,7 @@ const stage=createStage(document.querySelector('#three-canvas'));
 const {scene,renderer,camera,controls,visualGroup}=stage;
 const landscape=createLandscape(visualGroup);
 const quality=createQuality({onChange:applyQuality});
-const mountains=createMountains(scene,quality.name==='mobile');
+const mountains=createMountains(scene,quality.name==='mobile'||quality.name==='tablet');
 const outskirts=createOutskirts(visualGroup,landscape.groundMaterial);
 const street=createStreetscape(visualGroup,landscape);
 const materials=createMaterials(nightWindows);
@@ -131,10 +131,10 @@ viewButtons.forEach(b=>b.addEventListener('click',()=>{
 // Quality tier (js/quality.js): pixel ratio, shadow map, frame cap and the focus blur.
 let contactFX=null,carFX=null,vignette=null,still=false;
 function applyQuality(){
- mountains.setMobile(quality.name==='mobile');
- setTreeCells(quality.name==='mobile');
+ mountains.setMobile(quality.name==='mobile'||quality.name==='tablet');
+ setTreeCells(quality.name!=='desktop'&&quality.name!=='show');
  kits.premium.lite=quality.name==='mobile';   // lighter furniture geometry (Codex P4), applied to the next apartment shown
- stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity(quality.name==='mobile'?.45:1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
+ stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity({mobile:.45,tablet:.7}[quality.name]||1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
 }
 function resize(){
  const w=host.clientWidth,h=host.clientHeight;
@@ -191,6 +191,20 @@ loadBuilding(gltf=>{
  const buildingMaterials=new Set(),collect=o=>{if(o.isMesh)[].concat(o.material).forEach(m=>buildingMaterials.add(m))};
  building.traverse(collect);materials.improve(building);building.traverse(collect);visualGroup.add(building);
  const modelBox=new THREE.Box3().setFromObject(building);
+ // Taps, sanitary ware and upholstery inside the flats: half a million triangles that nobody sees from outside (checked by
+ // pixels from the facade, courtyard, terrace and street). Drawn only once a floor is open.
+ const indoorParts=[];building.traverse(o=>{if(o.isMesh&&/METALL-HROM|POVERH_-TKAN|POVERH_-FARFOR|METALL-NERZ|METALL-CINK|GDLM/.test([].concat(o.material)[0].name||''))indoorParts.push(o)});
+ // From outside the facade paint looks the same one-sided, and the window glass (transparent and two-sided: drawn twice)
+ // needs only its outer faces. Together about a tenth of the frame.
+ const glass=[...buildingMaterials].filter(m=>/STEKLO_GOLUBOE/.test(m.name||'')&&m.side===THREE.DoubleSide);
+ for(const m of buildingMaterials)if(/KRASKA-13/.test(m.name||'')){m.side=THREE.FrontSide;m.shadowSide=THREE.DoubleSide;m.needsUpdate=true}
+ let indoor=true;
+ const showIndoor=on=>{
+  if(indoor===on)return;indoor=on;
+  for(const o of indoorParts)o.visible=on;
+  for(const m of glass){m.side=on?THREE.DoubleSide:THREE.FrontSide;m.needsUpdate=true}
+  renderer.shadowMap.needsUpdate=true;
+ };
  landscape.createFacadeLights(modelBox);
  courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
  daylight.onNight(createFacadeLights().setNight);
@@ -200,9 +214,9 @@ loadBuilding(gltf=>{
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
-  onState:({state})=>{if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
+  onState:({state})=>{showIndoor(state==='floor'||state==='apartment');if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
- applyQuality();stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
+ showIndoor(false);applyQuality();stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
   duskHour:()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55),
   onTitle:(title,i,text='')=>{
@@ -213,7 +227,7 @@ loadBuilding(gltf=>{
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
- loaded=true;views.intro();renderer.shadowMap.needsUpdate=true;
+ loaded=true;introEnd=performance.now()+8000;views.intro();renderer.shadowMap.needsUpdate=true;
  viewButtons.forEach(b=>b.disabled=false);
  status.textContent=CAPTIONS.front[1];
  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
@@ -232,6 +246,7 @@ setDate(currentDate);
 if(new URLSearchParams(location.search).has('debug'))window.domra={THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
 
 // ── Render loop, capped at 60 FPS (js/quality.js) and paused when the viewer is off-screen.
+let introEnd=0;   // the opening flight runs while shaders still compile: its slow frames say nothing about the device
 let lastFrame=0,lastSunUpdate=0,sceneVisible=true;
 // Adaptive ambient occlusion: after the model is shown, average the interval between rendered
 // frames over 2 s windows; if it stays above 40 ms (below ~25 FPS against the 30 FPS cap),
@@ -271,7 +286,7 @@ function tick(now){
  if(now-lastFrame<(pause<17?pause*.65:pause-1))return;   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
  // Frame-time watchers see only full-rate frames (an idle gap is not a slow frame).
  const dt=now-lastFrame;
- if(!still&&!wasStill){watchFrameTime(now,dt);if(loaded)quality.watch(now,dt)}
+ if(!still&&!wasStill){watchFrameTime(now,dt);if(loaded&&now>introEnd)quality.watch(now,dt)}
  else if(still&&wasStill&&pause<40&&dt<1000)stillMs=stillMs*.8+dt*.2;   // a slow card redraws the sharp still picture less often
  wasStill=still;lastFrame=now;
  if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;setHour(h);lastSunUpdate=now}

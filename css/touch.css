@@ -102,3 +102,8 @@ body:has(.quality-menu[open]) .apt-enter{visibility:hidden}
 }
 .is-touch .tool-icon{font-size:20px;line-height:1}
 @media(min-width:701px) and (max-height:500px){.is-touch .map-credit{right:auto;left:max(20px,var(--sal));bottom:4px}.is-touch body.is-walking .map-credit{left:auto;right:28px}}
+
+/* Blurring what is behind a panel makes the phone re-blur the moving 3D picture every frame: solid panels instead */
+.is-touch{--panel:#0e1a20eb}
+.is-touch :is(.time-dropdown,.quality-dropdown){background:#0e1a20}   /* these open over other panels */
+.is-touch :is(.time-panel,.time-summary,.time-dropdown,.view-controls,.quality-summary,.quality-dropdown,.explorer-panel,.explorer-toggle-tab,.apt-bar button){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
