@@ -162,7 +162,7 @@ export function createSurroundings(group){
   addStrip(shoulder,[joint.p[0]-radius-2,joint.p[1]],[joint.p[0]+radius+2,joint.p[1]],2*(radius+2),-.023);
   addStrip(carriage,[joint.p[0]-radius,joint.p[1]],[joint.p[0]+radius,joint.p[1]],2*radius,-.005);
  }
- const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x54575a,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xd9d6cc,'street markings',4]];
+ const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x54575a,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4]];
  for(const [buffer,color,name,layer] of roadSpecs){
   if(!buffer.position.length)continue;
   const mesh=meshFrom(buffer,groundLayer(worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide})),layer));

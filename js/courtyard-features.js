@@ -60,6 +60,20 @@ function glowTexture(){
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
 }
 
+// 512x512 concentric water ripple bump texture for the fountain basin.
+function waterRippleTexture(){
+ const S=512,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+ g.fillStyle='#808080';g.fillRect(0,0,S,S);
+ for(let r=12;r<S/2;r+=11){
+  const a=.18+.18*Math.sin(r*.24);
+  g.strokeStyle=`rgba(230,242,248,${a})`;g.lineWidth=3.5;
+  g.beginPath();g.arc(S/2,S/2,r,0,Math.PI*2);g.stroke();
+  g.strokeStyle=`rgba(42,56,66,${a*.75})`;g.lineWidth=2;
+  g.beginPath();g.arc(S/2,S/2,r+4,0,Math.PI*2);g.stroke();
+ }
+ const tex=new THREE.CanvasTexture(c);tex.anisotropy=4;return tex;
+}
+
 export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,lamps}){
  const dummy=new THREE.Object3D();
  const add=(mesh,shadow=true,parent=group)=>{mesh.castShadow=shadow;mesh.receiveShadow=true;parent.add(mesh);return mesh};
@@ -72,12 +86,16 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
 //    to a 5 m basin with a 0.7 m rim, the size measured against people and benches in render-15.
  const fountain=new THREE.Group();fountain.position.set(cx,0,cz);fountain.scale.set(.7,.95,.7);group.add(fountain);
  const addF=(mesh,shadow=true)=>add(mesh,shadow,fountain);
- const water=new THREE.MeshStandardMaterial({color:0x3f7389,roughness:.05,metalness:.1,envMapIntensity:1.7,transparent:true,opacity:.9,emissive:0x2aa6d8,emissiveIntensity:0});
+ const rippleTex=waterRippleTexture();
+ const water=new THREE.MeshStandardMaterial({color:0x3b7186,bumpMap:rippleTex,bumpScale:.035,roughness:.07,metalness:.14,envMapIntensity:1.75,transparent:true,opacity:.92,emissive:0x6bc2d6,emissiveIntensity:0});
  const rim=new THREE.Mesh(new THREE.TorusGeometry(3.3,.3,10,72),stone);rim.rotation.x=Math.PI/2;rim.position.set(0,.45,0);addF(rim);
  const wall=new THREE.Mesh(new THREE.CylinderGeometry(3.32,3.4,.5,72,1,true),stone);wall.position.set(0,.25,0);addF(wall);
  const pool=new THREE.Mesh(new THREE.CircleGeometry(3.25,72),water);pool.rotation.x=-Math.PI/2;pool.position.set(0,.38,0);addF(pool,false);
  const drum=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.42,40),stone);drum.position.set(0,.5,0);addF(drum);
  const drumWater=new THREE.Mesh(new THREE.CircleGeometry(.66,32),water);drumWater.rotation.x=-Math.PI/2;drumWater.position.set(0,.72,0);addF(drumWater,false);
+ // Warm evening basin glow ring (emissive/additive, 0 extra PointLights).
+ const basinGlowMat=new THREE.MeshBasicMaterial({map:glowTexture(),color:0xffcf87,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+ const basinGlow=new THREE.Mesh(new THREE.PlaneGeometry(6.1,6.1),basinGlowMat);basinGlow.rotation.x=-Math.PI/2;basinGlow.position.set(0,.405,0);addF(basinGlow,false);
 
  const jetMat=waterJetMaterial(.62,7),arcMat=waterJetMaterial(.5,6);
  const crownCurve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(.42,.72,0),new THREE.Vector3(.95,3.3,0),new THREE.Vector3(1.75,.4,0));
@@ -163,10 +181,10 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
  const pergolaLight=new THREE.PointLight(0xffc98a,0,8,1.8);pergolaLight.position.copy(polar(R-.6,PA,2.6));group.add(pergolaLight);
 
  function setNight(s){
-  water.emissiveIntensity=.5*s;jetMat.uniforms.uNight.value=arcMat.uniforms.uNight.value=foamMat.uniforms.uNight.value=s;
+  water.emissiveIntensity=.42*s;basinGlowMat.opacity=.55*s;jetMat.uniforms.uNight.value=arcMat.uniforms.uNight.value=foamMat.uniforms.uNight.value=s;
   ledMat.emissiveIntensity=3*s;lensMat.emissiveIntensity=.1+3.4*s;poolMat.opacity=.5*s;
   fountainLight.intensity=9*s;pergolaLight.intensity=7*s;
  }
- function update(seconds){time.value=seconds%1000}
+ function update(seconds){time.value=seconds%1000;pool.rotation.z=seconds*.08;drumWater.rotation.z=-seconds*.12}
  return {setNight,update};
 }

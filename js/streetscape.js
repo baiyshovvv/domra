@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createTrees} from './trees.js';
-import {groundLayer} from './detail-noise.js';
+import {groundLayer,asphaltTextures} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
 import {createCars} from './cars.js';
 
@@ -43,10 +43,10 @@ export function createStreetscape(group,landscape){
   // Bay lines every 2.5 m and the line at the back of the bays.
   for(let u=R.bay[0];u<=R.bay[1]+1e-6;u+=2.5)box(R,parts.paint,u-.05,u+.05,R.walk+.15,R.bays,.02,.032);
   box(R,parts.paint,R.bay[0],R.bay[1],R.bays-.05,R.bays+.05,.02,.032);
-  // Cars: about two bays in three taken, nose to the walk (render-14).
-  for(let u=R.bay[0];u+2.5<=R.bay[1]+1e-6;u+=2.5)if(r()<.66){
-   const [x,z]=R.P(u+1.25+(r()-.5)*.2,R.walk+2.6+(r()-.5)*.25),[fx,fz]=R.P(0,-1),[ox,oz]=R.P(0,0);
-   cars.push([x,z,Math.atan2(-(fz-oz),fx-ox)+(r()-.5)*.04]);
+  // Cars: ~50% of bays occupied for realism & lower GPU load, subtle natural yaw/position jitter.
+  for(let u=R.bay[0];u+2.5<=R.bay[1]+1e-6;u+=2.5)if(r()<.50){
+   const [x,z]=R.P(u+1.25+(r()-.5)*.22,R.walk+2.6+(r()-.5)*.24),[fx,fz]=R.P(0,-1),[ox,oz]=R.P(0,0);
+   cars.push([x,z,Math.atan2(-(fz-oz),fx-ox)+(r()-.5)*.08]);
   }
   // Storefront bed: soil strips between entrance gaps, white flowers, round shrubs, a young tree in every other bed.
   let k=0;
@@ -66,14 +66,16 @@ export function createStreetscape(group,landscape){
   // Lamps on the hedge line, head reaching over the bays.
   for(let u=R.u0+EXIT+8;u<R.u1-EXIT-2;u+=13){const [x,z]=R.P(u,R.kerb+.6),[hx,hz]=R.P(u,R.kerb-.1);lamps.push([x,z,hx-x,hz-z])}
  }
+ const asp=asphaltTextures();
  const mats={
-  asphalt:groundLayer(new THREE.MeshStandardMaterial({color:0x4b5053,roughness:.93}),4),
+  asphalt:groundLayer(new THREE.MeshStandardMaterial({map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92}),4),
   kerb:new THREE.MeshStandardMaterial({color:0xcfc8bc,roughness:.85}),
   soil:snowOn(new THREE.MeshStandardMaterial({color:0x4a4a3c,roughness:1}),{cover:.95,scale:3}),
-  paint:groundLayer(new THREE.MeshStandardMaterial({color:0xe8e5dc,roughness:.8}),5)
+  paint:groundLayer(new THREE.MeshStandardMaterial({color:0xcac5bb,roughness:.88}),5)
  };
  for(const [key,list] of Object.entries(parts)){
   const mesh=new THREE.Mesh(mergeGeometries(list),mats[key]);mesh.receiveShadow=true;mesh.castShadow=key==='kerb';root.add(mesh);
+  if(key==='asphalt'){const p=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getZ(i))}   // metres, as on the driveway: a box's own UV stretched the grain
   list.forEach(g=>g.dispose());
  }
  // Instanced planting: one smooth blob shape for hedge, shrubs and pines; small flower heads.
@@ -87,7 +89,7 @@ export function createStreetscape(group,landscape){
  for(const [x,z,rad,h] of hedge)put(x,h*.55+.08,z,rad*1.25,h*.62,rad*1.25,0x46613f,.05);   // spreading juniper, blue-green
  for(const [x,z,rad] of shrubs)put(x,rad*.9+.12,z,rad,rad*.95,rad,0x5f8048,.06);
  for(const [x,z,rad] of pines)put(x,rad*1.05+.1,z,rad,rad*1.15,rad,0x2f4a36,.04);   // round mountain pine (render-14)
- green.castShadow=true;green.receiveShadow=true;root.add(green);
+ green.castShadow=false;green.receiveShadow=true;root.add(green);
  const petals=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),flowers.length);
  flowers.forEach(([x,z,y],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(r(),r()*6,0);const t=.7+r()*.6;dummy.scale.set(t,t*.7,t);dummy.updateMatrix();
   petals.setMatrixAt(i,dummy.matrix);petals.setColorAt(i,c.setHex(r()<.82?0xf6f4ee:0xdfe7cf))});

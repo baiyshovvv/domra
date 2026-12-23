@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {createCourtyardFeatures} from './courtyard-features.js';
 import {createTrees} from './trees.js';
-import {groundLayer} from './detail-noise.js';
+import {createCars} from './cars.js';
+import {groundLayer,asphaltTextures,contactShadowTexture} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
 
 // Plan frame: w = metres west of the north-east tower's yard wall, n = metres north of the
@@ -18,7 +19,7 @@ const WALL=2.6,KX=1.03,KZ=1.1;
 
 function paverTexture(relief=false,fan=false){
  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
- g.fillStyle=relief?'#363636':'#817e78';g.fillRect(0,0,512,512);
+ g.fillStyle=relief?'#2e2e2e':'#75726b';g.fillRect(0,0,512,512);
  let s=7;const r=()=>{s=(s*16807)%2147483647;return s/2147483647};
  if(fan){
   // Wedges are laid in staggered radial courses around the fountain.
@@ -26,24 +27,51 @@ function paverTexture(relief=false,fan=false){
    const inner=ring*45,outer=inner+44,n=Math.max(12,Math.round((inner+outer)*Math.PI/54));
    for(let i=0;i<n;i++){
     const a0=(i+(ring%2)*.5)/n*Math.PI*2,a1=(i+1+(ring%2)*.5)/n*Math.PI*2;
-    const t=relief?180+Math.floor(r()*24):158+Math.floor(r()*37);
-    g.fillStyle=relief?`rgb(${t},${t},${t})`:`rgb(${t},${t-5},${t-12})`;
-    g.beginPath();g.arc(256,256,outer, a0+.007,a1-.007);g.arc(256,256,inner+2,a1-.007,a0+.007,true);g.closePath();g.fill();
+    const t=relief?174+Math.floor(r()*34):148+Math.floor(r()*48),w=Math.floor((r()-.5)*10);
+    g.fillStyle=relief?`rgb(${t},${t},${t})`:`rgb(${t+w},${t-4+Math.floor(w*.5)},${t-12})`;
+    g.beginPath();g.arc(256,256,outer,a0+.008,a1-.008);g.arc(256,256,inner+2.2,a1-.008,a0+.008,true);g.closePath();g.fill();
    }
   }
  }else{
-  // 2 m x 2 m repeat, 0.5 x 0.25 m stones with offset joints.
+  // 2 m x 2 m repeat, 0.5 x 0.25 m stones with offset joints and subtle tonal variation.
   for(let row=0;row<8;row++){const off=row%2?64:0;
    for(let col=-1;col<5;col++){const x=col*128+off,y=row*64;
-    const t=relief?177+Math.floor(r()*28):165+Math.floor(r()*36);
-    g.fillStyle=relief?`rgb(${t},${t},${t})`:`rgb(${t},${t-5},${t-12})`;
-    g.fillRect(x+2,y+2,124,60);
-    if(!relief){g.fillStyle='rgba(255,255,255,.08)';g.fillRect(x+3,y+3,120,2)}
+    const t=relief?172+Math.floor(r()*36):152+Math.floor(r()*46),w=Math.floor((r()-.5)*12);
+    g.fillStyle=relief?`rgb(${t},${t},${t})`:`rgb(${t+w},${t-4+Math.floor(w*.5)},${t-12})`;
+    g.fillRect(x+2.5,y+2.5,123,59);
+    if(!relief){
+     g.fillStyle='rgba(255,252,246,.09)';g.fillRect(x+3,y+3,121,2);
+     g.fillStyle='rgba(36,33,28,.12)';g.fillRect(x+3,y+59.5,121,2);
+    }
    }}
+ }
+ if(!relief){
+  for(let i=0;i<1800;i++){const v=r()<.5?'rgba(255,255,255,.045)':'rgba(25,22,18,.055)';g.fillStyle=v;g.fillRect(r()*512,r()*512,2,2)}
  }
  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  if(relief)tex.colorSpace=THREE.NoColorSpace;
  return tex;
+}
+
+// 512x512 procedural EPDM rubber granule texture + roughnessMap for playgrounds.
+function epdmTextures(baseHex,speckleA,speckleB,seed=19){
+ const S=512;let s=seed;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
+ const mc=document.createElement('canvas');mc.width=mc.height=S;const mg=mc.getContext('2d');
+ const rc=document.createElement('canvas');rc.width=rc.height=S;const rg=rc.getContext('2d');
+ mg.fillStyle=baseHex;mg.fillRect(0,0,S,S);
+ rg.fillStyle='#ececec';rg.fillRect(0,0,S,S);
+ for(let i=0;i<24;i++){
+  mg.fillStyle=r()<.5?'rgba(255,244,232,0.04)':'rgba(40,26,18,0.05)';
+  mg.beginPath();mg.arc(r()*S,r()*S,25+r()*65,0,Math.PI*2);mg.fill();
+ }
+ for(let i=0;i<7000;i++){
+  const x=r()*S,y=r()*S,sz=1.2+r()*1.8,rv=224+Math.floor(r()*24);
+  mg.fillStyle=r()<.5?speckleA:speckleB;mg.fillRect(x,y,sz,sz);
+  rg.fillStyle=`rgb(${rv},${rv},${rv})`;rg.fillRect(x,y,sz,sz);
+ }
+ const map=new THREE.CanvasTexture(mc);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(6,6);map.anisotropy=4;
+ const roughnessMap=new THREE.CanvasTexture(rc);roughnessMap.wrapS=roughnessMap.wrapT=THREE.RepeatWrapping;roughnessMap.repeat.set(6,6);roughnessMap.anisotropy=4;
+ return {map,roughnessMap};
 }
 
 function foliageTexture(){
@@ -154,20 +182,30 @@ export function createCourtyard(group,box){
    flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(petals[Math.floor(rand()*petals.length)]));fi++;
   }
  }
- shrubs.count=si;flowers.count=fi;add(shrubs);add(flowers,false);onSeason(s=>{flowers.visible=s.leaf.value>.5});
+ shrubs.count=si;flowers.count=fi;add(shrubs,false);add(flowers,false);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
- // Columnar evergreens in planters flank the tower doors on ГП-5 and the mouth of the north strip.
+ // Columnar evergreens (thujas) in planters flank the tower doors on ГП-5 and the mouth of the north strip.
  // The door pairs stand 3 m either side of the door (owner, 2026-11-17: at 1.5 m they hid the entrances).
  const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>at(w,n));
- const potMat=new THREE.MeshStandardMaterial({color:0xaaa398,roughness:.9});
- const coniferMat=snowOn(new THREE.MeshStandardMaterial({color:0x355b3c,roughness:1}));
- const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.4,.32,.65,10),potMat,planters.length);
- const conifers=new THREE.InstancedMesh(new THREE.ConeGeometry(.56,2.8,8,3),coniferMat,planters.length);
+ const potMat=new THREE.MeshStandardMaterial({color:0x4a4c4b,roughness:.82});
+ const coniferMat=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}));
+ const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.42,.34,.68,12),potMat,planters.length);
+ const conifers=new THREE.InstancedMesh(shrubGeo,coniferMat,planters.length*4);
+ const thujaPalette=[0x2c4d36,0x355c3e,0x3f6845,0x274430];
+ let ci=0;
  planters.forEach(([x,z],i)=>{
-  dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(1,1,1);dummy.position.set(x,.4,z);dummy.updateMatrix();pots.setMatrixAt(i,dummy.matrix);
-  dummy.position.y=2.03;dummy.scale.set(.8+rand()*.2,1,.8+rand()*.2);dummy.updateMatrix();conifers.setMatrixAt(i,dummy.matrix);
+  dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(1,1,1);dummy.position.set(x,.36,z);dummy.updateMatrix();pots.setMatrixAt(i,dummy.matrix);
+  const layers=[[1.18,.48,.62],[1.78,.41,.66],[2.38,.31,.62],[2.90,.20,.52]];
+  for(const [y,rx,ry] of layers){
+   const k=.88+rand()*.22;
+   dummy.position.set(x+(rand()-.5)*.06,y,z+(rand()-.5)*.06);
+   dummy.rotation.set((rand()-.5)*.15,rand()*6.28,(rand()-.5)*.15);
+   dummy.scale.set(rx*k,ry*k,rx*k);dummy.updateMatrix();
+   conifers.setMatrixAt(ci,dummy.matrix);
+   conifers.setColorAt(ci++,new THREE.Color(thujaPalette[Math.floor(rand()*thujaPalette.length)]).multiplyScalar(.88+rand()*.24));
+  }
  });
- add(pots);add(conifers);
+ add(pots,false);add(conifers,true);
 
  // ── Benches round the fountain, backs to the planted corners (render-15)
  const wood=new THREE.MeshStandardMaterial({color:0xa9805d,roughness:.75});
@@ -185,20 +223,21 @@ export function createCourtyard(group,box){
  }
  add(benchSeats);add(benchBacks);add(benchLegs);
 
- // ── Playgrounds (ГП-5, item 4): the north strip 10.6 x 17.4 m along the north-east tower with
- //    the play towers, bridge and spiral tube slide (render-06, 10), and the west pad 16.3 x 8.3 m.
- const rubber=new THREE.MeshStandardMaterial({color:0xc27a5e,roughness:.95});
- const rubber2=new THREE.MeshStandardMaterial({color:0x7f9a6a,roughness:.95});
+ // ── Playgrounds (ГП-5, item 4): EPDM rubber granule coating in muted terracotta-sand & sage-olive.
+ const epdmMain=epdmTextures('#a8725a','rgba(222,188,162,0.34)','rgba(92,54,40,0.30)',19);
+ const epdmSpot=epdmTextures('#718563','rgba(176,196,158,0.30)','rgba(58,74,48,0.28)',37);
+ const rubber=new THREE.MeshStandardMaterial({map:epdmMain.map,roughnessMap:epdmMain.roughnessMap,roughness:.95});
+ const rubber2=new THREE.MeshStandardMaterial({map:epdmSpot.map,roughnessMap:epdmSpot.roughnessMap,roughness:.95});
  const pads=[[4.6,17.1,15.2,34.5],[15.5,4.5,31.8,12.8]].map(([w0,n0,w1,n1])=>{const [x,z]=at(w0,n0);return [x,z,dw(w1-w0),dn(n1-n0)]});
  const rubberPads=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.08,1),rubber,pads.length);
  pads.forEach(([x,z,w,d],i)=>{dummy.rotation.set(0,0,0);dummy.position.set(x+w/2,.06,z+d/2);dummy.scale.set(w,1,d);dummy.updateMatrix();rubberPads.setMatrixAt(i,dummy.matrix)});
  add(rubberPads,false);
  const [px,pz]=at(9.9,26.5);
  const softSpots=new THREE.InstancedMesh(new THREE.CircleGeometry(1,40),rubber2,3);
- [[px+2.2,pz+3.6,2.2],[px-2.2,pz-5.4,1.6],[...at(21.6,7.4),2.3]].forEach(([x,z,r],i)=>{dummy.position.set(x,.105,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(r,r,1);dummy.updateMatrix();softSpots.setMatrixAt(i,dummy.matrix)});
+ [[px+2.2,pz+3.6,2.2],[px-2.2,pz-5.4,1.6],[...at(22.8,7.8),2.3]].forEach(([x,z,r],i)=>{dummy.position.set(x,.105,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(r,r,1);dummy.updateMatrix();softSpots.setMatrixAt(i,dummy.matrix)});
  add(softSpots,false);
  // Timber parts of both play towers and the bridge share one instanced box.
- const playWood=new THREE.MeshStandardMaterial({color:0xcfa892,roughness:.8});
+ const playWood=new THREE.MeshStandardMaterial({color:0xb88f6c,roughness:.8});
  const boxes=[];
  const part=(x,y,z,sx,sy,sz,rx=0,rz=0)=>boxes.push([x,y,z,sx,sy,sz,rx,rz]);
  function playTower(x,z,h){
@@ -213,86 +252,98 @@ export function createCourtyard(group,box){
  const playParts=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),playWood,boxes.length);
  boxes.forEach(([x,y,z,sx,sy,sz,rx,rz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,0,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();playParts.setMatrixAt(i,dummy.matrix)});
  add(playParts);
- const steel=new THREE.MeshStandardMaterial({color:0xb9bfc4,metalness:.75,roughness:.3});
+ const steel=new THREE.MeshStandardMaterial({color:0x8c9296,metalness:.65,roughness:.35});
  const pts=[];for(let i=0;i<=40;i++){const t=i/40,a=t*Math.PI*2.6;pts.push(new THREE.Vector3(px+1.6+Math.cos(a)*1.25+2.0,2.4*(1-t)+.35,pz-2.6+Math.sin(a)*1.25+1.2))}
  pts[0].set(px+2.5,2.4,pz-2.6);
  add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.38,12,false),steel));
 
- // West pad equipment: swings, a climbing cube, a sandbox, springers, two benches and a low
- // fence with an opening towards the fountain. One instanced box mesh, colour per instance.
- const kit=[],KIT={wood:0xb98a62,steel:0x2f4a3f,red:0xc0473a,yellow:0xe0b13c,blue:0x3f78a8,sand:0xd9c49a,stone:0xd0c8bb};
+ // West pad equipment in calm DOMRA eco-palette (warm wood, graphite, muted copper/terracotta, dark forest green).
+ const kit=[],KIT={wood:0xb2835b,graphite:0x343a3a,copper:0xa86446,green:0x2b4d3e,sand:0xd4c3a3};
  const kbox=(x,y,z,sx,sy,sz,c,rx=0,rz=0)=>kit.push([x,y,z,sx,sy,sz,c,rx,rz]);
+ const shadowQuads=[];
+ for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;shadowQuads.push([cx+Math.cos(a)*benchR,cz+Math.sin(a)*benchR,2.2,1.0,-a-Math.PI/2])}
+ for(const [pxp,pzp] of planters)shadowQuads.push([pxp,pzp,1.25,1.25,0]);
  {
   const [x0,z0]=at(15.5,4.5),[x1,z1]=at(31.8,12.8);
-  // Swings: two A-frames, a top bar, chains and seats.
-  const sx=x0+3.6,sz=z1-2.2;
-  for(const dx of [-1.6,1.6])for(const s of [-1,1])kbox(sx+dx,1.15,sz+s*.55,.09,2.4,.09,KIT.steel,s*.24);
-  kbox(sx,2.3,sz,3.4,.1,.1,KIT.steel);
-  for(const dx of [-.7,.7]){for(const c of [-.22,.22])kbox(sx+dx+c,1.4,sz,.03,1.8,.03,KIT.steel);kbox(sx+dx,.48,sz,.55,.05,.22,dx<0?KIT.red:KIT.blue)}
-  // Climbing cube 2.4 m with bars on three levels.
-  const cxk=x0+dw(6.1),czk=z0+dn(2.9);
-  for(const a of [-1.2,1.2])for(const b of [-1.2,1.2])kbox(cxk+a,1.2,czk+b,.08,2.4,.08,KIT.yellow);
-  for(const y of [.8,1.6,2.4])for(const a of [-1.2,1.2]){kbox(cxk,y,czk+a,2.4,.06,.06,KIT.yellow);kbox(cxk+a,y,czk,.06,.06,2.4,KIT.yellow)}
-  kbox(cxk,2.42,czk,2.3,.05,.06,KIT.yellow);kbox(cxk,2.42,czk,.06,.05,2.3,KIT.yellow);
-  // Sandbox with a timber border.
-  const bxk=x1-4.4,bzk=z1-2.4;
+  // Swings: centred in open play space (>=2.4 m from all fences, 4.5 m swing clearance along Z).
+  // Closed symmetrical A-frames: legs meet exactly at crossbar y=H, with horizontal side braces & dual hangers.
+  const sx=x0+3.9,sz=(z0+z1)/2,H=2.35,S=.72,L=Math.hypot(H,S),ang=Math.atan2(S,H),span=1.5;
+  for(const dx of [-span,span]){
+   for(const s of [-1,1])kbox(sx+dx,H/2,sz+s*(S/2),.095,L,.095,KIT.wood,-s*ang);
+   kbox(sx+dx,.68,sz,.07,.07,2*S*(1-.68/H),KIT.graphite);
+   kbox(sx+dx,H,sz,.16,.14,.16,KIT.graphite);
+  }
+  kbox(sx,H,sz,span*2+.36,.10,.10,KIT.graphite);
+  for(const dx of [-.68,.68]){
+   for(const c of [-.24,.24])kbox(sx+dx+c,(H+.52)/2,sz,.022,H-.52,.022,KIT.graphite);
+   kbox(sx+dx,.52,sz,.56,.05,.24,dx<0?KIT.copper:KIT.wood);
+  }
+  // Climbing cube 2.4 m in graphite + warm timber rungs + forest-green accent top bars.
+  const cxk=x0+7.8,czk=z0+dn(3.2);
+  for(const a of [-1.2,1.2])for(const b of [-1.2,1.2])kbox(cxk+a,1.2,czk+b,.085,2.4,.085,KIT.graphite);
+  for(const y of [.8,1.6,2.4])for(const a of [-1.2,1.2]){
+   const c=y>2?KIT.copper:KIT.wood;
+   kbox(cxk,y,czk+a,2.4,.06,.06,c);kbox(cxk+a,y,czk,.06,.06,2.4,c);
+  }
+  kbox(cxk,2.42,czk,2.3,.05,.06,KIT.green);kbox(cxk,2.42,czk,.06,.05,2.3,KIT.green);
+  // Sandbox with a warm timber border.
+  const bxk=x1-4.2,bzk=z1-2.4;
   kbox(bxk,.13,bzk,2.8,.06,2.8,KIT.sand);
   for(const s of [-1,1]){kbox(bxk+s*1.45,.15,bzk,.18,.3,3.08,KIT.wood);kbox(bxk,.15,bzk+s*1.45,2.72,.3,.18,KIT.wood)}
-  // Springers: a stem and a coloured body.
-  [[x1-6.5,z0+1.6,KIT.red],[x1-4.6,z0+1.6,KIT.yellow],[x1-2.7,z0+1.6,KIT.blue]].forEach(([x,z,c])=>{kbox(x,.25,z,.08,.5,.08,KIT.steel);kbox(x,.6,z,.75,.3,.28,c)});
+  // Springers in DOMRA eco-palette (copper, warm wood, forest green).
+  [[x1-6.5,z0+1.6,KIT.copper],[x1-4.6,z0+1.6,KIT.wood],[x1-2.7,z0+1.6,KIT.green]].forEach(([x,z,c])=>{kbox(x,.25,z,.08,.5,.08,KIT.graphite);kbox(x,.6,z,.75,.3,.28,c)});
   // Benches facing the pad from its south edge.
-  for(const x of [x0+9.4,x0+12.4]){kbox(x,.46,z0+.55,1.6,.08,.42,KIT.wood);kbox(x,.75,z0+.33,1.6,.36,.05,KIT.wood);for(const d of [-.7,.7])kbox(x+d,.23,z0+.5,.06,.46,.36,KIT.steel)}
+  for(const x of [x0+9.4,x0+12.4]){
+   kbox(x,.46,z0+.55,1.6,.08,.42,KIT.wood);kbox(x,.75,z0+.33,1.6,.36,.05,KIT.wood);
+   for(const d of [-.7,.7])kbox(x+d,.23,z0+.5,.06,.46,.36,KIT.graphite);
+   shadowQuads.push([x,z0+.55,2.0,.85,0]);
+  }
   // Low fence (0.9 m): posts every ~1.6 m and two rails; open on the east side towards the fountain.
   const sides=[[x0,z0,x1,z0],[x1,z0,x1,z1],[x1,z1,x0,z1],[x0,z1,x0,z0+dn(5.2)],[x0,z0+dn(2.2),x0,z0]];
   for(const [ax,az,bx,bz] of sides){
-   const L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.round(L/1.6)),alongX=Math.abs(bx-ax)>Math.abs(bz-az);
-   for(let i=0;i<=n;i++)kbox(ax+(bx-ax)*i/n,.45,az+(bz-az)*i/n,.06,.9,.06,KIT.steel);
-   for(const y of [.35,.82])kbox((ax+bx)/2,y,(az+bz)/2,alongX?L:.04,.04,alongX?.04:L,KIT.steel);
+   const len=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.round(len/1.6)),alongX=Math.abs(bx-ax)>Math.abs(bz-az);
+   for(let i=0;i<=n;i++)kbox(ax+(bx-ax)*i/n,.45,az+(bz-az)*i/n,.06,.9,.06,KIT.graphite);
+   for(const y of [.35,.82])kbox((ax+bx)/2,y,(az+bz)/2,alongX?len:.04,.04,alongX?.04:len,KIT.graphite);
   }
  }
- const kitMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7,metalness:.1}),kit.length);
+ const kitMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72,metalness:.12}),kit.length);
  kit.forEach(([x,y,z,sx,sy,sz,c,rx,rz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,0,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();kitMesh.setMatrixAt(i,dummy.matrix);kitMesh.setColorAt(i,new THREE.Color(c))});
  add(kitMesh);
+
+ // Soft baked contact shadows under courtyard benches and planters (1 instanced draw call).
+ const csMat=new THREE.MeshBasicMaterial({map:contactShadowTexture(),transparent:true,opacity:.52,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6});
+ const csMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),csMat,shadowQuads.length);
+ shadowQuads.forEach(([x,z,sx,sz,yaw],i)=>{dummy.position.set(x,.045,z);dummy.rotation.set(0,yaw,0);dummy.scale.set(sx,1,sz);dummy.updateMatrix();csMesh.setMatrixAt(i,dummy.matrix)});
+ add(csMesh,false);
 
  // ── Driveway outside the plot (ГП-3/ГП-5: asphalt проезд round the north-west corner), with a kerb on
  //    the plot line, a dashed centre line, guest parking bays along the far side and bollards on the line.
  {
   const drive=[[16.4,12.9],[40.4,12.9],[42.5,12.9],[42.5,42],[-2.5,42],[-2.5,36.1],[16.4,36.1]].map(([w,n])=>{const [x,z]=at(w,n);return new THREE.Vector2(Math.min(x,41.6),-z)});
-  const asphalt=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(drive)),groundLayer(new THREE.MeshStandardMaterial({color:0x4d5254,roughness:.95}),4));
+  const asp=asphaltTextures();
+  const asphalt=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(drive)),groundLayer(new THREE.MeshStandardMaterial({map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92}),4));
   asphalt.rotation.x=-Math.PI/2;asphalt.position.y=.02;add(asphalt,false);
   const lines=[];
   const [kx0,kz0]=at(16.4,12.9),[kx1,kz1]=at(16.4,36.1),[kx2]=at(40.4,0),[kx3]=at(-.5,0);
   // Kerb along the plot line (west edge of the north strip, north edge of both parts).
   lines.push([kx0+.08,.1,(kz0+kz1)/2,.16,.2,kz1-kz0,0xcfc8bc],[(kx0+kx2)/2,.1,kz0-.08,kx2-kx0,.2,.16,0xcfc8bc],[(kx3+kx0)/2,.1,kz1+.08,kx0-kx3,.2,.16,0xcfc8bc]);
-  // Dashed centre line: along the strip and round the corner.
-  const midX=(kx0+41.6)/2-1.5,midZ=kz1+(at(0,42)[1]-kz1)/2;
-  for(let z=kz0+1.5;z<midZ-1;z+=3)lines.push([midX,.035,z,.12,.01,1.5,0xe8e4da]);
-  for(let x=kx3+1;x<midX-1;x+=3)lines.push([x,.035,midZ,1.5,.01,.12,0xe8e4da]);
+  // Dashed centre line: slightly muted weathered light-grey.
+  const midX=(kx0+41.6)/2-1.5,midZ=kz1+(at(0,42)[1]-kz1)/2,PAINT_MARK=0xcbc6bc;
+  for(let z=kz0+1.5;z<midZ-1;z+=3)lines.push([midX,.035,z,.12,.01,1.5,PAINT_MARK]);
+  for(let x=kx3+1;x<midX-1;x+=3)lines.push([x,.035,midZ,1.5,.01,.12,PAINT_MARK]);
   // Guest parking bays (2.5 m) on the far side of the strip.
-  for(let z=kz0+2;z<=kz1-2;z+=2.5)lines.push([39.1,.035,z,5,.01,.1,0xe8e4da]);
-  const marks=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),groundLayer(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85}),5),lines.length);
+  for(let z=kz0+2;z<=kz1-2;z+=2.5)lines.push([39.1,.035,z,5,.01,.1,PAINT_MARK]);
+  const marks=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),groundLayer(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88}),5),lines.length);
   lines.forEach(([x,y,z,sx,sy,sz,c],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();marks.setMatrixAt(i,dummy.matrix);marks.setColorAt(i,new THREE.Color(c))});
   add(marks,false);
  }
 
- // ── Parked cars in the guest bays of the driveway (bays from ГП-3/ГП-5 above; cars as on render-06, 08).
- //    About two bays in three taken, fixed pattern; low-poly: body, cabin and wheels as three instanced meshes.
+ // ── Parked cars in the guest bays (~50% occupancy, shared realistic car generator with contact shadows).
  {
   let cs=4242;const r=()=>{cs=(1664525*cs+1013904223)>>>0;return cs/4294967296};
   const [,bz0]=at(16.4,12.9),[,bz1]=at(16.4,36.1),cars=[];
-  for(let z=bz0+2;z+2.5<=bz1-2+1e-6;z+=2.5)if(r()<.68)cars.push([39.1+(r()-.5)*.25,z+1.25,r()<.5?0:Math.PI]);
-  const PAINT=[0xf2f2f0,0x1d1f22,0x8e9499,0xb9bcc0,0x2f4a6b,0x6b1f24,0x3a3d40,0xd8d2c4];
-  const body=new THREE.InstancedMesh(new RoundedBoxGeometry(4.5,.72,1.82,2,.16),new THREE.MeshStandardMaterial({roughness:.32,metalness:.55}),cars.length);
-  const cabin=new THREE.InstancedMesh(new RoundedBoxGeometry(2.4,.6,1.6,2,.18),new THREE.MeshStandardMaterial({color:0x1b2026,roughness:.12,metalness:.4}),cars.length);
-  const wheel=new THREE.InstancedMesh(new THREE.CylinderGeometry(.34,.34,.24,12).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:0x151515,roughness:.8}),cars.length*4);
-  const m=new THREE.Matrix4(),local=new THREE.Matrix4();
-  cars.forEach(([x,z,yaw],i)=>{
-   dummy.position.set(x,0,z);dummy.rotation.set(0,yaw,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-   body.setMatrixAt(i,m.multiplyMatrices(dummy.matrix,local.makeTranslation(0,.66,0)));body.setColorAt(i,new THREE.Color(PAINT[Math.floor(r()*PAINT.length)]));
-   cabin.setMatrixAt(i,m.multiplyMatrices(dummy.matrix,local.makeTranslation(-.25,1.31,0)));
-   [[1.45,.82],[1.45,-.82],[-1.4,.82],[-1.4,-.82]].forEach(([wx,wz],k)=>wheel.setMatrixAt(i*4+k,m.multiplyMatrices(dummy.matrix,local.makeTranslation(wx,.34,wz))));
-  });
-  add(body);add(cabin);add(wheel,false);
+  for(let z=bz0+2;z+2.5<=bz1-2+1e-6;z+=2.5)if(r()<.50)cars.push([39.1+(r()-.5)*.22,z+1.25+(r()-.5)*.10,(r()<.5?0:Math.PI)+(r()-.5)*.06]);
+  if(cars.length)createCars(group,cars,4242);
  }
 
  // ── Plot fence (render-06, 08: stone piers with a dark metal railing, a clipped hedge inside) on the plot line
@@ -349,7 +400,7 @@ export function createCourtyard(group,box){
  // Park lamps on the main paths (positions assumed: the plan shows no lighting).
  const lamps=[[4.2,6],[4.2,16],[3.6,29],[14.6,2.4],[27,2.4],[14.6,8.4],[14.6,13.6]].map(([w,n])=>at(w,n));
  const features=createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards:bollardPos,lamps});
- function setNight(strength){
+ function setNight(strength){   // follows the sun, not the clock: in June it is still light at 19:30
   capMat.emissiveIntensity=.05+3.2*strength;
   features.setNight(strength);
  }

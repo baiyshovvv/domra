@@ -41,14 +41,17 @@ function grassTexture(){
 }
 
 function paverTexture(){
+ let s=104729;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
  return canvasTexture(512,(context,size)=>{
-  context.fillStyle='#bdb9ad';context.fillRect(0,0,size,size);
+  context.fillStyle='#9e998e';context.fillRect(0,0,size,size);
   const tileW=64,tileH=32;
   for(let row=0;row<size/tileH;row++)for(let column=-1;column<size/tileW+1;column++){
    const x=column*tileW+(row%2?tileW/2:0),y=row*tileH;
-   const light=184+((row*11+column*7)%9);
-   context.fillStyle=`rgb(${light},${light-3},${light-10})`;context.fillRect(x+1,y+1,tileW-2,tileH-2);
+   const light=172+Math.floor(r()*28),warm=Math.floor((r()-.5)*10);
+   context.fillStyle=`rgb(${light+warm},${light-3+Math.floor(warm*.5)},${light-11})`;context.fillRect(x+1.5,y+1.5,tileW-3,tileH-3);
+   context.fillStyle='rgba(255,252,246,.07)';context.fillRect(x+2,y+2,tileW-4,1.5);
   }
+  for(let i=0;i<1500;i++){context.fillStyle=r()<.5?'rgba(255,255,255,.04)':'rgba(25,22,18,.045)';context.fillRect(r()*size,r()*size,2,2)}
  },22,26.5);
 }
 
@@ -122,21 +125,35 @@ export function createLandscape(visualGroup){
  }
  flowers.instanceMatrix.needsUpdate=true;visualGroup.add(flowers);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
- // Benches and slim area lighting create a more human scale.
+ // Instanced benches & perimeter street lamps (saves ~15 draw calls vs individual meshes).
  const blackMetal=new THREE.MeshStandardMaterial({color:0x343e3a,metalness:.6,roughness:.4});
  const warmWood=new THREE.MeshStandardMaterial({color:0xa9855e,roughness:.76});
- function bench(x,z,r=0){const b=new THREE.Group();b.position.set(x,0,z);b.rotation.y=r;
-  const seat=new THREE.Mesh(new THREE.BoxGeometry(2.7,.17,.78),warmWood);seat.position.y=.5;seat.castShadow=true;b.add(seat);
-  const back=new THREE.Mesh(new THREE.BoxGeometry(2.7,.70,.12),warmWood);back.position.set(0,.89,-.35);back.castShadow=true;b.add(back);
-  for(const lx of [-1.07,1.07]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.12,.5,.48),blackMetal);leg.position.set(lx,.27,0);b.add(leg)}visualGroup.add(b)}
- bench(-36,-44,1.57);bench(35,44,-1.57);bench(-32,45,0);
+ const benchSpots=[[-36,-44,1.57],[35,44,-1.57],[-32,45,0]];
+ const bSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(2.7,.17,.78),warmWood,benchSpots.length);
+ const bBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(2.7,.70,.12),warmWood,benchSpots.length);
+ const bLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,.5,.48),blackMetal,benchSpots.length*2);
+ const bp=new THREE.Object3D(),bl=new THREE.Object3D(),bm=new THREE.Matrix4();
+ benchSpots.forEach(([x,z,rot],i)=>{
+  bp.position.set(x,0,z);bp.rotation.set(0,rot,0);bp.scale.set(1,1,1);bp.updateMatrix();
+  const putB=(m,idx,lx,ly,lz)=>{bl.position.set(lx,ly,lz);bl.rotation.set(0,0,0);bl.scale.set(1,1,1);bl.updateMatrix();m.setMatrixAt(idx,bm.multiplyMatrices(bp.matrix,bl.matrix))};
+  putB(bSeats,i,0,.5,0);putB(bBacks,i,0,.89,-.35);putB(bLegs,i*2,-1.07,.27,0);putB(bLegs,i*2+1,1.07,.27,0);
+ });
+ bSeats.castShadow=bBacks.castShadow=true;visualGroup.add(bSeats,bBacks,bLegs);
+
  const lampMetal=new THREE.MeshStandardMaterial({color:0x49545a,metalness:.7,roughness:.3});
  const lampGlass=new THREE.MeshStandardMaterial({color:0xffefc7,emissive:0xffca73,emissiveIntensity:.65});
- const lampBulbs=[];
- function lamppost(x,z){const pole=new THREE.Mesh(new THREE.CylinderGeometry(.075,.13,5.5,8),lampMetal);pole.position.set(x,2.75,z);pole.castShadow=true;visualGroup.add(pole);
-  const head=new THREE.Mesh(new THREE.BoxGeometry(.75,.13,.36),lampMetal);head.position.set(x+.29,5.5,z);visualGroup.add(head);
-  const bulb=new THREE.Mesh(new THREE.BoxGeometry(.5,.055,.25),lampGlass.clone());bulb.position.set(x+.31,5.42,z);visualGroup.add(bulb);lampBulbs.push(bulb.material)}
- for(const z of [-35,0,35])lamppost(37,z);   // the east row gave way to the layby lamps of js/streetscape.js
+ const lampBulbs=[lampGlass];
+ const lampZ=[-35,0,35];
+ const lPoles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.13,5.5,8),lampMetal,lampZ.length);
+ const lHeads=new THREE.InstancedMesh(new THREE.BoxGeometry(.75,.13,.36),lampMetal,lampZ.length);
+ const lBulbs=new THREE.InstancedMesh(new THREE.BoxGeometry(.5,.055,.25),lampGlass,lampZ.length);
+ lampZ.forEach((z,i)=>{
+  dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+  dummy.position.set(37,2.75,z);dummy.updateMatrix();lPoles.setMatrixAt(i,dummy.matrix);
+  dummy.position.set(37.29,5.5,z);dummy.updateMatrix();lHeads.setMatrixAt(i,dummy.matrix);
+  dummy.position.set(37.31,5.42,z);dummy.updateMatrix();lBulbs.setMatrixAt(i,dummy.matrix);
+ });
+ lPoles.castShadow=true;visualGroup.add(lPoles,lHeads,lBulbs);
 
  // Four warm, shadow-free practical lights for evening atmosphere.
  // Intentionally limited for Intel integrated graphics.

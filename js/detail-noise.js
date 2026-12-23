@@ -56,3 +56,47 @@ export function groundDetail(material){
 // near plane is 10 cm and the depth buffer cannot tell them apart 100 m away: roads flickered (owner, 2026-12-22). The offset is
 // counted in depth steps, so the order holds at any distance and is invisible up close.
 export function groundLayer(material,n){return Object.assign(material,{polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-2*n,userData:{...material.userData,groundLayer:n}})}
+
+let asphaltCache,shadowTexCache;
+// Shared 512x512 procedural fine-grain asphalt map + roughnessMap (0.85–0.95).
+export function asphaltTextures(){
+ if(asphaltCache)return asphaltCache;
+ const S=512;let s=8191;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
+ const mc=document.createElement('canvas');mc.width=mc.height=S;const mg=mc.getContext('2d');
+ const rc=document.createElement('canvas');rc.width=rc.height=S;const rg=rc.getContext('2d');
+ mg.fillStyle='#4a4e52';mg.fillRect(0,0,S,S);
+ rg.fillStyle='#e2e2e2';rg.fillRect(0,0,S,S);
+ for(let i=0;i<36;i++){
+  const x=r()*S,y=r()*S,rad=30+r()*80,dark=r()<.5;
+  // Soft-edged and wrapped round the tile: hard discs showed as a pattern of circles on the driveway.
+  for(const dx of [-S,0,S])for(const dy of [-S,0,S]){
+   const X=x+dx,Y=y+dy;if(X+rad<0||X-rad>S||Y+rad<0||Y-rad>S)continue;
+   const gr=mg.createRadialGradient(X,Y,0,X,Y,rad),c=dark?'32,35,38':'104,108,112';
+   gr.addColorStop(0,`rgba(${c},.09)`);gr.addColorStop(1,`rgba(${c},0)`);mg.fillStyle=gr;mg.fillRect(X-rad,Y-rad,2*rad,2*rad);
+  }
+  rg.fillStyle=dark?'rgba(216,216,216,0.22)':'rgba(242,242,242,0.22)';
+  rg.beginPath();rg.arc(x,y,rad,0,Math.PI*2);rg.fill();
+ }
+ for(let i=0;i<7500;i++){
+  const x=r()*S,y=r()*S,sz=1+r()*1.8,v=54+Math.floor(r()*46),rv=217+Math.floor(r()*26);
+  mg.fillStyle=`rgb(${v},${v+1},${v+3})`;mg.fillRect(x,y,sz,sz);
+  rg.fillStyle=`rgb(${rv},${rv},${rv})`;rg.fillRect(x,y,sz,sz);
+ }
+ const map=new THREE.CanvasTexture(mc);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(.16,.16);map.anisotropy=4;
+ const roughnessMap=new THREE.CanvasTexture(rc);roughnessMap.wrapS=roughnessMap.wrapT=THREE.RepeatWrapping;roughnessMap.repeat.set(.16,.16);roughnessMap.anisotropy=4;
+ return (asphaltCache={map,roughnessMap});
+}
+
+// Shared soft radial contact shadow texture (256x256, baked gradient, 0 lights).
+export function contactShadowTexture(){
+ if(shadowTexCache)return shadowTexCache;
+ const S=256,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+ const gr=g.createRadialGradient(S/2,S/2,S*.12,S/2,S/2,S*.5);
+ gr.addColorStop(0,'rgba(16,20,22,0.58)');
+ gr.addColorStop(.52,'rgba(16,20,22,0.32)');
+ gr.addColorStop(.82,'rgba(16,20,22,0.10)');
+ gr.addColorStop(1,'rgba(16,20,22,0)');
+ g.fillStyle=gr;g.fillRect(0,0,S,S);
+ shadowTexCache=new THREE.CanvasTexture(c);shadowTexCache.colorSpace=THREE.SRGBColorSpace;
+ return shadowTexCache;
+}

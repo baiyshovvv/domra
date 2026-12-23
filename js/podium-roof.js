@@ -7,6 +7,7 @@
 // the towers, the skylight and the parapet posts. The layout itself is an artistic placement.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {contactShadowTexture} from './detail-noise.js';
 import {leafCardTexture,seasonLeaves,snowOn} from './season.js';
 
 const FINISH=/DEREVO_OBSIVKA|POVERH_-BETON/;
@@ -56,28 +57,49 @@ function canvasTexture(size,draw,repeat=true){
 }
 const rng=seed=>()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
 
-// 2 m repeat of 145 mm teak-tone boards with staggered butt joints (render-09).
-function deckTexture(){
- const r=rng(4242);
- return canvasTexture(512,(g,S)=>{
-  const rows=14,h=S/rows;
-  for(let i=0;i<rows;i++){
-   let x=-r()*S*.6;
-   while(x<S){const len=S*(.45+r()*.5),t=r();
-    g.fillStyle=`rgb(${168+t*34|0},${118+t*26|0},${78+t*18|0})`;g.fillRect(x,i*h+1.5,len-2,h-3);
-    g.strokeStyle='rgba(90,55,30,.16)';g.lineWidth=1;
-    for(let k=0;k<3;k++){const yy=i*h+3+r()*(h-6);g.beginPath();g.moveTo(x,yy);g.bezierCurveTo(x+len*.3,yy+r()*3-1.5,x+len*.6,yy+r()*3-1.5,x+len-2,yy);g.stroke()}
-    x+=len;}
+// 2 m repeat of 145 mm teak-tone terrace planks with crisp seams, grain, bump & roughnessMap (512x512).
+function deckTextures(){
+ const r=rng(4242),S=512,rows=14,h=S/rows;
+ const mc=document.createElement('canvas');mc.width=mc.height=S;const mg=mc.getContext('2d');
+ const bc=document.createElement('canvas');bc.width=bc.height=S;const bg=bc.getContext('2d');
+ const rc=document.createElement('canvas');rc.width=rc.height=S;const rg=rc.getContext('2d');
+ mg.fillStyle='#3d291a';mg.fillRect(0,0,S,S);
+ bg.fillStyle='#262626';bg.fillRect(0,0,S,S);
+ rg.fillStyle='#e8e8e8';rg.fillRect(0,0,S,S);
+ for(let i=0;i<rows;i++){
+  let x=-r()*S*.6;
+  while(x<S){
+   const len=S*(.45+r()*.5),t=r(),rv=162+Math.floor(r()*42);
+   mg.fillStyle=`rgb(${156+t*36|0},${106+t*28|0},${68+t*20|0})`;mg.fillRect(x+1,i*h+1.6,len-2.2,h-3.2);
+   bg.fillStyle=`rgb(${170+t*35|0},${170+t*35|0},${170+t*35|0})`;bg.fillRect(x+1,i*h+1.6,len-2.2,h-3.2);
+   rg.fillStyle=`rgb(${rv},${rv},${rv})`;rg.fillRect(x+1,i*h+1.6,len-2.2,h-3.2);
+   mg.strokeStyle='rgba(78,46,24,.20)';mg.lineWidth=1.1;
+   bg.strokeStyle='rgba(120,120,120,.28)';bg.lineWidth=1;
+   for(let k=0;k<4;k++){
+    const yy=i*h+3+r()*(h-6),d1=r()*3-1.5,d2=r()*3-1.5;
+    mg.beginPath();mg.moveTo(x+1,yy);mg.bezierCurveTo(x+len*.3,yy+d1,x+len*.6,yy+d2,x+len-2,yy);mg.stroke();
+    bg.beginPath();bg.moveTo(x+1,yy);bg.bezierCurveTo(x+len*.3,yy+d1,x+len*.6,yy+d2,x+len-2,yy);bg.stroke();
+   }
+   x+=len;
   }
-  g.fillStyle='rgba(40,25,15,.0)';
- });
+ }
+ const map=new THREE.CanvasTexture(mc);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=4;
+ const bumpMap=new THREE.CanvasTexture(bc);bumpMap.wrapS=bumpMap.wrapT=THREE.RepeatWrapping;bumpMap.anisotropy=4;
+ const roughnessMap=new THREE.CanvasTexture(rc);roughnessMap.wrapS=roughnessMap.wrapT=THREE.RepeatWrapping;roughnessMap.anisotropy=4;
+ return {map,bumpMap,roughnessMap};
 }
-// Large-format porcelain pavers on pedestals, 0.6 m, light warm grey (walkways between the decks).
+// Large-format porcelain pavers on pedestals, 0.6 m, light warm grey with subtle tonal variation & soft seams.
 function paverTexture(){
  const r=rng(777);
- return canvasTexture(256,(g,S)=>{
-  g.fillStyle='#8c877f';g.fillRect(0,0,S,S);const n=4,s=S/n;
-  for(let i=0;i<n;i++)for(let j=0;j<n;j++){const t=r();g.fillStyle=`rgb(${202+t*18|0},${193+t*16|0},${178+t*14|0})`;g.fillRect(i*s+1.5,j*s+1.5,s-3,s-3)}
+ return canvasTexture(512,(g,S)=>{
+  g.fillStyle='#847f77';g.fillRect(0,0,S,S);const n=4,s=S/n;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+   const t=r(),w=(r()-.5)*8;
+   g.fillStyle=`rgb(${194+t*22+w|0},${186+t*20+w*.5|0},${173+t*18|0})`;
+   g.fillRect(i*s+2.5,j*s+2.5,s-5,s-5);
+   g.fillStyle='rgba(255,252,246,.07)';g.fillRect(i*s+3,j*s+3,s-6,2);
+  }
+  for(let i=0;i<1400;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.04)':'rgba(30,26,22,.04)';g.fillRect(r()*S,r()*S,2,2)}
  });
 }
 function leafTexture(){
@@ -158,18 +180,18 @@ export function createPodiumRoof(group,modelBox){
  const decks=[[3.6,3.6,13.6,12.2],[3.6,14.4,12.8,21.8],[3.6,24,13.6,D-2.2]]
   .filter(([u0,v0,u1,v1])=>{const [x,z]=at((u0+u1)/2,(v0+v1)/2);return free(x,z,Math.min(u1-u0,v1-v0)/2)})
   .map(([u0,v0,u1,v1])=>{const [x0,z0]=at(u0,v0),[x1,z1]=at(u1,v1);return {x0,z0,x1,z1,cx:(x0+x1)/2,cz:(z0+z1)/2}});
- const deckTex=deckTexture();
- // Raised decks on the paving.
- const deckMat=new THREE.MeshStandardMaterial({map:deckTex,roughness:.72,...OVER});
+ const deckTex=deckTextures();
+ // Raised decks on the paving with bump & roughnessMap.
+ const deckMat=new THREE.MeshStandardMaterial({map:deckTex.map,bumpMap:deckTex.bumpMap,bumpScale:.018,roughnessMap:deckTex.roughnessMap,roughness:.78,...OVER});
  add(new THREE.Mesh(slabGeometry(decks.map(d=>[d.cx,P+DH/2,d.cz,d.x1-d.x0,DH,d.z1-d.z0]),2),deckMat),false);
  // The model's wood strips along the towers overlap the concrete zone, so the teak copy sits on its
  // own layer above the pavers (higher and pulled harder), otherwise the two stripe through each other.
- const stripMat=new THREE.MeshStandardMaterial({map:deckTex,roughness:.72,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-32});
+ const stripMat=new THREE.MeshStandardMaterial({map:deckTex.map,bumpMap:deckTex.bumpMap,bumpScale:.018,roughnessMap:deckTex.roughnessMap,roughness:.78,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-32});
  const strip=finishPlane('wood',2);strip.translate(0,.015,0);
  add(new THREE.Mesh(strip,stripMat),false).renderOrder=2;
 
- // ── Instanced boxes: planters, furniture and pergola frames share one mesh, coloured per instance.
- const MAX_BOX=900,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78,metalness:.05}),MAX_BOX);
+ // ── Instanced boxes: planters, furniture, pavilion coping and pergola frames share one mesh.
+ const MAX_BOX=1050,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08}),MAX_BOX);
  let bn=0;const frame=new THREE.Object3D(),part=new THREE.Object3D(),m4=new THREE.Matrix4();
  // Box in a local frame: centre (x,y,z) relative to frame, size, colour, optional tilt about x.
  const putBox=(x,y,z,sx,sy,sz,color,tilt=0)=>{if(bn>=MAX_BOX)return;
@@ -177,9 +199,10 @@ export function createPodiumRoof(group,modelBox){
   boxes.setMatrixAt(bn,m4.multiplyMatrices(frame.matrix,part.matrix));boxes.setColorAt(bn++,col.set(color));};
  const setFrame=(x,y,z,yaw=0)=>{frame.position.set(x,y,z);frame.rotation.set(0,yaw,0);frame.scale.set(1,1,1);frame.updateMatrix()};
 
- // Lights (emissive boxes) and the warm pools they cast on the floor.
- const lightBoxes=[],pools=[];
+ // Lights (emissive strips #ffcf87), warm floor pools, and soft baked contact shadows.
+ const lightBoxes=[],pools=[],shadows=[];
  const lamp=(x,y,z,sx,sy,sz)=>lightBoxes.push([x,y,z,sx,sy,sz]);
+ const putShadow=(x,y,z,sx,sz,yaw=0)=>shadows.push([x,y+.014,z,sx,sz,yaw]);
 
  // ── Vegetation buffers
  const shrubs=[],grasses=[],cypresses=[],trees=[];
@@ -199,8 +222,13 @@ export function createPodiumRoof(group,modelBox){
    if(wid>1.05){const [gx,gz]=world(l+.2,(rand()>.5?1:-1)*wid*.25);grasses.push([gx,top,gz,.7+rand()*.35])}
   }
   if(tree){const [tx,tz]=world((rand()-.5)*len*.3,0);trees.push([tx,top,tz,.68+rand()*.12]);lamp(tx+.25,top+.06,tz+.25,.1,.08,.1);pools.push([tx,top+.03,tz,1.4])}
-  // Warm planter lights on the terrace-facing side.
-  if(lights)for(const l of len>2.6?[-len/4,len/4]:[0]){const [lx,lz]=world(l,wid/2+.01),[qx,qz]=world(l,wid/2+.55);lamp(lx,base+.16,lz,.18*Math.abs(c)+.03*Math.abs(s),.05,.18*Math.abs(s)+.03*Math.abs(c));pools.push([qx,base,qz,2.2])}
+  putShadow(x,base,z,len+.35,wid+.35,yaw);
+  // Continuous warm LED strip along the lower base of planters (intensifies toward 19:30).
+  if(lights){
+   const [lx,lz]=world(0,wid/2+.02),[qx,qz]=world(0,wid/2+.55);
+   lamp(lx,base+.06,lz,(len-.2)*Math.abs(c)+.035*Math.abs(s),.038,(len-.2)*Math.abs(s)+.035*Math.abs(c));
+   for(const l of len>2.6?[-len/4,len/4]:[0]){const [px,pz]=world(l,wid/2+.55);pools.push([px,base,pz,2.0])}
+  }
  }
 
  // ── Street planters along the two street-facing parapets (render-01/02): cypress spires,
@@ -220,8 +248,8 @@ export function createPodiumRoof(group,modelBox){
  band(X0+off+1,Z0+off,box.max.x,Z0+off,0);                    // south parapet, along +x
  band(X0+off,Z0+off+4.2,X0+off,box.max.z,Math.PI/2);          // west parapet, along +z
 
- // ── Pergolas: square aluminium posts and frame, timber slat soffit, LED strip (render-09).
- const ALU=0x8e9296,TIMBER=0xa9763f;
+ // ── Pergolas: architectural graphite frame, warm timber slat soffit, 4-sided warm LED perimeter (#ffcf87).
+ const ALU=0x34383b,TIMBER=0xb27c44,COPPER=0xa86b49;
  function pergola(cx,cz,lx,lz,h=2.8){
   if(!free(cx,cz,.6))return;
   setFrame(cx,DT,cz,0);const hx=lx/2,hz=lz/2,p=.14,bh=.24;
@@ -230,24 +258,59 @@ export function createPodiumRoof(group,modelBox){
   putBox(-hx+p/2,h+bh/2,0,p,bh,lz-2*p,ALU);putBox(hx-p/2,h+bh/2,0,p,bh,lz-2*p,ALU);
   const n=Math.floor((lx-2*p)/.22);
   for(let i=0;i<n;i++)putBox(-hx+p+.1+i*(lx-2*p-.2)/(n-1),h+bh-.07,0,.13,.1,lz-2*p,TIMBER);
-  for(const sz of [-1,1])lamp(cx,DT+h-.03,cz+sz*(hz-p-.04),lx-2*p,.05,.06);
-  pools.push([cx,DT,cz,Math.min(lx,lz)*1.1]);
+  // Warm LED strips tucked cleanly under all 4 perimeter beams.
+  for(const sz of [-1,1])lamp(cx,DT+h-.02,cz+sz*(hz-p-.03),lx-2*p,.04,.045);
+  for(const sx of [-1,1])lamp(cx+sx*(hx-p-.03),DT+h-.02,cz,.045,.04,lz-2*p);
+  pools.push([cx,DT,cz,Math.min(lx,lz)*1.2]);
  }
 
- // ── Furniture from boxes (render-09): teak frames, light grey cushions.
- const TEAK=0x8a6a4e,CUSHION=0xcfcac2,PILLOW=0x9ea3ab;
+ // ── Glass pavilion / skylight architectural coping (graphite + copper fascia) & warm interior evening glow.
+ let pavilionGlowMat=null;
+ const pb=raised;
+ if(!pb.isEmpty()){
+  const pcx=(pb.min.x+pb.max.x)/2,pcz=(pb.min.z+pb.max.z)/2;
+  const plx=pb.max.x-pb.min.x,plz=pb.max.z-pb.min.z,ph=4.05;   // the rim sits on the parapet of the model: its top is 3.96 m above the paving (measured)
+  setFrame(pcx,P,pcz,0);
+  // Crisp dark-graphite crown coping + brushed-copper accent trim framing the top of the white pavilion parapet.
+  const cw=plx+.24,cd=plz+.24,rimH=.22,rimT=.32;
+  putBox(0,ph,-cd/2+rimT/2,cw,rimH,rimT,ALU);putBox(0,ph,cd/2-rimT/2,cw,rimH,rimT,ALU);
+  putBox(-cw/2+rimT/2,ph,0,rimT,rimH,cd-2*rimT,ALU);putBox(cw/2-rimT/2,ph,0,rimT,rimH,cd-2*rimT,ALU);
+  putBox(0,ph-rimH/2-.04,-cd/2+.02,cw+.08,.07,.07,COPPER);putBox(0,ph-rimH/2-.04,cd/2-.02,cw+.08,.07,.07,COPPER);
+  putBox(-cw/2+.02,ph-rimH/2-.04,0,.07,.07,cd+.08,COPPER);putBox(cw/2-.02,ph-rimH/2-.04,0,.07,.07,cd+.08,COPPER);
+  // Warm LED soffit perimeter inside the pavilion + soft warm interior glow volume (0 PointLights).
+  const gx=Math.max(1.2,plx-.4),gz=Math.max(1.2,plz-.4),gh=2.55;
+  for(const sz of [-1,1])lamp(pcx,P+gh+.05,pcz+sz*(gz/2-.04),gx,.06,.06);
+  for(const sx of [-1,1])lamp(pcx+sx*(gx/2-.04),P+gh+.05,pcz,.06,.06,gz);
+  pavilionGlowMat=new THREE.MeshBasicMaterial({color:0xffcf87,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
+  const glowBox=new THREE.Mesh(new THREE.BoxGeometry(gx,gh,gz),pavilionGlowMat);
+  glowBox.position.set(pcx,P+gh/2+.08,pcz);add(glowBox,false);
+  pools.push([pcx,P,pcz,Math.max(plx,plz)*1.15]);
+ }
+
+ // ── Furniture from boxes (render-09): warm teak frames, light cream cushions, DOMRA forest-green & terracotta pillows.
+ const TEAK=0x8a6445,CUSHION=0xd8d1c6,PILLOW_GREEN=0x264b3c,PILLOW_TERRA=0xb05b38;
  function sofa(x,z,yaw,len=2.2){setFrame(x,DT,z,yaw);const d=.86;
   putBox(0,.2,0,len,.26,d,TEAK);putBox(-len/2+.06,.33,0,.12,.4,d,TEAK);putBox(len/2-.06,.33,0,.12,.4,d,TEAK);
   putBox(0,.4,.04,len-.24,.14,d-.12,CUSHION);putBox(0,.62,d/2-.13,len-.24,.42,.18,CUSHION,-.12);
-  if(len>1.5)for(const l of [-len/4,len/4])putBox(l,.6,d/2-.3,.42,.3,.12,PILLOW,-.25);}
- function coffeeTable(x,z,yaw,lx=1.4,lz=.8){setFrame(x,DT,z,yaw);putBox(0,.2,0,lx,.36,lz,TEAK);putBox(0,.43,0,lx*.42,.1,lz*.5,0x9b9890);putBox(0,.5,0,lx*.36,.06,lz*.4,0x55704a)}
+  if(len>1.5){
+   putBox(-len/4,.60,d/2-.30,.44,.32,.13,PILLOW_GREEN,-.24);
+   putBox(len/4,.60,d/2-.30,.44,.32,.13,PILLOW_TERRA,-.24);
+   if(len>2.0)putBox(0,.58,d/2-.32,.38,.26,.12,PILLOW_GREEN,-.22);
+  }else{
+   putBox(0,.59,d/2-.28,.38,.28,.12,PILLOW_TERRA,-.24);
+  }
+  putShadow(x,DT,z,len+.35,d+.35,yaw);
+ }
+ function coffeeTable(x,z,yaw,lx=1.4,lz=.8){setFrame(x,DT,z,yaw);putBox(0,.2,0,lx,.36,lz,TEAK);putBox(0,.43,0,lx*.42,.1,lz*.5,0x9b9890);putBox(0,.5,0,lx*.36,.06,lz*.4,0x55704a);putShadow(x,DT,z,lx+.32,lz+.32,yaw)}
  function diningSet(x,z,yaw,seats=3){setFrame(x,DT,z,yaw);const L=seats*.72;
   putBox(0,.74,0,L,.05,.95,TEAK);putBox(-L/2+.25,.36,0,.08,.72,.8,TEAK);putBox(L/2-.25,.36,0,.08,.72,.8,TEAK);
   for(let i=0;i<seats;i++)for(const s of [-1,1]){const cx=-L/2+.36+i*.72,cz=s*.78;
    putBox(cx,.45,cz,.48,.05,.48,TEAK);putBox(cx,.74,cz+s*.22,.48,.5,.05,TEAK);putBox(cx-.2,.22,cz,.04,.44,.44,TEAK);putBox(cx+.2,.22,cz,.04,.44,.44,TEAK);}
-  for(const s of [-1,1]){putBox(s*(L/2+.55),.45,0,.48,.05,.48,TEAK);putBox(s*(L/2+.77),.74,0,.05,.5,.48,TEAK)}}
+  for(const s of [-1,1]){putBox(s*(L/2+.55),.45,0,.48,.05,.48,TEAK);putBox(s*(L/2+.77),.74,0,.05,.5,.48,TEAK)}
+  putShadow(x,DT,z,L+1.4,2.2,yaw);
+ }
  function lounger(x,z,yaw,base=DT){setFrame(x,base,z,yaw);putBox(0,.17,.2,.7,.12,1.5,TEAK);putBox(0,.26,.2,.64,.06,1.44,CUSHION);putBox(0,.45,-.75,.64,.07,.7,CUSHION,-.75);
-  for(const s of [-1,1])putBox(s*.3,.06,.2,.05,.12,1.4,TEAK)}
+  for(const s of [-1,1])putBox(s*.3,.06,.2,.05,.12,1.4,TEAK);putShadow(x,base,z,1.0,2.2,yaw)}
 
  // Deck A: lounge under the larger pergola; Deck B: dining; Deck C: second lounge and sun loungers.
  const [dA,dB,dC]=decks;
@@ -292,7 +355,7 @@ export function createPodiumRoof(group,modelBox){
  shrubGeo.computeVertexNormals();
  const shrubMesh=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),{cover:.8,dry:.45,scale:4}),Math.max(1,shrubs.length));
  shrubs.forEach(([x,y,z,r,c],i)=>{dummy.position.set(x,y+r*.6,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(r*1.2,r,r*1.2);dummy.updateMatrix();shrubMesh.setMatrixAt(i,dummy.matrix);shrubMesh.setColorAt(i,col.set(c).multiplyScalar(.85+rand()*.25))});
- shrubMesh.count=shrubs.length;add(shrubMesh);
+ shrubMesh.count=shrubs.length;add(shrubMesh,false);
 
  const grassMat=new THREE.MeshStandardMaterial({map:grassTexture(),side:THREE.DoubleSide,alphaTest:.45,roughness:1});
  const grassGeo=new THREE.PlaneGeometry(1,1);grassGeo.translate(0,.5,0);
@@ -302,13 +365,19 @@ export function createPodiumRoof(group,modelBox){
   for(let k=0;k<3;k++){dummy.position.set(x,y-.02,z);dummy.rotation.set(0,yaw+k*Math.PI/3,0);dummy.scale.set(h*.95,h,1);dummy.updateMatrix();grassMesh.setMatrixAt(gi,dummy.matrix);grassMesh.setColorAt(gi++,col)}}
  grassMesh.count=gi;add(grassMesh,false);
 
- // Columnar cypress: a tapered, slightly bulging spindle.
- const cyGeo=new THREE.SphereGeometry(1,8,10),cp=cyGeo.attributes.position;
- for(let i=0;i<cp.count;i++){const y=cp.getY(i),k=(1-.45*Math.max(0,y))*(1+.06*Math.sin(y*9+cp.getX(i)*5));cp.setXYZ(i,cp.getX(i)*k*.36,y*1.3+1.3,cp.getZ(i)*k*.36)}
- cyGeo.computeVertexNormals();
- const cyMesh=new THREE.InstancedMesh(cyGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:1})),Math.max(1,cypresses.length));
- cypresses.forEach(([x,y,z,s],i)=>{dummy.position.set(x,y-.05,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(s,s,s);dummy.updateMatrix();cyMesh.setMatrixAt(i,dummy.matrix);cyMesh.setColorAt(i,col.set(0x34563a).multiplyScalar(.85+rand()*.3))});
- cyMesh.count=cypresses.length;add(cyMesh);
+ // Layered organic thujas / cypresses (multi-lobe InstancedMesh with scale, rotation & colour variation).
+ const cyMesh=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95})),Math.max(1,cypresses.length*3));
+ let cyi=0;
+ cypresses.forEach(([x,y,z,s])=>{
+  for(const [dy,rx,ry] of [[.55,.36,.68],[1.22,.28,.64],[1.80,.19,.52]]){
+   dummy.position.set(x+(rand()-.5)*.05,y+dy*s,z+(rand()-.5)*.05);
+   dummy.rotation.set((rand()-.5)*.14,rand()*6.28,(rand()-.5)*.14);
+   dummy.scale.set(rx*s,ry*s,rx*s);dummy.updateMatrix();
+   cyMesh.setMatrixAt(cyi,dummy.matrix);
+   cyMesh.setColorAt(cyi++,col.set(0x2e5237).multiplyScalar(.84+rand()*.32));
+  }
+ });
+ cyMesh.count=cyi;add(cyMesh,true);
 
  // Small leaf-card trees (same technique as the courtyard trees).
  const PER_TREE=110,GREEN=[0x56784a,0x6a8a55,0x4b6a43,0x7d9a62,0x88a066];
@@ -329,17 +398,29 @@ export function createPodiumRoof(group,modelBox){
 
  boxes.count=bn;add(boxes);
 
- // ── Evening light: emissive fittings and additive light pools (no real light sources).
- const lightMat=new THREE.MeshStandardMaterial({color:0xfff1d8,emissive:0xffc98a,emissiveIntensity:0});
+ // Soft baked contact shadows under terrace sofas, tables, loungers & planters (1 instanced draw call).
+ if(shadows.length){
+  const shMat=new THREE.MeshBasicMaterial({map:contactShadowTexture(),transparent:true,opacity:.46,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-7,polygonOffsetUnits:-36});
+  const shMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),shMat,shadows.length);
+  shadows.forEach(([x,y,z,sx,sz,yaw],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,0);dummy.scale.set(sx,1,sz);dummy.updateMatrix();shMesh.setMatrixAt(i,dummy.matrix)});
+  shMesh.renderOrder=2;add(shMesh,false);
+ }
+
+ // ── Evening light: warm #ffcf87 emissive LED strips and additive light pools (0 real PointLights).
+ const lightMat=new THREE.MeshStandardMaterial({color:0xfff3de,emissive:0xffcf87,emissiveIntensity:0});
  const lights=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),lightMat,Math.max(1,lightBoxes.length));
  lightBoxes.forEach(([x,y,z,sx,sy,sz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();lights.setMatrixAt(i,dummy.matrix)});
  lights.count=lightBoxes.length;add(lights,false);
- const poolMat=new THREE.MeshBasicMaterial({map:glowTexture(),color:0xffc77a,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-40});  // above the overlays
+ const poolMat=new THREE.MeshBasicMaterial({map:glowTexture(),color:0xffcf87,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-40});  // above the overlays
  const poolMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),poolMat,Math.max(1,pools.length));
  pools.forEach(([x,y,z,s],i)=>{dummy.position.set(x,y+.012,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(s,s,1);dummy.updateMatrix();poolMesh.setMatrixAt(i,dummy.matrix)});
  poolMesh.count=pools.length;poolMesh.renderOrder=2;add(poolMesh,false);
  poolMesh.visible=false;
 
- function setNight(s){lightMat.emissiveIntensity=.04+3.4*s;poolMat.opacity=.95*s;poolMesh.visible=s>.01}
+ function setNight(s){
+  lightMat.emissiveIntensity=.08+3.6*s;
+  poolMat.opacity=.72*s;poolMesh.visible=s>.01;
+  if(pavilionGlowMat)pavilionGlowMat.opacity=.05+.36*s;
+ }
  return {setNight};
 }
