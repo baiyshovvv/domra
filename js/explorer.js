@@ -271,11 +271,29 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    for(let i=0;i<I.length;i+=3)if(!(within(I[i])&&within(I[i+1])&&within(I[i+2])))keep.push(I[i],I[i+1],I[i+2]);
    if(keep.length<I.length)o.geometry.setIndex(keep)});
  }
+ // Furniture that is part of the building model itself (layout `clear`: desks with office chairs in the penthouses):
+ // its triangles leave the building, once per apartment; walls and slabs are larger than the box and stay.
+ const cleared=new Set();
+ function clearBuilding(a,boxes,root){
+  if(!boxes.length||cleared.has(a.interior))return;cleared.add(a.interior);
+  const low=floorTop(floor),v=new THREE.Vector3(),world=boxes.map(([x0,y0,x1,y1,h])=>{
+   const b=new THREE.Box3().setFromPoints([[x0,y0],[x1,y1]].map(([X,Y])=>root.localToWorld(new THREE.Vector3(X,0,-Y))));b.min.y=low-.02;b.max.y=low+h/1000;return b});
+  group.traverse(o=>{
+   if(!o.isMesh||!o.geometry.index||![].concat(o.material).some(m=>buildingMaterials.has(m)))return;
+   const g=o.geometry,P=g.attributes.position,I=g.index.array,inv=o.matrixWorld.clone().invert();if(!g.boundingBox)g.computeBoundingBox();
+   for(const w of world){
+    const b=w.clone().applyMatrix4(inv);if(!b.intersectsBox(g.boundingBox))continue;
+    const within=i=>b.containsPoint(v.fromBufferAttribute(P,i));let n=0;
+    for(let i=0;i<I.length;i+=3)if(within(I[i])&&within(I[i+1])&&within(I[i+2])){I[i+1]=I[i+2]=I[i];n++}   // a triangle of one point draws nothing
+    if(n)g.index.needsUpdate=true;
+   }});
+ }
  function applyFinish(a){
   const f=interior.finish;if(!f||!aptModel||apt!==a||!a.floorObj||aptModel.getObjectByName('finish'))return;
   const root=aptModel.getObjectByName(a.model.split('/').pop().replace('.glb',''))||aptModel.children[0];
   aptModel.updateMatrixWorld(true);const toRoot=new THREE.Matrix4().copy(root.matrixWorld).invert();
-  for(const box of interior.removed)stripBox(box,toRoot);
+  for(const box of [...interior.removed,...interior.cleared])stripBox(box,toRoot);
+  clearBuilding(a,interior.cleared,root);
   const loops=a.floorObj.outer,GROW=120;
   const near=(X,Y)=>loops.some(l=>{let h=false,d=1e9;for(let i=0,j=l.length-1;i<l.length;j=i++){const [ax,ay]=l[i],[bx,by]=l[j];
    if((ay>Y)!==(by>Y)&&X<(bx-ax)*(Y-ay)/(by-ay)+ax)h=!h;const ex=bx-ax,ey=by-ay,t=Math.max(0,Math.min(1,((X-ax)*ex+(Y-ay)*ey)/(ex*ex+ey*ey||1)));d=Math.min(d,Math.hypot(X-ax-t*ex,Y-ay-t*ey))}
@@ -330,7 +348,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
     mesh.position.set((p.x+q.x)/2,floorY+(h0+h1)/2000,(p.z+q.z)/2).sub(aptModel.position);mesh.receiveShadow=true;mesh.userData.finish=true;group.add(mesh)};
    const W=x1-x0,D=y1-y0;box(-50,48,-14,D+14,0,2110);box(W-48,W+50,-14,D+14,0,2110);box(48,W-48,-14,D+14,2040,2110);box(52,W-52,20,60,8,2036);
   }
-  const shapes=[...(a.ceilObj?.outer||[]),...a.floorObj.outer].map(l=>new THREE.Shape(l.map(toShape))),cg=new THREE.ShapeGeometry(shapes);cg.rotateX(-Math.PI/2);
+  // Floor 17 has no `ceilObj`, and its floor contour is a 2 cm staircase that stops short of the slanted glazing: `indoorObj` runs along the glass.
+  const shapes=[...(a.ceilObj?.outer||(a.indoorObj?[a.indoorObj]:[])),...a.floorObj.outer].map(l=>new THREE.Shape(l.map(toShape))),cg=new THREE.ShapeGeometry(shapes);cg.rotateX(-Math.PI/2);
   // `ceilObj` runs 8 cm into the walls and over the fixtures the floor contour goes around (tools/explorer/apartment-floors.js);
   // the floor contour adds the rooms it misses (4-room flats of tower A).
   const ceiling=new THREE.Mesh(cg,ceilMat);   // normal up, back side drawn: seen from below only

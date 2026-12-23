@@ -17,7 +17,7 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 
 export function createInterior({group,modelOffset,renderer,daylight}){
  const root=new THREE.Group();root.name='interior';root.visible=false;group.add(root);
- let mats=null,lights=[],glow=[],removed=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null;
+ let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null;
  const loader=new GLTFLoader(),manifests=new Map(),kitMats=new Map();
  const toScene=([X,Y],y)=>new THREE.Vector3(modelOffset.x-X/1000,y,modelOffset.z+Y/1000);
  // Facing: OBJ north (+Y) is scene +z, OBJ east (+X) is scene −x; the item's front is its local +Z.
@@ -33,7 +33,7 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   // Lighting is the lead's: a separate file when the layout names one (the reference apartment), else the layout's own.
   const lightDoc=layout.lightsFile?await fetch(layout.lightsFile).then(r=>r.json()):{lights:layout.lights||[]},lightList=lightDoc.lights;
   if(my!==token)return;
-  removed=layout.remove||[];tiles=[...(layout.tiles||[]),...(layout.outdoor?.floor||[])];outdoor=layout.outdoor;   // boxes of the flat's model to leave out (the explorer does it)
+  removed=layout.remove||[];cleared=layout.clear||[];tiles=[...(layout.tiles||[]),...(layout.outdoor?.floor||[])];outdoor=layout.outdoor;   // boxes of the flat's model to leave out (the explorer does it)
   finish=lightDoc.finish||null;   // walls, ceiling and floor of the reference apartment (applied by the explorer)
   const manifest=dir?manifests.get(dir):{};
   if(!kitMats.has(kit))kitMats.set(kit,kit.materials());mats=kitMats.get(kit);
@@ -311,5 +311,5 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   return new THREE.MeshStandardMaterial({map:t,roughness:.5});
  }
  return {show,clear,setNight,floorMaterial,finishMaterials,/** What stands in the flat, for walking around it (js/walk.js); rugs, shadows and curtains are walked through. */
-  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get removed(){return removed},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
+  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
 }
