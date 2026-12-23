@@ -38,7 +38,7 @@ const viewButtons=document.querySelectorAll('[data-view]');
 const timeSlider=document.getElementById('time-slider');
 const timeLabel=document.getElementById('time-label');
 const timePlay=document.getElementById('time-play');
-const dateInput=document.getElementById('date-input');
+const dateInput=document.getElementById('date-input'),seasonButtons=document.querySelectorAll('#time-seasons button');
 const sunTimesLabel=document.getElementById('sun-times');
 
 const nightWindows=createNightWindows(THREE);
@@ -107,8 +107,12 @@ function setDate(date){
  currentDate=date;dateInput.value=isoDate(date);
  const {sunrise,sunset}=sunTimes(date);
  sunTimesLabel.textContent=sunrise&&sunset?`☀\uFE0E ${fmtHour(sunrise)} – ${fmtHour(sunset)}`:'';
+ const now=['winter','spring','summer','autumn'][Math.floor((date.getMonth()+1)%12/3)];
+ for(const b of seasonButtons)b.setAttribute('aria-pressed',String(b.dataset.season===now));
  setHour(currentHour);
 }
+// Seasons: a typical day of each in the chosen year; the hour stays.
+for(const b of seasonButtons)b.addEventListener('click',()=>setDate(parseDate(currentDate.getFullYear()+'-'+b.dataset.day)));
 dateInput.addEventListener('change',()=>{const d=parseDate(dateInput.value);if(d)setDate(d)});
 // Back to the visitor's current day, the one the page opens on.
 document.getElementById('date-today').addEventListener('click',()=>setDate(parseDate(isoDate(new Date()))));

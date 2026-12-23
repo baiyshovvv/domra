@@ -7,16 +7,17 @@ import {detailNoise} from './detail-noise.js';
 // On the 15th of each month, January first; days between are blended.
 const LEAF  =[0,0,.15,.7,1,1,1,1,1,.75,.2,0];
 const AUTUMN=[0,0,0,0,0,0,0,0,.15,.85,1,1];
+const SPRING=[0,0,.6,1,.2,0,0,0,0,0,0,0];   // fresh light green, every third tree in blossom
 const SNOW  =[1,.85,.1,0,0,0,0,0,0,0,.15,.8];
 
-export const season={leaf:{value:1},autumn:{value:0},snow:{value:0}};
+export const season={leaf:{value:1},autumn:{value:0},spring:{value:0},snow:{value:0}};
 const listeners=[];let shown='';
 /** fn(season) runs now and whenever the date changes the season. */
 export function onSeason(fn){listeners.push(fn);fn(season)}
 export function setSeason(date){
  const key=date.toDateString();if(key===shown)return;shown=key;
  const m=date.getMonth(),t=(date.getDate()-15)/30,n=t<0?(m+11)%12:(m+1)%12,w=Math.abs(t),at=table=>table[m]*(1-w)+table[n]*w;
- season.leaf.value=at(LEAF);season.autumn.value=at(AUTUMN);season.snow.value=at(SNOW);
+ season.leaf.value=at(LEAF);season.autumn.value=at(AUTUMN);season.spring.value=at(SPRING);season.snow.value=at(SNOW);
  for(const fn of listeners)fn(season);
 }
 
@@ -48,16 +49,20 @@ function twigs(g,size){
 export function seasonLeaves(material,{twig=1}={}){
  const cut=material.alphaTest;onSeason(s=>{material.alphaTest=cut+(.2-cut)*(1-s.leaf.value)});   // thin twigs must not turn into solid cards far away
  return patch(material,'leaves'+twig,sh=>{
-  sh.uniforms.uAutumn=season.autumn;sh.uniforms.uLeaf=season.leaf;
+  sh.uniforms.uAutumn=season.autumn;sh.uniforms.uSpring=season.spring;sh.uniforms.uLeaf=season.leaf;
   sh.vertexShader='varying float vTree;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  vTree=0.;
  #ifdef USE_INSTANCING
  vTree=fract(sin(dot(floor(instanceMatrix[3].xz*4.),vec2(12.99,78.23)))*43758.5);
  #endif`);
-  sh.fragmentShader='varying float vTree;uniform float uAutumn,uLeaf;\n'+sh.fragmentShader.replace('#include <alphamap_fragment>',`
+  sh.fragmentShader='varying float vTree;uniform float uAutumn,uLeaf,uSpring;\n'+sh.fragmentShader.replace('#include <alphamap_fragment>',`
  if(distance(vMapUv,vec2(.5))>.002){
   float leafLum=dot(vColor.rgb,vec3(.2126,.7152,.0722));
   vec3 fallen=mix(vec3(.66,.42,.06),vec3(.60,.20,.04),smoothstep(.35,1.,vTree))*(.35+2.6*leafLum)*sampledDiffuseColor.g;
+  if(uSpring>0.&&vColor.g>vColor.r){   // the pink trees keep their own colour
+   vec3 fresh=vTree>.66?mix(vec3(.80,.70,.70),vec3(.80,.52,.58),smoothstep(.75,.95,vTree))*(.55+1.6*leafLum):vec3(.40,.52,.12)*(.35+2.8*leafLum);
+   diffuseColor.rgb=mix(diffuseColor.rgb,fresh*sampledDiffuseColor.g,uSpring*.85);
+  }
   diffuseColor.rgb=mix(diffuseColor.rgb,fallen,uAutumn*(.75+.25*vTree));
   diffuseColor.rgb=mix(${twig.toFixed(2)}*vec3(.27,.245,.225)*(.6+1.*leafLum)*sampledDiffuseColor.g,diffuseColor.rgb,smoothstep(.3,.6,sampledDiffuseColor.b/max(sampledDiffuseColor.g,.01)));
  }else diffuseColor.rgb=mix(dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(.86,.76,.68),diffuseColor.rgb,uLeaf);   // bark: greyer in winter

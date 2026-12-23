@@ -73,3 +73,13 @@ body[data-presentation][data-explorer] .caption{display:block!important}
 body[data-presentation] .view-controls{opacity:.55;transition:opacity .2s}
 body[data-presentation] .view-controls:hover,body[data-presentation] .view-controls:focus-within{opacity:1}
 body[data-presentation] .caption-facts:not(.keep){display:none}
+
+/* Season buttons under the date */
+.time-seasons{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.time-seasons button{display:grid;place-items:center;height:34px;padding:0;background:transparent;border:1px solid #ffffff30;border-radius:5px;color:#efd5af;cursor:pointer;transition:background .2s,color .2s}
+.time-seasons button:hover{border-color:var(--gold)}
+.time-seasons button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.time-seasons button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#182b30}
+.time-seasons svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.is-touch .time-seasons button{height:44px}
+.is-touch .time-seasons svg{width:22px;height:22px}
