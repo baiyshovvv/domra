@@ -87,10 +87,10 @@ const pad2=n=>String(n).padStart(2,'0');
 const fmtHour=h=>{let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh++;mm=0}return pad2(hh)+':'+pad2(mm)};
 const isoDate=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 function parseDate(value){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value||'');return m?new Date(+m[1],+m[2]-1,+m[3],12):null}
-let currentDate=parseDate(new URLSearchParams(location.search).get('date'))||new Date(new Date().getFullYear(),5,21,12);
-// The page opens on a midsummer evening: the trees are in leaf in this scene, and the low north-western sun of June lights
-// the courtyard and street fronts of the towers, which stay in shade all day in winter. Any other date: the panel or ?date=.
-const START_HOUR=19.5;
+let currentDate=parseDate(new URLSearchParams(location.search).get('date'))||parseDate(isoDate(new Date()));   // the visitor's own day, always at START_HOUR (owner, 2026-12-23)
+// The trees are in leaf in this scene whatever the date; the sun, the sky and the snow line of the mountains follow it.
+// Any other date: the panel or ?date=.
+const START_HOUR=16.5;
 let currentHour=START_HOUR,timeAuto=false;
 // showHour: only the slider and the clock (the presentation's time tween reports each step here);
 // setHour: also the light, at once — the slider and the «Авто» cycle; it stops a running tween.
@@ -110,7 +110,7 @@ function setDate(date){
  setHour(currentHour);
 }
 dateInput.addEventListener('change',()=>{const d=parseDate(dateInput.value);if(d)setDate(d)});
-// The page opens on 21 June (long evening light); this button switches to the sun of the real current day.
+// Back to the visitor's current day, the one the page opens on.
 document.getElementById('date-today').addEventListener('click',()=>setDate(parseDate(isoDate(new Date()))));
 const playText=on=>(on?'Ⅱ':'▶\uFE0E')+(document.documentElement.classList.contains('is-touch')?'':on?' Стоп':' Авто');timePlay.textContent=playText(false);
 function chooseTime(hour){timeAuto=false;timePlay.textContent=playText(false);timePlay.setAttribute('aria-pressed','false');setHour(hour)}
