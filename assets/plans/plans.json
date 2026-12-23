@@ -1,0 +1,180 @@
+[
+  {
+    "axes" : {
+      "u0px" : 109,
+      "u216px" : 1422,
+      "v0px" : 1848,
+      "v272px" : 198
+    },
+    "block" : "A",
+    "file" : "A-04.jpg",
+    "floors" : [
+      4,
+      5
+    ],
+    "height" : 2048,
+    "sheet" : "АР-8",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 109,
+      "u216px" : 1422,
+      "v0px" : 1848,
+      "v272px" : 200
+    },
+    "block" : "A",
+    "file" : "A-06.jpg",
+    "floors" : [
+      6
+    ],
+    "height" : 2048,
+    "sheet" : "АР-9",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 109,
+      "u216px" : 1422,
+      "v0px" : 1848,
+      "v272px" : 200
+    },
+    "block" : "A",
+    "file" : "A-07.jpg",
+    "floors" : [
+      7,
+      8,
+      10,
+      11,
+      13,
+      14,
+      16
+    ],
+    "height" : 2048,
+    "sheet" : "АР-10",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 109,
+      "u216px" : 1422,
+      "v0px" : 1848,
+      "v272px" : 200
+    },
+    "block" : "A",
+    "file" : "A-09.jpg",
+    "floors" : [
+      9,
+      12,
+      15
+    ],
+    "height" : 2048,
+    "sheet" : "АР-11",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 100,
+      "u216px" : 1422,
+      "v0px" : 1850,
+      "v272px" : 205
+    },
+    "block" : "A",
+    "file" : "A-17.jpg",
+    "floors" : [
+      17
+    ],
+    "height" : 2048,
+    "sheet" : "АР-12",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 107,
+      "u216px" : 1422,
+      "v0px" : 1845,
+      "v272px" : 193
+    },
+    "block" : "B",
+    "file" : "B-04.jpg",
+    "floors" : [
+      4,
+      5
+    ],
+    "height" : 2048,
+    "sheet" : "АР-15",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 107,
+      "u216px" : 1422,
+      "v0px" : 1845,
+      "v272px" : 193
+    },
+    "block" : "B",
+    "file" : "B-06.jpg",
+    "floors" : [
+      6
+    ],
+    "height" : 2048,
+    "sheet" : "АР-16",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 107,
+      "u216px" : 1422,
+      "v0px" : 1845,
+      "v272px" : 193
+    },
+    "block" : "B",
+    "file" : "B-07.jpg",
+    "floors" : [
+      7,
+      8,
+      10,
+      11,
+      13,
+      14,
+      16
+    ],
+    "height" : 2048,
+    "sheet" : "АР-17",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 107,
+      "u216px" : 1422,
+      "v0px" : 1845,
+      "v272px" : 193
+    },
+    "block" : "B",
+    "file" : "B-09.jpg",
+    "floors" : [
+      9,
+      12,
+      15
+    ],
+    "height" : 2048,
+    "sheet" : "АР-18",
+    "width" : 1547
+  },
+  {
+    "axes" : {
+      "u0px" : 100,
+      "u216px" : 1422,
+      "v0px" : 1850,
+      "v272px" : 205
+    },
+    "block" : "B",
+    "file" : "B-17.jpg",
+    "floors" : [
+      17
+    ],
+    "height" : 2048,
+    "sheet" : "АР-19",
+    "width" : 1547
+  }
+]

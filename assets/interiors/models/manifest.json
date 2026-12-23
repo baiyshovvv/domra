@@ -1,0 +1,26 @@
+{
+ "armchair": {
+  "file": "armchair.glb",
+  "size": [
+   0.8,
+   0.78,
+   0.82
+  ],
+  "tris": 8916,
+  "source": "https://polyhaven.com/a/modern_arm_chair_01",
+  "author": "Vibrant Nordic",
+  "license": "CC0 1.0"
+ },
+ "side_table": {
+  "file": "side_table.glb",
+  "size": [
+   0.45,
+   0.5,
+   0.45
+  ],
+  "tris": 2756,
+  "source": "https://polyhaven.com/a/side_table_01",
+  "author": "James Ray Cock",
+  "license": "CC0 1.0"
+ }
+}

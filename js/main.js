@@ -1,0 +1,302 @@
+// Entry point: wires the scene modules to the page controls and runs the render loop.
+import * as THREE from 'three';
+import {createLoader,dequantize,BUILDING_OPT} from './gltf.js';
+import {kits} from './interior-furniture.js';
+import {createNightWindows} from './night-windows.js';
+import {createSky} from './sky.js';
+import {createStage} from './scene.js';
+import {districtTreeCells} from './trees.js';
+import {createLandscape} from './landscape.js';
+import {createSurroundings} from './surroundings.js';
+import {createMountains} from './mountains.js';
+import {createOutskirts} from './outskirts.js';
+import {createStreetscape} from './streetscape.js';
+import {createCourtyard} from './courtyard.js';
+import {createFacadeLights} from './facade-lights.js';
+import {createPodiumRoof} from './podium-roof.js';
+import {createMaterials} from './materials.js';
+import {createCameraViews} from './camera-views.js';
+import {createDaylight,MIN_HOUR,MAX_HOUR} from './time-of-day.js';
+import {sunTimes} from './sun.js';
+import {createExplorer} from './explorer.js';
+import {createQuality} from './quality.js';
+import {createDissolve} from './transitions.js';
+import {createContactShadows,createCarShadows,createVignette} from './contact-shadows.js';
+import {createPresentation} from './presentation.js';
+
+// ?model=<file>.glb loads another copy of the model from this folder (checks of the cleaned copy, docs/APARTMENT-FIX.md C4).
+const modelParam=new URLSearchParams(location.search).get('model');
+const MODEL_URL=/^[\w.-]+\.glb$/.test(modelParam||'')?'./'+modelParam:BUILDING_OPT?'./Domra-final-v2.opt.glb':'./Domra-final-v2.glb';   // js/gltf.js
+
+const host=document.querySelector('#viewer');
+const status=document.querySelector('#status');
+const overlay=document.querySelector('#load-overlay');
+const loadingText=document.querySelector('#loading-text');
+const progress=document.querySelector('#load-progress');
+const glassButton=document.getElementById('glass');
+const viewButtons=document.querySelectorAll('[data-view]');
+const timeSlider=document.getElementById('time-slider');
+const timeLabel=document.getElementById('time-label');
+const timePlay=document.getElementById('time-play');
+const dateInput=document.getElementById('date-input');
+const sunTimesLabel=document.getElementById('sun-times');
+
+const nightWindows=createNightWindows(THREE);
+const sky=createSky(document.querySelector('#sky-canvas'));
+const stage=createStage(document.querySelector('#three-canvas'));
+const {scene,renderer,camera,controls,visualGroup}=stage;
+const landscape=createLandscape(visualGroup);
+const quality=createQuality({onChange:applyQuality});
+const mountains=createMountains(scene,quality.name==='mobile');
+const outskirts=createOutskirts(visualGroup,landscape.groundMaterial);
+const street=createStreetscape(visualGroup,landscape);
+const materials=createMaterials(nightWindows);
+const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host});
+// Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
+const surroundings=createSurroundings(visualGroup);outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
+const setTreeCells=districtTreeCells(surroundings.meshes);
+// ── Title of the current view (left bottom). Facts come from data/apartment-types.json (sheets of ГП.АР.pdf).
+const caption=document.getElementById('caption'),captionTitle=document.getElementById('caption-title'),captionFacts=document.getElementById('caption-facts');
+const CAPTIONS={
+ front:['Две башни с садом на террасе','Светлый камень, медь и панорамное остекление'],
+ courtyard:['Двор с фонтаном и садом','Мощёные дорожки, цветущие деревья и детские площадки'],
+ terrace:['Терраса на крыше стилобата','Перголы, зелень и места для отдыха'],
+ explorer:['Выбор квартиры','Башня, этаж и планировка в 3D']
+};
+let captionTimer=0,captionKey='front',loaded=false,courtyard=null,presentation=null;
+function showCaption(key,[title,text],facts=false){
+ if(key===captionKey&&captionTitle.textContent===title){status.textContent=text;return}
+ captionKey=key;clearTimeout(captionTimer);caption.classList.add('is-changing');
+ captionTimer=setTimeout(()=>{captionTitle.textContent=title;status.textContent=text;captionFacts.hidden=!facts;captionFacts.style.display=facts?'':'none';caption.classList.remove('is-changing')},300);
+}
+const viewCaption=view=>{if(CAPTIONS[view])showCaption(view,CAPTIONS[view],view==='front')};
+const views=createCameraViews(camera,controls,view=>{
+ if(loaded&&!presentation?.running)viewCaption(view);
+ viewButtons.forEach(b=>{const on=b.dataset.view===view;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});
+});
+
+// ── Original / enhanced materials toggle
+function setMaterials(on){
+ materials.setEnhanced(on);
+ glassButton.classList.toggle('active',on);glassButton.setAttribute('aria-pressed',String(on));glassButton.textContent=on?'Как на рендерах':'Исходные цвета';
+}
+glassButton.addEventListener('click',()=>setMaterials(!materials.enhanced));
+
+// ── Time of day and date (real sun for Bishkek; ?date=YYYY-MM-DD overrides today)
+const pad2=n=>String(n).padStart(2,'0');
+const fmtHour=h=>{let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh++;mm=0}return pad2(hh)+':'+pad2(mm)};
+const isoDate=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+function parseDate(value){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value||'');return m?new Date(+m[1],+m[2]-1,+m[3],12):null}
+let currentDate=parseDate(new URLSearchParams(location.search).get('date'))||new Date(new Date().getFullYear(),5,21,12);
+// The page opens on a midsummer evening: the trees are in leaf in this scene, and the low north-western sun of June lights
+// the courtyard and street fronts of the towers, which stay in shade all day in winter. Any other date: the panel or ?date=.
+const START_HOUR=19.5;
+let currentHour=START_HOUR,timeAuto=false;
+// showHour: only the slider and the clock (the presentation's time tween reports each step here);
+// setHour: also the light, at once — the slider and the «Авто» cycle; it stops a running tween.
+function showHour(hour){
+ currentHour=Math.max(MIN_HOUR,Math.min(MAX_HOUR,Number(hour)));
+ timeSlider.value=String(currentHour);
+ timeLabel.textContent=fmtHour(currentHour);
+}
+function setHour(hour){
+ daylight.cancelTween();showHour(hour);
+ daylight.apply(currentHour,currentDate);
+}
+function setDate(date){
+ currentDate=date;dateInput.value=isoDate(date);
+ const {sunrise,sunset}=sunTimes(date);
+ sunTimesLabel.textContent=sunrise&&sunset?`☀ ${fmtHour(sunrise)} – ${fmtHour(sunset)}`:'';
+ setHour(currentHour);
+}
+dateInput.addEventListener('change',()=>{const d=parseDate(dateInput.value);if(d)setDate(d)});
+// The page opens on 21 June (long evening light); this button switches to the sun of the real current day.
+document.getElementById('date-today').addEventListener('click',()=>setDate(parseDate(isoDate(new Date()))));
+function chooseTime(hour){timeAuto=false;timePlay.textContent='▶ Авто';timePlay.setAttribute('aria-pressed','false');setHour(hour)}
+timeSlider.addEventListener('input',()=>chooseTime(timeSlider.value));
+timePlay.addEventListener('click',()=>{timeAuto=!timeAuto;timePlay.textContent=timeAuto?'Ⅱ Стоп':'▶ Авто';timePlay.setAttribute('aria-pressed',String(timeAuto));});
+
+// ── Views and resizing
+let explorer=null;
+viewButtons.forEach(b=>b.addEventListener('click',()=>{
+ const view=b.dataset.view;
+ if(view==='explorer'){explorer?.open();return}
+ explorer?.close();views.select(view);
+}));
+// Quality tier (js/quality.js): pixel ratio, shadow map, frame cap and the focus blur.
+let contactFX=null,carFX=null,vignette=null,still=false;
+function applyQuality(){
+ mountains.setMobile(quality.name==='mobile');
+ setTreeCells(quality.name==='mobile');
+ kits.premium.lite=quality.name==='mobile';   // lighter furniture geometry (Codex P4), applied to the next apartment shown
+ stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity(quality.name==='mobile'?.45:1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
+}
+function resize(){
+ const w=host.clientWidth,h=host.clientHeight;
+ if(!w||!h)return;   // hidden or collapsed window: a 0×0 size would make the camera aspect NaN for good
+ // Full sharpness while the picture is still, a bounded one while it moves (js/quality.js). One call: each resize reallocates.
+ renderer.setDrawingBufferSize(w,h,quality.ratio(w,h,still));stage.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+ if(loaded&&views.activeView&&views.activeView!=='explorer')views.refit();
+}
+// A new size clears the canvas after this frame's drawing: draw at once, or an empty sky flashes until the next frame.
+new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).observe(host);vignette=createVignette(host,quality);applyQuality();
+// Graphics restart: phones (iOS Safari above all) drop the WebGL context under memory pressure or after a long time in
+// the background, leaving a frozen or black picture. Keep the context restorable, redraw when it comes back, and reload
+// the page if it does not come back within a few seconds.
+{
+ let reloadTimer=0;
+ renderer.domElement.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();status.textContent='Перезапуск графики…';console.warn('DOMRA: WebGL context lost');
+  reloadTimer=setTimeout(()=>location.reload(),4000);
+ });
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  clearTimeout(reloadTimer);console.info('DOMRA: WebGL context restored');
+  renderer.shadowMap.needsUpdate=true;applyQuality();status.textContent=(CAPTIONS[captionKey]||CAPTIONS.front)[1];
+ });
+ // Back from the background with a lost context and no restore event (seen on iOS): reload.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&renderer.getContext().isContextLost?.()&&!reloadTimer)location.reload()});
+}
+
+// ── Model loading
+// Local static servers may serve gzip as a file or decode Content-Encoding themselves.
+function loadBuilding(ready,progress,failed){
+ const loader=createLoader();
+ const original=()=>loader.load(MODEL_URL,ready,progress,failed);
+ if(quality.name!=='mobile'||modelParam||!BUILDING_OPT||typeof DecompressionStream==='undefined'){
+  original();return;
+ }
+ new THREE.FileLoader().setResponseType('arraybuffer').load(MODEL_URL+'.gz',async bytes=>{
+  let gltf;
+  try{
+   if(new Uint8Array(bytes)[0]===0x1f){
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    bytes=await new Response(stream).arrayBuffer();
+   }
+   gltf=await loader.parseAsync(bytes,'./');
+  }catch{original();return}
+  ready(gltf);
+ },progress,original);
+}
+loadBuilding(gltf=>{
+ const building=gltf.scene;dequantize(building);
+ const bbox=new THREE.Box3().setFromObject(building);const center=bbox.getCenter(new THREE.Vector3());const size=bbox.getSize(new THREE.Vector3());
+ building.position.set(-center.x,-bbox.min.y,-center.z);
+ building.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
+ // Every material the building can show (original and enhanced), for the Explorer's section cut.
+ const buildingMaterials=new Set(),collect=o=>{if(o.isMesh)[].concat(o.material).forEach(m=>buildingMaterials.add(m))};
+ building.traverse(collect);materials.improve(building);building.traverse(collect);visualGroup.add(building);
+ const modelBox=new THREE.Box3().setFromObject(building);
+ landscape.createFacadeLights(modelBox);
+ courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
+ daylight.onNight(createFacadeLights().setNight);
+ daylight.onNight(createPodiumRoof(visualGroup,modelBox).setNight);
+ setHour(currentHour);
+ stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
+ views.setModelBox(modelBox);
+ contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
+ explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
+  onState:({state})=>{if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
+ stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
+ applyQuality();stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
+ presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
+  duskHour:()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55),
+  onTitle:(title,i,text='')=>{
+   if(title){document.body.dataset.presentation=String(i);showCaption('show-'+i,[title,text],i===0||i===7)}
+   else{delete document.body.dataset.presentation;viewCaption(explorer.state.state==='off'?views.activeView||'front':'explorer')}
+   captionFacts.classList.toggle('keep',i===0||i===7);
+  },
+  button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
+ // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
+ addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
+ loaded=true;views.intro();renderer.shadowMap.needsUpdate=true;
+ viewButtons.forEach(b=>b.disabled=false);
+ status.textContent=CAPTIONS.front[1];
+ overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
+},xhr=>{
+ if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
+ else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}
+},err=>{
+ console.error(err);
+ loadingText.innerHTML='Не удалось загрузить Domra-final-v2.glb.<br>Скопируй его рядом с index.html и открой сайт через http://localhost:8004.';
+ status.textContent='Ошибка загрузки модели';progress.parentElement.style.display='none';
+});
+
+setDate(currentDate);
+
+// ── Debug hook for agents and automated checks: open the page with ?debug
+if(new URLSearchParams(location.search).has('debug'))window.domra={THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
+
+// ── Render loop, capped at 60 FPS (js/quality.js) and paused when the viewer is off-screen.
+let lastFrame=0,lastSunUpdate=0,sceneVisible=true;
+// Adaptive ambient occlusion: after the model is shown, average the interval between rendered
+// frames over 2 s windows; if it stays above 40 ms (below ~25 FPS against the 30 FPS cap),
+// AO is switched off for the rest of the visit. Pauses and hitches over 250 ms are ignored.
+let avgFrameMs=0,perfStart=0,perfSum=0,perfCount=0;
+function watchFrameTime(now,dt){
+ if(!loaded||!stage.aoEnabled)return;
+ if(!perfStart){perfStart=now+2000;return}            // skip warm-up after loading
+ if(now<perfStart||dt>250)return;
+ perfSum+=dt;perfCount++;
+ if(now-perfStart>=2000){
+  avgFrameMs=perfSum/perfCount;
+  if(avgFrameMs>40){stage.setAO(false);console.info(`DOMRA: ambient occlusion off (${avgFrameMs.toFixed(0)} ms/frame)`)}
+  perfStart=now;perfSum=0;perfCount=0;
+ }
+}
+new IntersectionObserver(entries=>{sceneVisible=entries[0].isIntersecting;lastSunUpdate=performance.now()}).observe(host);
+// Still picture: 0.25 s after the last camera or light change it is drawn at full sharpness, at 30 FPS on a computer and at
+// 8 FPS on phones and tablets, after 10 s at 8 and 3 FPS (only clouds drift), except in the courtyard with its fountain. Drawing 30 full frames a second of an unchanged picture heated the iPhone until it throttled. Any touch,
+// key, slider or camera motion (flights, damping, tours) restores the full rate at once.
+let lastActive=0,lastMotion=0,wasStill=false,stillMs=0,held=false;const camWas=new THREE.Matrix4();
+for(const type of ['pointerdown','pointermove','wheel','touchstart','touchmove','keydown','input','change'])
+ addEventListener(type,e=>{lastActive=performance.now();if(type==='input'&&e.target.type==='range')lastMotion=lastActive},{passive:true,capture:true});
+// A finger or button held on the picture: keep the moving picture's size through short stops, no re-allocation mid-turn.
+renderer.domElement.addEventListener('pointerdown',()=>{held=true});
+for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=>{held=false},{capture:true});
+// OrbitControls eases by a fixed share per frame, so at 30 frames a second the turn lagged twice as long as at 60 and every
+// uneven frame showed as a jerk. The share follows the real time between frames instead.
+const EASE=controls.dampingFactor;
+function tick(now){
+ requestAnimationFrame(tick);
+ if(document.hidden||!sceneVisible)return;
+ if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
+ const touch=quality.name==='tablet'||quality.name==='mobile',rest=now-lastActive;
+ const long=rest>10000&&views.activeView!=='courtyard';
+ const pause=!still||rest<250?1000/quality.fps:Math.max(touch?(long?333:rest>2500?125:33):long?125:33,stillMs>90?250:0);
+ if(now-lastFrame<(pause<17?pause*.65:pause-1))return;   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
+ // Frame-time watchers see only full-rate frames (an idle gap is not a slow frame).
+ const dt=now-lastFrame;
+ if(!still&&!wasStill){watchFrameTime(now,dt);if(loaded)quality.watch(now,dt)}
+ else if(still&&wasStill&&pause<40&&dt<1000)stillMs=stillMs*.8+dt*.2;   // a slow card redraws the sharp still picture less often
+ wasStill=still;lastFrame=now;
+ if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;setHour(h);lastSunUpdate=now}
+ else if(!timeAuto)lastSunUpdate=now;
+ if(courtyard)courtyard.update(now/1000);
+ mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
+ views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
+ camera.updateMatrixWorld();
+ if(!camWas.equals(camera.matrixWorld)){
+  // The long tail of the damping moves the picture by less than half a pixel a frame: already still enough to be sharp.
+  const a=camWas.elements,b=camera.matrixWorld.elements,d=camera.position.distanceTo(controls.target)||1;
+  if(a.some((v,i)=>Math.abs(v-b[i])>(i<12?4e-4:4e-4*d)))lastMotion=now;
+  camWas.copy(camera.matrixWorld);lastActive=now;
+ }
+ const calm=loaded&&!timeAuto&&now-lastMotion>(held?1500:250);
+ if(calm!==still){still=calm;stillMs=0;resize()}
+ stage.render();
+}
+// Haze starts beyond the towers however far the camera stands: from high over the city they must not fade to grey.
+const fogNear=stage.scene.fog.near,fogFar=stage.scene.fog.far;
+function followFog(){
+ const back=Math.max(0,camera.position.distanceTo(controls.target)-250),fog=stage.scene.fog;fog.near=fogNear+back;fog.far=fogFar+back;
+}
+// Near plane follows the orbit distance: from far away the ground, roads and paving (layers 1–3 cm apart) fought in the
+// depth buffer with near = 1 m — about 20 % of the frame flickered on phones. Inside views set their own smaller near
+// (js/explorer.js) and are left alone.
+function followNear(){
+ const b=camera.userData.nearBase;if(!b||camera.near<b)return;
+ const n=Math.min(20,Math.max(b,camera.position.distanceTo(controls.target)/60));
+ if(Math.abs(n-camera.near)>b*.05){camera.near=n;camera.updateProjectionMatrix()}
+}
+requestAnimationFrame(tick);
+document.addEventListener('visibilitychange',()=>{lastSunUpdate=performance.now()});

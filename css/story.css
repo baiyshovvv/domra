@@ -1,0 +1,447 @@
+/* DOMRA scroll story: Location, Courtyard, Terraces.
+   Loaded after premium.css; all selectors are scoped to .story-* so 3D viewer and gallery stay untouched. */
+
+.story-section {
+  --story-bg: #0e1a20;
+  --story-ink: var(--ivory, #f3efe7);
+  --story-muted: #c3cfcb;
+  --story-accent: var(--gold, #d4b58d);
+  --story-copper: #d49c6e;
+  --story-rule: rgba(243, 239, 231, 0.14);
+  --story-rule-accent: rgba(212, 181, 141, 0.28);
+  --story-frame: rgba(243, 239, 231, 0.12);
+  position: relative;
+  background: var(--story-bg);
+  color: var(--story-ink);
+  border-top: 1px solid var(--story-rule);
+  padding: clamp(64px, 9vw, 136px) clamp(20px, 6vw, 88px);
+}
+
+.story-section--courtyard {
+  --story-bg: #13262e;
+}
+
+.story-section--stone {
+  --story-bg: #efe9de;
+  --story-ink: #102229;
+  --story-muted: #33474f;
+  --story-accent: #7d4a22;
+  --story-copper: #7d4a22;
+  --story-rule: rgba(16, 34, 41, 0.15);
+  --story-rule-accent: rgba(125, 74, 34, 0.34);
+  --story-frame: rgba(16, 34, 41, 0.1);
+  border-top-color: rgba(16, 34, 41, 0.08);
+}
+
+.story-wrap {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.story-eyebrow {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--story-accent);
+  margin: 0 0 16px;
+}
+
+.story-title {
+  font-family: var(--serif, "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif);
+  font-weight: 300;
+  font-size: clamp(34px, 4.1vw, 58px);
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  color: var(--story-ink);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.story-lead {
+  font-size: clamp(15px, 1.25vw, 17px);
+  font-weight: 400;
+  line-height: 1.68;
+  color: var(--story-muted);
+  margin: 20px 0 0;
+  max-width: 52ch;
+}
+
+.story-link {
+  color: var(--story-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.story-link:hover {
+  color: var(--story-ink);
+}
+
+.story-link:focus-visible {
+  outline: 2px solid var(--story-accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ==========================================================================
+   02 / LOCATION — Asymmetric split with architectural ledger
+   ========================================================================== */
+
+.story-location-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.story-location-intro {
+  min-width: 0;
+}
+
+.story-coords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--story-rule-accent);
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  color: var(--story-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-coords-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--story-copper);
+  flex-shrink: 0;
+}
+
+.story-directory {
+  min-width: 0;
+}
+
+.story-groups {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--story-rule-accent);
+}
+
+.story-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--story-rule);
+}
+
+.story-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--story-copper);
+  margin: 0;
+}
+
+.story-place-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.story-place {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.story-place-name {
+  font-size: clamp(15px, 1.15vw, 17px);
+  line-height: 1.45;
+  color: var(--story-ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.story-place-rule {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 18px;
+  border-bottom: 1px dotted rgba(212, 181, 141, 0.32);
+  transform: translateY(-4px);
+}
+
+.story-place-dist {
+  font-family: var(--serif, "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif);
+  font-weight: 400;
+  font-size: clamp(20px, 1.65vw, 24px);
+  line-height: 1.1;
+  color: var(--story-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.story-location-note {
+  margin: 22px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--story-muted);
+}
+
+/* ==========================================================================
+   03 / COURTYARD — Split header, wide hero render, detail list + portrait inset
+   ========================================================================== */
+
+.story-courtyard-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: end;
+  margin-bottom: clamp(28px, 4vw, 48px);
+}
+
+.story-courtyard-head .story-lead {
+  margin-top: 0;
+}
+
+.story-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.story-frame {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1px solid var(--story-frame);
+  background: #0d1c22;
+}
+
+.story-frame--hero {
+  aspect-ratio: 4 / 3;
+}
+
+.story-frame--inset {
+  aspect-ratio: 4 / 5;
+}
+
+.story-frame--terrace {
+  aspect-ratio: 4 / 3;
+}
+
+.story-media-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.story-courtyard-hero-img {
+  object-position: center 55%;
+}
+
+.story-figcaption {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--story-muted);
+}
+
+.story-courtyard-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  margin-top: clamp(32px, 4.5vw, 56px);
+  align-items: start;
+}
+
+.story-courtyard-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--story-rule-accent);
+  min-width: 0;
+}
+
+.story-courtyard-item {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+  padding: clamp(18px, 2.2vw, 26px) 0;
+  border-bottom: 1px solid var(--story-rule);
+}
+
+.story-index {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--story-copper);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-item-body {
+  min-width: 0;
+}
+
+.story-item-title {
+  font-family: var(--serif, "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif);
+  font-weight: 400;
+  font-size: clamp(23px, 2.1vw, 30px);
+  line-height: 1.14;
+  color: var(--story-ink);
+  margin: 0 0 6px;
+}
+
+.story-item-text {
+  font-size: clamp(14px, 1.1vw, 16px);
+  line-height: 1.62;
+  color: var(--story-muted);
+  margin: 0;
+}
+
+.story-courtyard-inset-img {
+  object-position: center 45%;
+}
+
+/* ==========================================================================
+   04 / TERRACES — Warm stone magazine spread
+   ========================================================================== */
+
+.story-terrace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(32px, 5vw, 76px);
+  align-items: center;
+}
+
+.story-terrace-media {
+  min-width: 0;
+}
+
+.story-section--stone .story-frame {
+  background: #ded6c8;
+  box-shadow: 0 24px 56px rgba(16, 34, 41, 0.14);
+}
+
+.story-terrace-img {
+  object-position: center 50%;
+}
+
+.story-terrace-copy {
+  min-width: 0;
+}
+
+.story-terrace-list {
+  list-style: none;
+  margin: clamp(28px, 3.5vw, 40px) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.story-terrace-item {
+  padding: 2px 0 2px 18px;
+  border-left: 2px solid var(--story-copper);
+}
+
+.story-terrace-item .story-item-title {
+  font-size: clamp(21px, 1.8vw, 26px);
+  margin-bottom: 5px;
+}
+
+/* ==========================================================================
+   Responsive breakpoints: 480px+, 640px+, 768px (tablet), 960px+ (desktop)
+   ========================================================================== */
+
+@media (min-width: 480px) {
+  .story-place-rule {
+    display: block;
+  }
+}
+
+@media (min-width: 640px) {
+  .story-group {
+    grid-template-columns: 185px minmax(0, 1fr);
+    gap: 24px;
+    align-items: baseline;
+  }
+
+  .story-frame--hero {
+    aspect-ratio: 16 / 10;
+    max-height: min(74vh, 720px);
+  }
+}
+
+@media (min-width: 720px) {
+  .story-courtyard-head {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: clamp(24px, 4vw, 64px);
+  }
+
+  .story-courtyard-band {
+    grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr);
+    gap: clamp(28px, 4.5vw, 72px);
+  }
+}
+
+@media (min-width: 960px) {
+  .story-location-layout {
+    grid-template-columns: minmax(280px, 0.82fr) minmax(0, 1.38fr);
+    gap: clamp(44px, 6vw, 96px);
+  }
+
+  .story-location-intro {
+    position: sticky;
+    top: 48px;
+  }
+
+  .story-terrace-layout {
+    grid-template-columns: minmax(0, 1.22fr) minmax(320px, 0.92fr);
+  }
+}
+
+/* ==========================================================================
+   Progressive CSS-only scroll reveal (visible immediately without support
+   or when prefers-reduced-motion is enabled)
+   ========================================================================== */
+
+@keyframes story-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .story-reveal {
+      animation: story-fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}

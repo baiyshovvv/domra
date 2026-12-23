@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ru"><head><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#172c35"><title>DOMRA — Архитектура в движении</title><link rel="stylesheet" href="assets/fonts/fonts.css"><link rel="stylesheet" href="css/main.css?v=2"><link rel="stylesheet" href="css/premium.css"><link rel="stylesheet" href="css/story.css">
+<!-- ?v=N in the import map makes browsers drop JS copies cached before serve.py; bump N only if a stale copy shows up again. -->
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.1/build/three.module.js","three/addons/":"./vendor/three-0.160.1/examples/jsm/","./js/camera-views.js":"./js/camera-views.js?v=2","./js/courtyard-features.js":"./js/courtyard-features.js?v=2","./js/courtyard.js":"./js/courtyard.js?v=2","./js/facade-lights.js":"./js/facade-lights.js?v=2","./js/facade-shader.js":"./js/facade-shader.js?v=2","./js/glass-shader.js":"./js/glass-shader.js?v=2","./js/landscape.js":"./js/landscape.js?v=2","./js/main.js":"./js/main.js?v=2","./js/materials.js":"./js/materials.js?v=2","./js/mountains.js":"./js/mountains.js?v=2","./js/night-windows.js":"./js/night-windows.js?v=2","./js/podium-roof.js":"./js/podium-roof.js?v=2","./js/scene.js":"./js/scene.js?v=2","./js/sky.js":"./js/sky.js?v=2","./js/sun.js":"./js/sun.js?v=2","./js/time-of-day.js":"./js/time-of-day.js?v=2"}}</script></head><body>
+<main class="viewer" id="viewer"><canvas id="sky-canvas" aria-hidden="true"></canvas><canvas id="three-canvas" aria-label="Внешний трёхмерный обзор комплекса DOMRA"></canvas>
+<div class="scrim" aria-hidden="true"></div>
+<div class="brand"><strong>DOMRA</strong><span>АРХИТЕКТУРА В ДВИЖЕНИИ</span></div>
+<details class="time-panel" id="time-panel" open aria-label="Время суток"><summary class="time-summary"><span class="time-pill"><span class="time-pill-icon" aria-hidden="true">☀</span><output class="time-clock" id="time-label" for="time-slider">17:00</output></span><span class="time-desktop-label">ВРЕМЯ СУТОК</span></summary><div class="time-backdrop" onclick="this.closest('details').removeAttribute('open')"></div><div class="time-dropdown"><div class="time-row"><input class="time-range" id="time-slider" type="range" min="6" max="22" step="0.25" value="17" aria-label="Время суток от 06:00 до 22:00"><button class="time-play" id="time-play" type="button" aria-pressed="false" aria-label="Автоматическая смена времени">▶ Авто</button></div><div class="time-marks"><span>06:00</span><span>14:00</span><span>22:00</span></div><div class="time-date"><input type="date" id="date-input" aria-label="Дата для расчёта солнца"><button type="button" id="date-today" title="Солнце на сегодняшнюю дату">Сегодня</button><span id="sun-times" title="Восход и закат в Бишкеке"></span></div></div></details>
+<div class="bottom-bar"><div class="caption" id="caption"><span id="caption-eyebrow">Бишкек · Токтоналиева / Ташкумырская</span><h1 id="caption-title">Две башни с садом на террасе</h1><small id="status" role="status">Готовим сцену…</small><ul class="caption-facts" id="caption-facts"><li><b>2</b><span>башни</span></li><li><b>17</b><span>этажей</span></li><li><b>57–249</b><span>м², квартиры</span></li></ul></div><nav class="view-controls" aria-label="Ракурсы комплекса"><button class="tool active" data-view="front" aria-pressed="true" disabled>Фасад</button><button class="tool" data-view="courtyard" aria-pressed="false" disabled>Двор</button><button class="tool" data-view="terrace" aria-pressed="false" disabled>Терраса</button><button class="tool" data-view="explorer" aria-pressed="false" disabled>Квартиры</button></nav><div class="material-control"><details class="quality-menu" id="quality-menu"><summary class="tool quality-summary" aria-label="Качество графики" title="Качество графики"><span class="tool-icon">⚙</span><span class="tool-text"> Графика</span></summary><div class="quality-backdrop" onclick="this.closest('details').removeAttribute('open')"></div><div class="quality-dropdown" role="menu" aria-label="Выбор качества"><span class="quality-dropdown-title">КАЧЕСТВО ГРАФИКИ</span><button type="button" class="quality-btn" data-quality="auto" role="menuitem" onclick="this.closest('details').removeAttribute('open')">Авто</button><button type="button" class="quality-btn" data-quality="show" role="menuitem" onclick="this.closest('details').removeAttribute('open')">Для показа</button><button type="button" class="quality-btn" data-quality="desktop" role="menuitem" onclick="this.closest('details').removeAttribute('open')">Компьютер</button><button type="button" class="quality-btn" data-quality="tablet" role="menuitem" onclick="this.closest('details').removeAttribute('open')">Планшет</button><button type="button" class="quality-btn" data-quality="mobile" role="menuitem" onclick="this.closest('details').removeAttribute('open')">Телефон</button><span class="quality-dropdown-title">МАТЕРИАЛЫ</span><button type="button" class="quality-btn material-toggle active" id="glass" role="menuitem" aria-pressed="true">Как на рендерах</button></div></details></div></div>
+<section class="explorer-panel" id="explorer" aria-label="Выбор квартир" hidden>
+<button type="button" class="explorer-toggle-tab" id="explorer-toggle-tab" aria-label="Свернуть / развернуть панель" title="Скрыть панель"><span class="tab-arrow">›</span><span class="tab-text">Квартиры</span></button>
+<div class="explorer-header">
+<span class="explorer-eyebrow">ВЫБОР КВАРТИРЫ</span>
+<nav id="explorer-crumbs" aria-label="Навигация по комплексу"><button type="button" class="explorer-crumb" data-crumb="towers">Башни</button><span class="explorer-crumb-sep" aria-hidden="true">›</span><button type="button" class="explorer-crumb" data-crumb="tower">Башня А</button><span class="explorer-crumb-sep" aria-hidden="true">›</span><span class="explorer-crumb" data-crumb="floor">Этаж 6</span></nav>
+</div>
+<div id="explorer-towers">
+<span class="explorer-section-title">ВЫБЕРИТЕ БАШНЮ</span>
+<div class="explorer-tower-actions">
+<button type="button" class="explorer-tower-btn" data-tower="A" aria-pressed="false"><span class="tower-badge">А</span><span class="tower-details"><strong>Башня А</strong><small>Юго-запад · 17 этажей</small></span></button>
+<button type="button" class="explorer-tower-btn" data-tower="B" aria-pressed="false"><span class="tower-badge">Б</span><span class="tower-details"><strong>Башня Б</strong><small>Северо-восток · 17 этажей</small></span></button>
+</div>
+</div>
+<div class="explorer-floors-wrap">
+<span class="explorer-section-title">ЭТАЖИ (17–4)</span>
+<ol id="explorer-floors">
+<li><button type="button" class="explorer-floor-btn" data-floor="17" aria-pressed="false"><span class="floor-num">17</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="16" aria-pressed="false"><span class="floor-num">16</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="15" aria-pressed="false"><span class="floor-num">15</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="14" aria-pressed="false"><span class="floor-num">14</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="13" aria-pressed="false"><span class="floor-num">13</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="12" aria-pressed="false"><span class="floor-num">12</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="11" aria-pressed="false"><span class="floor-num">11</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="10" aria-pressed="false"><span class="floor-num">10</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="9" aria-pressed="false"><span class="floor-num">9</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="8" aria-pressed="false"><span class="floor-num">8</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="7" aria-pressed="false"><span class="floor-num">7</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="6" aria-pressed="false"><span class="floor-num">6</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="5" aria-pressed="false"><span class="floor-num">5</span><span class="floor-name">этаж</span></button></li>
+<li><button type="button" class="explorer-floor-btn" data-floor="4" aria-pressed="false"><span class="floor-num">4</span><span class="floor-name">этаж</span></button></li>
+</ol>
+</div>
+<div id="explorer-info">
+<div class="explorer-info-title">Блок «А», 6-й этаж · план: ГП.АР, лист АР-9</div>
+<div class="explorer-info-apartments">
+<div class="explorer-apt-item" data-apt="0" role="button" tabindex="0" aria-pressed="false"><span class="explorer-apt-type">3-К. КВ. «А»</span><span class="explorer-apt-badge">3D</span><span class="explorer-apt-area">108,3 м²</span></div>
+</div>
+<div class="explorer-info-hint">Выберите квартиру — в списке или на плане</div>
+</div>
+<button type="button" id="explorer-back" class="explorer-back-btn" title="Назад" aria-label="Назад"><span class="back-icon">←</span><span class="back-text"> Назад</span></button>
+</section>
+<div class="load-overlay" id="load-overlay"><div class="load-copy"><strong>DOMRA</strong><span id="loading-text">Загружаем архитектуру…</span><div class="progress"><div id="load-progress"></div></div><small>Первое открытие: около 12 МБ</small></div></div>
+<a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap<span class="desktop-only"> contributors</span></a><a class="gallery-link" href="#location">О КОМПЛЕКСЕ ↓</a></main>
+<section class="story-section story-section--location" id="location" aria-labelledby="location-title">
+<div class="story-wrap story-location-layout">
+<div class="story-location-intro story-reveal">
+<span class="story-eyebrow">02 / ЛОКАЦИЯ</span>
+<h2 class="story-title" id="location-title">Токтоналиева и Ташкумырская</h2>
+<p class="story-lead">Комплекс расположен в южной части Бишкека, на пересечении улиц Токтоналиева и Ташкумырской. В нескольких сотнях метров — парк имени Ататюрка, спортивный комплекс, учебные заведения, магазины и остановка городского транспорта.</p>
+<div class="story-coords" aria-label="Координаты участка"><span class="story-coords-dot" aria-hidden="true"></span><span>Бишкек · 42.8415° N, 74.5915° E</span></div>
+</div>
+<div class="story-directory">
+<div class="story-groups">
+<div class="story-group story-reveal">
+<h3 class="story-group-title">Образование</h3>
+<ul class="story-place-list">
+<li class="story-place"><span class="story-place-name">Академия ОБСЕ</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">110 м</span></li>
+<li class="story-place"><span class="story-place-name">КГТУ им. И. Раззакова</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">330 м</span></li>
+</ul>
+</div>
+<div class="story-group story-reveal">
+<h3 class="story-group-title">Спорт и отдых</h3>
+<ul class="story-place-list">
+<li class="story-place"><span class="story-place-name">Спортивный комплекс «Динамо»</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">110 м</span></li>
+<li class="story-place"><span class="story-place-name">Парк имени Ататюрка</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">230 м</span></li>
+</ul>
+</div>
+<div class="story-group story-reveal">
+<h3 class="story-group-title">Транспорт</h3>
+<ul class="story-place-list">
+<li class="story-place"><span class="story-place-name">Остановка «Алиаскар Токтоналиев»</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">220 м</span></li>
+</ul>
+</div>
+<div class="story-group story-reveal">
+<h3 class="story-group-title">Магазины и сервисы</h3>
+<ul class="story-place-list">
+<li class="story-place"><span class="story-place-name">Hilton Garden Inn Bishkek</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">260 м</span></li>
+<li class="story-place"><span class="story-place-name">Супермаркет Spar</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">390 м</span></li>
+</ul>
+</div>
+<div class="story-group story-reveal">
+<h3 class="story-group-title">Здоровье</h3>
+<ul class="story-place-list">
+<li class="story-place"><span class="story-place-name">Медицинский центр</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">210 м</span></li>
+<li class="story-place"><span class="story-place-name">Аптека «Фармамир»</span><span class="story-place-rule" aria-hidden="true"></span><span class="story-place-dist">300 м</span></li>
+</ul>
+</div>
+</div>
+<p class="story-location-note">Расстояния по прямой от центра участка до ближайшей точки объекта. Данные карты: <a class="story-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">©&nbsp;OpenStreetMap</a>.</p>
+</div>
+</div>
+</section>
+<section class="story-section story-section--courtyard" id="courtyard-story" aria-labelledby="courtyard-title">
+<div class="story-wrap">
+<div class="story-courtyard-head story-reveal">
+<div>
+<span class="story-eyebrow">03 / ДВОР</span>
+<h2 class="story-title" id="courtyard-title">Зелёный двор между башнями</h2>
+</div>
+<p class="story-lead">Внутреннее пространство между двумя башнями объединяет мощёную площадь с фонтаном, цветники, тенистые дорожки и отдельную детскую площадку.</p>
+</div>
+<figure class="story-figure story-reveal">
+<div class="story-frame story-frame--hero">
+<img class="story-media-img story-courtyard-hero-img" src="assets/render-15.webp" width="1320" height="990" loading="lazy" decoding="async" alt="Внутренний двор DOMRA: круглая каменная чаша с многоструйным фонтаном, цветущие деревья с малиновыми кронами, цветники, мощёная площадь и скамейки между башнями">
+</div>
+<figcaption class="story-figcaption">Площадь внутреннего двора с фонтаном, цветущими деревьями и скамейками.</figcaption>
+</figure>
+<div class="story-courtyard-band">
+<ul class="story-courtyard-list">
+<li class="story-courtyard-item story-reveal">
+<span class="story-index" aria-hidden="true">01</span>
+<div class="story-item-body">
+<h3 class="story-item-title">Фонтан</h3>
+<p class="story-item-text">Круглая каменная чаша с многоструйным фонтаном в центре мощёной площади.</p>
+</div>
+</li>
+<li class="story-courtyard-item story-reveal">
+<span class="story-index" aria-hidden="true">02</span>
+<div class="story-item-body">
+<h3 class="story-item-title">Цветущие деревья</h3>
+<p class="story-item-text">Деревья с розовыми и малиновыми кронами, кустарники и цветники вдоль аллей.</p>
+</div>
+</li>
+<li class="story-courtyard-item story-reveal">
+<span class="story-index" aria-hidden="true">03</span>
+<div class="story-item-body">
+<h3 class="story-item-title">Детская площадка</h3>
+<p class="story-item-text">Деревянные игровые башни с горками на мягком покрытии на фоне гор Ала-Тоо.</p>
+</div>
+</li>
+<li class="story-courtyard-item story-reveal">
+<span class="story-index" aria-hidden="true">04</span>
+<div class="story-item-body">
+<h3 class="story-item-title">Скамейки</h3>
+<p class="story-item-text">Скамьи со спинками и изогнутая деревянная лавка в зелени по периметру площади.</p>
+</div>
+</li>
+</ul>
+<figure class="story-figure story-reveal">
+<div class="story-frame story-frame--inset">
+<img class="story-media-img story-courtyard-inset-img" src="assets/render-10.webp" width="1120" height="1400" loading="lazy" decoding="async" alt="Детская площадка во дворе DOMRA: деревянные игровые башни с изогнутой и прямой горками на мягком покрытии на фоне заснеженных гор Ала-Тоо">
+</div>
+<figcaption class="story-figcaption">Детская площадка с игровыми башнями и горками на фоне хребта Ала-Тоо.</figcaption>
+</figure>
+</div>
+</div>
+</section>
+<section class="story-section story-section--stone" id="terrace-story" aria-labelledby="terrace-title">
+<div class="story-wrap story-terrace-layout">
+<figure class="story-figure story-terrace-media story-reveal">
+<div class="story-frame story-frame--terrace">
+<img class="story-media-img story-terrace-img" src="assets/render-09.webp" width="1400" height="1050" loading="lazy" decoding="async" alt="Открытая терраса на эксплуатируемой кровле стилобата DOMRA: деревянный настил, две перголы с деревянной подшивкой, мягкая лаунж-мебель, обеденный стол и озеленение по периметру">
+</div>
+<figcaption class="story-figcaption">Терраса на кровле стилобата с перголами, мебелью и зеленью.</figcaption>
+</figure>
+<div class="story-terrace-copy">
+<div class="story-reveal">
+<span class="story-eyebrow">04 / ТЕРРАСЫ</span>
+<h2 class="story-title" id="terrace-title">Открытые террасы на кровле стилобата</h2>
+<p class="story-lead">Уровень стилобата продолжает двор на высоте: здесь обустроены открытые зоны отдыха с деревянным настилом, мебелью и зеленью по периметру.</p>
+</div>
+<ul class="story-terrace-list">
+<li class="story-terrace-item story-reveal">
+<h3 class="story-item-title">Эксплуатируемая кровля стилобата</h3>
+<p class="story-item-text">Открытая площадка с деревянным настилом между жилыми башнями.</p>
+</li>
+<li class="story-terrace-item story-reveal">
+<h3 class="story-item-title">Перголы</h3>
+<p class="story-item-text">Навесы с деревянной подшивкой над диванами, креслами и обеденным столом.</p>
+</li>
+<li class="story-terrace-item story-reveal">
+<h3 class="story-item-title">Зелень</h3>
+<p class="story-item-text">Деревья в кадках, папоротники и декоративные кустарники по краю террасы.</p>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="gallery" id="gallery" aria-labelledby="gallery-title">
+<div class="gallery-header">
+<div><span class="eyebrow">05 / ПРОСТРАНСТВО ДЛЯ ЖИЗНИ</span><h2 id="gallery-title">Архитектура в деталях.</h2></div>
+<p>Визуализации проекта: фасады, зелёный двор, террасы и места отдыха. Нажмите на изображение для полноэкранного просмотра.</p>
+</div>
+<nav class="gallery-tabs" role="tablist" aria-label="Категории визуализаций">
+<button class="gallery-tab active" role="tab" aria-selected="true" data-filter="all">Все <span class="tab-count">12</span></button>
+<button class="gallery-tab" role="tab" aria-selected="false" data-filter="facade">Фасады <span class="tab-count">4</span></button>
+<button class="gallery-tab" role="tab" aria-selected="false" data-filter="courtyard">Двор <span class="tab-count">4</span></button>
+<button class="gallery-tab" role="tab" aria-selected="false" data-filter="landscape">Благоустройство <span class="tab-count">4</span></button>
+</nav>
+<div class="gallery-grid">
+<figure data-category="facade" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Фасад на закате">
+<span class="gallery-badge">Фасад</span>
+<img src="assets/render-01.webp" loading="lazy" decoding="async" alt="Фасад комплекса DOMRA на закате — две башни с медными элементами">
+<figcaption><strong>Фасад на закате</strong><small>Две башни: светлый камень, медные вставки, панорамное остекление</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="facade" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Вечерний силуэт">
+<span class="gallery-badge">Фасад</span>
+<img src="assets/render-02.webp" loading="lazy" decoding="async" alt="Общий вид двух башен DOMRA в вечернем свете">
+<figcaption><strong>Вечерний силуэт</strong><small>Две башни и стилобат в вечернем свете</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="facade" tabindex="0" role="button" aria-haspopup="dialog" aria-label="На фоне Ала-Тоо">
+<span class="gallery-badge">Фасад</span>
+<img src="assets/render-03.webp" loading="lazy" decoding="async" alt="Башня DOMRA на фоне гор Ала-Тоо">
+<figcaption><strong>На фоне Ала-Тоо</strong><small>Башня на фоне хребта Ала-Тоо</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="facade" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Ритм фасада">
+<span class="gallery-badge">Фасад</span>
+<img src="assets/render-05.webp" loading="lazy" decoding="async" alt="Фасад крупным планом — ритм вертикальных пилонов и медных вставок">
+<figcaption><strong>Ритм фасада</strong><small>Светлый камень и медные вставки, витрины коммерции на первом этаже</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="courtyard" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Двор между башнями">
+<span class="gallery-badge">Двор</span>
+<img src="assets/render-06.webp" loading="lazy" decoding="async" alt="Двор между башнями — вид сверху с фонтаном и детской площадкой">
+<figcaption><strong>Двор между башнями</strong><small>Вид сверху: центральный фонтан, аллеи и детская площадка</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="landscape" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Пергола и зона отдыха">
+<span class="gallery-badge">Ландшафт</span>
+<img src="assets/render-07.webp" loading="lazy" decoding="async" alt="Пергола и зона отдыха во дворе комплекса DOMRA">
+<figcaption><strong>Пергола и зона отдыха</strong><small>Изогнутый деревянный навес и волнистая скамья во дворе</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="landscape" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Зелёное пространство">
+<span class="gallery-badge">Ландшафт</span>
+<img src="assets/render-08.webp" loading="lazy" decoding="async" alt="Дорожки, клумбы и цветущие деревья во дворе">
+<figcaption><strong>Зелёное пространство</strong><small>Мощёная дорожка, клумбы и цветущие деревья</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="landscape" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Открытая терраса">
+<span class="gallery-badge">Терраса</span>
+<img src="assets/render-09.webp" loading="lazy" decoding="async" alt="Терраса с мебелью и видом на зелёный двор">
+<figcaption><strong>Открытая терраса</strong><small>Эксплуатируемая кровля стилобата с лаунж-мебелью</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="courtyard" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Детская площадка">
+<span class="gallery-badge">Двор</span>
+<img src="assets/render-10.webp" loading="lazy" decoding="async" alt="Детская площадка с горкой на фоне гор">
+<figcaption><strong>Детская площадка</strong><small>Игровые башни с горками на мягком покрытии</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="landscape" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Улица и витрины">
+<span class="gallery-badge">Ландшафт</span>
+<img src="assets/render-14.webp" loading="lazy" decoding="async" alt="Улица вдоль витрин коммерции, парковка, кусты и фонари">
+<figcaption><strong>Улица и витрины</strong><small>Витрины коммерции, парковка вдоль улицы, озеленение и фонари</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="courtyard" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Прогулочная зона">
+<span class="gallery-badge">Двор</span>
+<img src="assets/render-15.webp" loading="lazy" decoding="async" alt="Прогулочная зона с фонтаном, скамейками и клумбами">
+<figcaption><strong>Прогулочная зона</strong><small>Фонтан, мощёная площадь, скамейки и цветущие деревья</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+<figure data-category="courtyard" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Фонтан во дворе">
+<span class="gallery-badge">Двор</span>
+<img src="assets/render-16.webp" loading="lazy" decoding="async" alt="Фонтан, цветники и скамья во внутреннем дворе">
+<figcaption><strong>Фонтан во дворе</strong><small>Многоструйный фонтан, цветники и скамьи</small></figcaption>
+<span class="gallery-zoom-icon" aria-hidden="true">⤢</span>
+</figure>
+</div>
+<p class="gallery-note">Озеленение и дорожки в 3D-сцене — концепт. Визуализации служат референсами и не заменяют проектную документацию.</p>
+<a href="#viewer">Вернуться к 3D-обзору ↑</a>
+</section>
+<!-- Lightbox: fullscreen image viewer, no external dependencies -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Полноэкранный просмотр" tabindex="-1" hidden>
+<button class="lightbox-close" aria-label="Закрыть" type="button">&times;</button>
+<button class="lightbox-prev" aria-label="Предыдущее изображение" type="button">&#8249;</button>
+<button class="lightbox-next" aria-label="Следующее изображение" type="button">&#8250;</button>
+<figure class="lightbox-figure">
+<img class="lightbox-img" id="lightbox-img" src="" alt="">
+<figcaption class="lightbox-caption" id="lightbox-caption"></figcaption>
+</figure>
+<div class="lightbox-counter" id="lightbox-counter"></div>
+</div>
+<script src="js/gallery.js?v=2" defer></script>
+<script type="module" src="js/main.js?v=2"></script>
+<script>
+// Mobile UI: time panel collapse & side panel toggle
+(function() {
+  const isPhonePortrait = () => window.innerWidth <= 700 && window.innerHeight > 500;
+  const isMobile = () => window.innerWidth <= 700 || (window.innerHeight <= 500 && window.innerWidth <= 950);
+
+  const timePanel = document.getElementById('time-panel');
+  if (timePanel && isMobile()) {
+    timePanel.removeAttribute('open');
+  }
+
+  const sheet = document.getElementById('explorer');
+  const tab = document.getElementById('explorer-toggle-tab');
+  if (!sheet || !tab) return;
+
+  function updateTabState() {
+    const isCollapsed = sheet.classList.contains('is-collapsed');
+    const arrow = tab.querySelector('.tab-arrow');
+    if (arrow) arrow.textContent = isCollapsed ? '‹' : '›';
+    tab.setAttribute('aria-expanded', String(!isCollapsed));
+    tab.setAttribute('title', isCollapsed ? 'Показать выбор квартир' : 'Скрыть панель');
+  }
+
+  // Restore user collapse preference from sessionStorage
+  try {
+    const saved = sessionStorage.getItem('domra_mobile_panel_collapsed');
+    if (saved === '1' && isPhonePortrait()) {
+      sheet.classList.add('is-collapsed');
+    }
+  } catch (_) {}
+  updateTabState();
+
+  tab.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isCollapsed = sheet.classList.toggle('is-collapsed');
+    if (sheet.classList.contains('is-collapsed')) {
+      sheet.dataset.userCollapsed = '1';
+      delete sheet.dataset.userOpenedInApt;
+    } else {
+      delete sheet.dataset.userCollapsed;
+      sheet.dataset.userOpenedInApt = '1';
+    }
+    try {
+      sessionStorage.setItem('domra_mobile_panel_collapsed', isCollapsed ? '1' : '0');
+    } catch (_) {}
+    updateTabState();
+  });
+
+  // Auto-collapse when entering apartment / inside view; auto-restore on floor view
+  const observer = new MutationObserver(() => {
+    if (!isPhonePortrait()) return;
+    const mode = document.body.dataset.explorerMode;
+    const exp = document.body.dataset.explorer;
+    if (mode === 'apartment' || mode === 'inside') {
+      // Collapse when entering apartment unless user explicitly opened it in apartment
+      if (!sheet.dataset.userOpenedInApt) {
+        sheet.classList.add('is-collapsed');
+      }
+    } else if (mode === 'plan' || exp === 'tower' || exp === 'towers') {
+      delete sheet.dataset.userOpenedInApt;
+      let userPref = null;
+      try { userPref = sessionStorage.getItem('domra_mobile_panel_collapsed'); } catch (_) {}
+      if (userPref === '1') {
+        sheet.classList.add('is-collapsed');
+      } else {
+        sheet.classList.remove('is-collapsed');
+      }
+    }
+    updateTabState();
+
+    // Scroll active floor chip into view
+    if (exp === 'floor') {
+      const list = document.getElementById('explorer-floors');
+      const cur = list?.querySelector('[aria-pressed="true"]');
+      if (list && cur) {
+        list.scrollTo({ left: cur.offsetLeft - list.offsetLeft - (list.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
+      }
+    }
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['data-explorer', 'data-explorer-mode'] });
+})();
+</script>
+</body></html>
