@@ -22,7 +22,9 @@ body:not(.ui-hidden) .apt-menu i::after{transform:translateY(-5px) rotate(-45deg
 .is-touch body[data-explorer-mode="inside"] .time-panel{right:calc(max(12px,var(--sar)) + 48px)}
 .is-touch body[data-explorer-mode="inside"] .explorer-panel{transform:none}
 .is-touch body[data-explorer-mode="inside"] :is(.explorer-toggle-tab,.explorer-inside-btn){display:none}
-.is-touch .walk-stick{left:max(22px,var(--sal));margin-left:0;bottom:calc(max(12px,var(--sab)) + 24px)}
+.is-touch .walk-stick{--d:132px;--gap:34px;width:var(--d);height:var(--d);left:calc(var(--gap) + var(--sal));margin-left:0;bottom:calc(var(--gap) + max(12px,var(--sab)))}
+.is-touch .walk-stick i{width:44%;height:44%;margin:-22% 0 0 -22%}
+@media(min-width:701px) and (min-height:501px){.is-touch .walk-stick{--d:160px;--gap:64px}}   /* tablets */
 .is-touch body:not(.ui-hidden) .walk-stick{display:none}
 
 /* Time: a pill, the slider on tap */
