@@ -5,6 +5,7 @@ import {createTrees} from './trees.js';
 import {streetEdgeClearance} from './surroundings.js';
 import {STREET_EXITS} from './streetscape.js';
 import {groundDetail,groundLayer} from './detail-noise.js';
+import {onSeason,snowOn} from './season.js';
 
 // Layby exits of js/streetscape.js cut through the street planting beds.
 const inExit=(x,z,pad=0)=>STREET_EXITS.some(([x0,x1,z0,z1])=>x>x0-pad&&x<x1+pad&&z>z0-pad&&z<z1+pad);
@@ -60,7 +61,7 @@ export function createLandscape(visualGroup){
  const lawnOuter=new THREE.Shape();lawnOuter.moveTo(-3000,-3000);lawnOuter.lineTo(3000,-3000);lawnOuter.lineTo(3000,3000);lawnOuter.lineTo(-3000,3000);lawnOuter.closePath();
  // Inside 1945 m the ground is js/outskirts.js (one surface from the site to the foothills); this plane is only the far rim.
  lawnOuter.holes.push(new THREE.Path().absarc(0,0,1945,0,Math.PI*2,true));
- const groundMaterial=groundDetail(new THREE.MeshStandardMaterial({color:0x8b9b78,map:grassTexture(),roughness:.98}));
+ const groundMaterial=snowOn(groundDetail(new THREE.MeshStandardMaterial({color:0x8b9b78,map:grassTexture(),roughness:.98})),{dry:.6});
  const ground=new THREE.Mesh(new THREE.ShapeGeometry(lawnOuter,96),groundMaterial);ground.rotation.x=-Math.PI/2;ground.position.y=-.05;ground.receiveShadow=true;visualGroup.add(ground);
 
  // Retain this material in the daylight interface; the lead can pass its
@@ -72,14 +73,14 @@ export function createLandscape(visualGroup){
 
  // Concrete edges and landscaped planting beds, raised above the pavement (Y=-0.03).
  const stone=new THREE.MeshStandardMaterial({color:0xe0d8c7,roughness:.85});
- const soil=new THREE.MeshStandardMaterial({color:0x4a5143,roughness:1});
+ const soil=snowOn(new THREE.MeshStandardMaterial({color:0x4a5143,roughness:1}),{cover:.95,scale:3});
  function planeBox(x,z,w,d,material,y=0.01){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,.10,d),material);mesh.position.set(x,y,z);mesh.castShadow=false;mesh.receiveShadow=true;visualGroup.add(mesh);return mesh}
  for(const x of [-42.5,42.5]){for(const [a,b] of openSpans(-51,51,x,false))planeBox(x,(a+b)/2,2.5,b-a,stone,0.01);for(const [a,b] of openSpans(-48,48,x,false))planeBox(x,(a+b)/2,1.65,b-a,soil,0.08)}
  for(const z of [-51.5,51.5]){for(const [a,b] of openSpans(-40.5,40.5,z,true))planeBox((a+b)/2,z,b-a,2.5,stone,0.01);for(const [a,b] of openSpans(-38.5,38.5,z,true))planeBox((a+b)/2,z,b-a,1.65,soil,0.08)}
 
  // Deterministic random: the call order below defines the layout, keep it stable.
  let seed=123456;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
- const shrubsMat=new THREE.MeshStandardMaterial({color:0x496a4b,roughness:.93});
+ const shrubsMat=snowOn(new THREE.MeshStandardMaterial({color:0x496a4b,roughness:.93}),{cover:.8,dry:.5,scale:3});
  // Street trees belong in the existing perimeter planting beds, beyond the
  // OSM carriageway and its estimated sidewalk. Skip tight junction corners.
  // Courtyard planting is owned by courtyard.js and remains untouched.
@@ -119,7 +120,7 @@ export function createLandscape(visualGroup){
   else{x=-39+rand()*78;z=(side===2?-51.5:51.5)+(rand()-.5)*1.2;}
   dummy.position.set(x,.25+rand()*.38,z);let t=.65+rand()*.9;if(inExit(x,z,.4))t=0;dummy.scale.set(t,t,t);dummy.rotation.set(rand(),rand()*6.28,0);dummy.updateMatrix();flowers.setMatrixAt(i,dummy.matrix);flowers.setColorAt(i,new THREE.Color(petals[Math.floor(rand()*petals.length)]));
  }
- flowers.instanceMatrix.needsUpdate=true;visualGroup.add(flowers);
+ flowers.instanceMatrix.needsUpdate=true;visualGroup.add(flowers);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
  // Benches and slim area lighting create a more human scale.
  const blackMetal=new THREE.MeshStandardMaterial({color:0x343e3a,metalness:.6,roughness:.4});

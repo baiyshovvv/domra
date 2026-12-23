@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {facadeMaterial,cityNight} from './city-buildings.js';
 import {groundDetail} from './detail-noise.js';
+import {season,snowOn} from './season.js';
 
 function hash2(x,y,seed){const h=Math.sin(x*127.1+y*311.7+seed*74.7)*43758.5453;return h-Math.floor(h)}
 function noise2(x,y,seed){
@@ -43,7 +44,7 @@ export function createOutskirts(parent,groundMaterial){
  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
  geo.setIndex(idx);geo.computeVertexNormals();
  // Same material as the site lawn (grass texture, colour shared, so time of day recolours it), plus the colour field.
- const groundMat=groundDetail(new THREE.MeshStandardMaterial({map:groundMaterial.map,roughness:.98,vertexColors:true}));groundMat.color=groundMaterial.color;
+ const groundMat=snowOn(groundDetail(new THREE.MeshStandardMaterial({map:groundMaterial.map,roughness:.98,vertexColors:true})),{dry:.6});groundMat.color=groundMaterial.color;
  const ground=new THREE.Mesh(geo,groundMat);ground.receiveShadow=true;ground.renderOrder=.3;group.add(ground);   // after the houses that cover it
 
  let s=9157;const rand=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
@@ -93,7 +94,7 @@ export function createOutskirts(parent,groundMaterial){
   for(const t of [[D,C,F],[D,F,E],[B,A,E],[B,E,F],[A,D,E],[C,B,F]])for(const v of t)p.push(...v);
   gable.setAttribute('position',new THREE.Float32BufferAttribute(p,3));gable.computeVertexNormals()}
  const ROOF=[0x6c4c41,0x78574a,0x5a615d,0x62676a,0x74695c,0x4c565e,0x8a8d8c,0x5b4c45];
- sectors(low,gable,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7,metalness:.1}),([x,z,len,h,w,yaw],i)=>{
+ sectors(low,gable,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7,metalness:.1}),{cover:.65}),([x,z,len,h,w,yaw],i)=>{
   dummy.position.set(x,outskirtsHeight(x,z)+h-.05,z);dummy.rotation.set(0,yaw,0);dummy.scale.set(len,1.6+(i%5)*.25,w);
   tmp.setHex(ROOF[(i*7)%ROOF.length]);
  });
@@ -122,13 +123,18 @@ export function createOutskirts(parent,groundMaterial){
    // Clumps of leaves: light and dark spots, so a crown is not one smooth ball
    .replace('#include <color_fragment>',`#include <color_fragment>
  float lp=length(fwidth(vLeaf)),l1=lN(vLeaf*1.5),l2=lN(vLeaf*4.3);
- diffuseColor.rgb*=.78+.62*l1+.42*(l2-.35)*(1.-smoothstep(.12,.5,lp));`);
-  sh.uniforms.cityNight=cityNight;sh.fragmentShader=`varying vec3 vLeaf;uniform float cityNight;
+ diffuseColor.rgb*=.78+.62*l1+.42*(l2-.35)*(1.-smoothstep(.12,.5,lp));
+ // Seasons (js/season.js): yellow and rust crowns, then a grey-brown haze of bare branches with gaps
+ float cl=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),ch=lH(floor(vTreeAt));
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(2.3,1.45,.25),vec3(2.1,.75,.2),ch*ch)*cl,uAutumn*uLeaf*(.7+.3*ch));
+ diffuseColor.rgb=mix(vec3(1.12,1.,.9)*cl*1.2,diffuseColor.rgb,uLeaf);
+ if(lN(vLeaf*3.1)*.6+lN(vLeaf*8.7)*.4<.47*(1.-uLeaf))discard;`);
+  sh.uniforms.cityNight=cityNight;sh.uniforms.uLeaf=season.leaf;sh.uniforms.uAutumn=season.autumn;sh.fragmentShader=`varying vec3 vLeaf;varying vec3 vTreeAt;uniform float cityNight,uLeaf,uAutumn;
 float lH(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float lN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(lH(i),lH(i+vec3(1,0,0)),f.x),mix(lH(i+vec3(0,1,0)),lH(i+vec3(1,1,0)),f.x),f.y),mix(mix(lH(i+vec3(0,0,1)),lH(i+vec3(1,0,1)),f.x),mix(lH(i+vec3(0,1,1)),lH(i+vec3(1,1,1)),f.x),f.y),f.z);}
 `+sh.fragmentShader;
-  sh.vertexShader='varying vec3 vLeaf;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLeaf=(instanceMatrix*vec4(transformed,1.)).xyz;')};
+  sh.vertexShader='varying vec3 vLeaf;varying vec3 vTreeAt;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLeaf=(instanceMatrix*vec4(transformed,1.)).xyz;vTreeAt=instanceMatrix[3].xyz+.5;')};
  const levels=[];
  // detail 2: rounder crowns, up to 480 m from the complex; 1: plain ones beyond.
  function addCrowns(list,detail,district=false){

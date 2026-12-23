@@ -4,6 +4,7 @@
 // sunset happen at the right time for every season.
 import * as THREE from 'three';
 import {solarPosition,sunDirection} from './sun.js';
+import {setSeason} from './season.js';
 
 const P={
  dawn:  {sky:'#2d4566',sun:'#f29b6c',fog:'#6b7785',power:.50,hemi:.65,fill:.3,exposure:.98,ground:'#5c6964',road:'#57616a',lamps:2.2},
@@ -27,7 +28,7 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
  const nightListeners=[];
  let last=null,lastShadow=-Infinity,tween=null,shownHour=17;
  function apply(hour,date,{throttleShadow=false}={}){
-  shownHour=hour;
+  shownHour=hour;setSeason(date);
   stage.setShadowThrottle(throttleShadow?150:0);
   const {elevation,azimuth}=solarPosition(date,hour);
   const afternoon=solarPosition(date,hour+.05).elevation<elevation;

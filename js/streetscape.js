@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createTrees} from './trees.js';
 import {groundLayer} from './detail-noise.js';
+import {onSeason,snowOn} from './season.js';
 import {createCars} from './cars.js';
 
 // u runs along the facade, v away from it. Cross-section (m from the facade line).
@@ -68,7 +69,7 @@ export function createStreetscape(group,landscape){
  const mats={
   asphalt:groundLayer(new THREE.MeshStandardMaterial({color:0x4b5053,roughness:.93}),4),
   kerb:new THREE.MeshStandardMaterial({color:0xcfc8bc,roughness:.85}),
-  soil:new THREE.MeshStandardMaterial({color:0x4a4a3c,roughness:1}),
+  soil:snowOn(new THREE.MeshStandardMaterial({color:0x4a4a3c,roughness:1}),{cover:.95,scale:3}),
   paint:groundLayer(new THREE.MeshStandardMaterial({color:0xe8e5dc,roughness:.8}),5)
  };
  for(const [key,list] of Object.entries(parts)){
@@ -78,7 +79,7 @@ export function createStreetscape(group,landscape){
  // Instanced planting: one smooth blob shape for hedge, shrubs and pines; small flower heads.
  const blob=mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('normal').deleteAttribute('uv'));blob.computeVertexNormals();
  {const p=blob.getAttribute('position');for(let i=0;i<p.count;i++){const n=.88+.24*Math.abs(Math.sin(p.getX(i)*7.1+p.getY(i)*5.3+p.getZ(i)*3.7));p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n)}blob.computeVertexNormals()}
- const leaf=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.92});
+ const leaf=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.92}),{cover:.8,scale:3});
  const dummy=new THREE.Object3D(),c=new THREE.Color();
  const green=new THREE.InstancedMesh(blob,leaf,hedge.length+shrubs.length+pines.length);let g=0;
  const put=(x,y,z,sx,sy,sz,hex,jit)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,r()*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
@@ -90,7 +91,7 @@ export function createStreetscape(group,landscape){
  const petals=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),flowers.length);
  flowers.forEach(([x,z,y],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(r(),r()*6,0);const t=.7+r()*.6;dummy.scale.set(t,t*.7,t);dummy.updateMatrix();
   petals.setMatrixAt(i,dummy.matrix);petals.setColorAt(i,c.setHex(r()<.82?0xf6f4ee:0xdfe7cf))});
- root.add(petals);
+ root.add(petals);onSeason(s=>{petals.visible=s.leaf.value>.5});
  // Lamps (render-14): black pole 7 m, short arm, flat linear head with a glowing underside.
  const metal=new THREE.MeshStandardMaterial({color:0x24282b,metalness:.6,roughness:.45});
  const glow=new THREE.MeshStandardMaterial({color:0xfff6e4,emissive:0xffd9a0,emissiveIntensity:.05});

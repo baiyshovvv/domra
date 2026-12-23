@@ -88,7 +88,7 @@ const fmtHour=h=>{let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh++
 const isoDate=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 function parseDate(value){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value||'');return m?new Date(+m[1],+m[2]-1,+m[3],12):null}
 let currentDate=parseDate(new URLSearchParams(location.search).get('date'))||parseDate(isoDate(new Date()));   // the visitor's own day, always at START_HOUR (owner, 2026-12-23)
-// The trees are in leaf in this scene whatever the date; the sun, the sky and the snow line of the mountains follow it.
+// The sun, the sky, the trees, the snow (js/season.js) and the snow line of the mountains follow it.
 // Any other date: the panel or ?date=.
 const START_HOUR=16.5;
 let currentHour=START_HOUR,timeAuto=false;

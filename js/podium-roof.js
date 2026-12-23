@@ -7,6 +7,7 @@
 // the towers, the skylight and the parapet posts. The layout itself is an artistic placement.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {leafCardTexture,seasonLeaves,snowOn} from './season.js';
 
 const FINISH=/DEREVO_OBSIVKA|POVERH_-BETON/;
 const EDGE=1.7;            // clearance from the parapet line (stone posts are ~1.4 m deep)
@@ -80,12 +81,12 @@ function paverTexture(){
  });
 }
 function leafTexture(){
- const r=rng(9127);
- return canvasTexture(256,(g)=>{
-  for(let i=0;i<48;i++){const a=r()*Math.PI*2,d=Math.sqrt(r())*99,size=13+r()*17;
+ return leafCardTexture(256,(g,share)=>{
+  const r=rng(9127);
+  for(let i=0;i<48*share;i++){const a=r()*Math.PI*2,d=Math.sqrt(r())*99,size=13+r()*17;
    g.save();g.translate(128+Math.cos(a)*d,128+Math.sin(a)*d);g.rotate(r()*Math.PI*2);g.fillStyle=`rgba(255,255,255,${.75+r()*.25})`;
    g.beginPath();g.ellipse(0,0,size*.48,size,0,0,Math.PI*2);g.fill();g.restore();}
- },false);
+ });
 }
 // Ornamental grass clump: thin arching blades from the base, with plumes.
 function grassTexture(){
@@ -289,7 +290,7 @@ export function createPodiumRoof(group,modelBox){
  const shrubGeo=new THREE.IcosahedronGeometry(1,1),sp=shrubGeo.attributes.position;
  for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i),k=1+.1*Math.sin(x*13+y*7)*Math.cos(z*11-y*5);sp.setXYZ(i,x*k,y*k*.8,z*k)}
  shrubGeo.computeVertexNormals();
- const shrubMesh=new THREE.InstancedMesh(shrubGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),Math.max(1,shrubs.length));
+ const shrubMesh=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),{cover:.8,dry:.45,scale:4}),Math.max(1,shrubs.length));
  shrubs.forEach(([x,y,z,r,c],i)=>{dummy.position.set(x,y+r*.6,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(r*1.2,r,r*1.2);dummy.updateMatrix();shrubMesh.setMatrixAt(i,dummy.matrix);shrubMesh.setColorAt(i,col.set(c).multiplyScalar(.85+rand()*.25))});
  shrubMesh.count=shrubs.length;add(shrubMesh);
 
@@ -305,14 +306,14 @@ export function createPodiumRoof(group,modelBox){
  const cyGeo=new THREE.SphereGeometry(1,8,10),cp=cyGeo.attributes.position;
  for(let i=0;i<cp.count;i++){const y=cp.getY(i),k=(1-.45*Math.max(0,y))*(1+.06*Math.sin(y*9+cp.getX(i)*5));cp.setXYZ(i,cp.getX(i)*k*.36,y*1.3+1.3,cp.getZ(i)*k*.36)}
  cyGeo.computeVertexNormals();
- const cyMesh=new THREE.InstancedMesh(cyGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),Math.max(1,cypresses.length));
+ const cyMesh=new THREE.InstancedMesh(cyGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:1})),Math.max(1,cypresses.length));
  cypresses.forEach(([x,y,z,s],i)=>{dummy.position.set(x,y-.05,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(s,s,s);dummy.updateMatrix();cyMesh.setMatrixAt(i,dummy.matrix);cyMesh.setColorAt(i,col.set(0x34563a).multiplyScalar(.85+rand()*.3))});
  cyMesh.count=cypresses.length;add(cyMesh);
 
  // Small leaf-card trees (same technique as the courtyard trees).
  const PER_TREE=110,GREEN=[0x56784a,0x6a8a55,0x4b6a43,0x7d9a62,0x88a066];
  const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.08,.13,1,6),new THREE.MeshStandardMaterial({color:0x6b5a4d,roughness:1}),Math.max(1,trees.length*4));
- const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),Math.max(1,trees.length*PER_TREE));
+ const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),seasonLeaves(new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),{twig:2.4}),Math.max(1,trees.length*PER_TREE));
  const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),Math.max(1,trees.length));
  const up=new THREE.Vector3(0,1,0),s0=new THREE.Vector3(),s1=new THREE.Vector3();let wi=0,li=0;
  trees.forEach(([x,y,z,s],ti)=>{

@@ -8,6 +8,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {createCourtyardFeatures} from './courtyard-features.js';
 import {createTrees} from './trees.js';
 import {groundLayer} from './detail-noise.js';
+import {onSeason,snowOn} from './season.js';
 
 // Plan frame: w = metres west of the north-east tower's yard wall, n = metres north of the
 // south-west tower's yard wall. In this GLB, west is +x and north is +z (see LANDSCAPE.md §8);
@@ -85,7 +86,7 @@ export function createCourtyard(group,box){
  ring.rotation.x=-Math.PI/2;ring.position.set(cx,.037,cz);add(ring,false);
 
  // ── Lawn beds with a 15 cm concrete kerb (ГП-6, section 9-9), plan metres [w0,n0,w1,n1].
- const lawn=new THREE.MeshStandardMaterial({color:0x6a8a52,roughness:.97});
+ const lawn=snowOn(new THREE.MeshStandardMaterial({color:0x6a8a52,roughness:.97}),{cover:.9,dry:.6,scale:4});
  const kerb=new THREE.MeshStandardMaterial({color:0xd8d0c4,roughness:.85});
  const beds=[
   [.6,.3,3.4,19],[.3,28.2,2.6,34.3],                    // along the north-east tower
@@ -130,7 +131,7 @@ export function createCourtyard(group,box){
  }
  pos.needsUpdate=true;shrubGeo.computeVertexNormals();
  const MAX_SHRUBS=300,MAX_FLOWERS=1800;
- const shrubs=new THREE.InstancedMesh(shrubGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94}),MAX_SHRUBS);
+ const shrubs=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94}),{cover:.8,dry:.45,scale:4}),MAX_SHRUBS);
  const leafTex=foliageTexture();   // petal texture for the flower cards
  const flowerMat=new THREE.MeshStandardMaterial({map:leafTex,color:0xffffff,side:THREE.DoubleSide,alphaTest:.42,transparent:false,roughness:1});
  const flowers=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),flowerMat,MAX_FLOWERS);
@@ -153,13 +154,13 @@ export function createCourtyard(group,box){
    flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(petals[Math.floor(rand()*petals.length)]));fi++;
   }
  }
- shrubs.count=si;flowers.count=fi;add(shrubs);add(flowers,false);
+ shrubs.count=si;flowers.count=fi;add(shrubs);add(flowers,false);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
  // Columnar evergreens in planters flank the tower doors on ГП-5 and the mouth of the north strip.
  // The door pairs stand 3 m either side of the door (owner, 2026-11-17: at 1.5 m they hid the entrances).
  const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>at(w,n));
  const potMat=new THREE.MeshStandardMaterial({color:0xaaa398,roughness:.9});
- const coniferMat=new THREE.MeshStandardMaterial({color:0x355b3c,roughness:1});
+ const coniferMat=snowOn(new THREE.MeshStandardMaterial({color:0x355b3c,roughness:1}));
  const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.4,.32,.65,10),potMat,planters.length);
  const conifers=new THREE.InstancedMesh(new THREE.ConeGeometry(.56,2.8,8,3),coniferMat,planters.length);
  planters.forEach(([x,z],i)=>{
@@ -321,7 +322,7 @@ export function createCourtyard(group,box){
   piers.forEach(([x,z],i)=>{dummy.position.set(x,1.49,z);dummy.updateMatrix();caps.setMatrixAt(i,dummy.matrix)});
   const rail=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x26282a,roughness:.45,metalness:.6}),bars.length);
   bars.forEach(([x,y,z,sx,sy,sz],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();rail.setMatrixAt(i,dummy.matrix)});
-  const hedges=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x2f4a2a,roughness:1}),hedge.length);
+  const hedges=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),snowOn(new THREE.MeshStandardMaterial({color:0x2f4a2a,roughness:1})),hedge.length);
   hedge.forEach(([x,z,sx,sz],i)=>{dummy.position.set(x,.5,z);dummy.scale.set(sx,1,sz);dummy.updateMatrix();hedges.setMatrixAt(i,dummy.matrix)});
   dummy.scale.set(1,1,1);
   add(pier);add(caps);add(rail);add(hedges);

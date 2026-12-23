@@ -4,6 +4,7 @@
 // of Bishkek: private houses behind metal fences, 4–9 storey blocks with balconies every tenant glazed differently.
 import * as THREE from 'three';
 import {streetEdgeClearance} from './surroundings.js';
+import {snowOn} from './season.js';
 
 export const cityNight={value:0};   // 0 by day … 1 at night: lit windows of all city buildings
 // Wall styles
@@ -108,7 +109,7 @@ float cBox(vec2 p,vec2 c,vec2 h,float px){vec2 d=abs(p-c)-h;return 1.-smoothstep
   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.12,cGlass);')
   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=cLight*cLit*.95;');
  };
- return m;
+ return snowOn(m,{cover:.65});
 }
 
 // Pitched roofs: corrugated sheets, metal tiles or slate, faded and streaked. aR = (along the eaves, up the slope, seed).
@@ -131,7 +132,7 @@ function roofMaterial(){
   diffuseColor.rgb=mix(diffuseColor.rgb*t,vec3(.36,.31,.27),.12*cNoise(vR.xy*.8+vR.z));
  }`);
  };
- return m;
+ return snowOn(m,{cover:.65});
 }
 
 const FACADE={
@@ -276,7 +277,7 @@ export function createBuildings(group,list,blocked){
  const roofs=mesh(R,roofMaterial(),{position:3,normal:3,color:3,aR:3},'OSM roofs');
  const plain=(rough)=>new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:rough,side:THREE.DoubleSide});
  const fence=mesh(F,plain(.8),{position:3,normal:3,color:3},'fences');
- const ym=plain(.97);Object.assign(ym,{transparent:true,opacity:.72,depthWrite:false,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1});
+ const ym=snowOn(plain(.97),{dry:.4});Object.assign(ym,{transparent:true,opacity:.72,depthWrite:false,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1});
  const yards=mesh(Y,ym,{position:3,normal:3,color:3},'yards');yards.castShadow=false;
  const meshes=[walls,roofs,fence,yards];group.add(...meshes);
  return {meshes,plots,stats:{fences,balconies}};
