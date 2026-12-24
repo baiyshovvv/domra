@@ -23,23 +23,47 @@ export const TIERS={
  show:{label:'Для показа',still:{ratio:3,pixels:8.3e6},move:{ratio:2,pixels:4e6},minRatio:1.25,shadowMap:4096,cityShadow:4096,fps:60,slowMs:1000/22,focusBlur:false,vignette:true,contactShadow:true},
  desktop:{label:'Компьютер',still:{ratio:2,pixels:6e6},move:{ratio:1.5,pixels:2.6e6},minRatio:1.15,shadowMap:4096,cityShadow:4096,fps:60,slowMs:1000/54,focusBlur:false,vignette:true,contactShadow:true},
  tablet:{label:'Планшет',still:{ratio:2,pixels:4e6},move:{ratio:2,pixels:2.4e6},minRatio:1.35,shadowMap:4096,cityShadow:2048,fps:60,slowMs:1000/50,steadyFps:30,focusBlur:false,vignette:true,contactShadow:true},
+ // Weak phones (js/lite-shaders.js): simple light, simpler trees, an even 30 frames a second. Without MSAA (startTier) twice the
+ // points cost the same, so edges are smoothed by the density itself.
+ lite:{label:'Лёгкий',still:{ratio:2,pixels:1.1e6},move:{ratio:1.5,pixels:6.5e5},minRatio:.9,shadowMap:2048,cityShadow:1024,fps:30,slowMs:1000/26,focusBlur:false,vignette:false,contactShadow:true},
  mobile:{label:'Телефон',still:{ratio:2.5,pixels:2.2e6},move:{ratio:1.8,pixels:1.2e6},minRatio:1.5,shadowMap:2048,cityShadow:1024,fps:60,slowMs:1000/50,steadyFps:30,focusBlur:false,vignette:true,contactShadow:true}
 };
 const KEY='domra.quality';
 const store={get(){try{return localStorage.getItem(KEY)}catch{return null}},set(v){try{localStorage.setItem(KEY,v)}catch{}}};
 
+// Graphics chips of budget and older phones; anything else that cannot keep up is moved to «Лёгкий» by watch().
+const WEAK=/Mali-(4|T|G3|G5|G68|G7[126]\b)|Adreno \(TM\) ([345]\d\d|6[0-3]\d|70\d|71\d)|PowerVR|SwiftShader|llvmpipe/i;
+let gpu=null;
+const android=()=>/Android/i.test(navigator.userAgent);   // only these ever go to «Лёгкий» by themselves: iPhone and iPad keep their picture
+function weakPhone(){
+ if(gpu===null){
+  gpu='';
+  try{const gl=document.createElement('canvas').getContext('webgl'),info=gl.getExtension('WEBGL_debug_renderer_info');gpu=String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));gl.getExtension('WEBGL_lose_context')?.loseContext()}catch{}
+ }
+ return android()&&(WEAK.test(gpu)||navigator.deviceMemory<=4);
+}
+const SLOW='domra.slow',WEEK=6048e5;   // when this device failed to keep up: it starts light for a week, then is tried again
 export function detectTier(){
  const touch=navigator.maxTouchPoints>1||matchMedia('(pointer:coarse)').matches;
  if(!touch)return'desktop';
+ let slow=false;try{slow=Date.now()-Number(localStorage.getItem(SLOW))<WEEK}catch{}
+ if(slow&&android()||weakPhone())return'lite';
  return Math.min(screen.width,screen.height)<600?'mobile':'tablet';
 }
 
-export function createQuality({onChange}){
+function startChoice(){
  const asked=new URLSearchParams(location.search).get('quality');
  if(asked&&(asked in TIERS||asked==='auto'))store.set(asked);
- let choice=store.get();if(!(choice in TIERS))choice='auto';
+ const c=store.get();return c in TIERS?c:'auto';
+}
+// The tier the page opens with, known before the renderer: its edge smoothing (MSAA) and light shaders stay for the visit.
+let opened='';
+export function startTier(){if(!opened){const c=startChoice();opened=c==='auto'?detectTier():c}return opened}
+
+export function createQuality({onChange}){
+ let choice=startChoice();
  let name=choice==='auto'?detectTier():choice,scale=1,steady=false;
- let since=0,sum=0,count=0,slow=0,fast=0,upWait=3,lastMove='',steadyLeft=0,steadyWait=20;
+ let since=0,sum=0,count=0,slow=0,fast=0,upWait=3,lastMove='',steadyLeft=0,steadyWait=20,crawl=0;
 
  let w0=1,h0=1;
  const cap=(l,w,h)=>Math.min(devicePixelRatio,l.ratio,Math.sqrt(l.pixels/(w*h)));
@@ -63,6 +87,14 @@ export function createQuality({onChange}){
    fast=0;scale=Math.min(1,scale/.85);lastMove='up';
    console.info(`DOMRA: resolution back up ×${scale.toFixed(2)} (${avg.toFixed(0)} ms/frame, ${name})`);onChange?.(api);return;
   }
+  // Six seconds in a row without even an even 30, after the steps below did not help: fewer pixels and simpler trees at once,
+  // the light shaders from the next visit on (they need a fresh start). A short hiccup never gets here.
+  crawl=avg>38?crawl+1:0;
+  if(crawl>=6&&choice==='auto'&&android()&&(name==='mobile'||name==='tablet')){
+   try{localStorage.setItem(SLOW,Date.now())}catch{}
+   console.info(`DOMRA: light tier (${avg.toFixed(0)} ms/frame, ${name})`);
+   name='lite';scale=1;steady=false;since=slow=fast=crawl=0;onChange?.(api);return;
+  }
   if(slow<2)return;slow=0;fast=0;
   const before=ratio(w0,h0);scale*=.85;
   const atMinimum=ratio(w0,h0)>=before;
@@ -73,8 +105,11 @@ export function createQuality({onChange}){
  }
  function set(v){
   if(!(v in TIERS)&&v!=='auto')return;
+  try{localStorage.removeItem(SLOW)}catch{}   // chosen by hand: judge the device afresh
   choice=v;store.set(v);name=v==='auto'?detectTier():v;scale=1;steady=false;steadyWait=20;since=0;sum=count=slow=fast=0;upWait=3;lastMove='';
-  syncUi();onChange?.(api);
+  syncUi();
+  if((name==='lite')!==(startTier()==='lite')){location.reload();return}   // chosen by hand: other shaders, open again
+  onChange?.(api);
  }
  function syncUi(){
   document.querySelectorAll('[data-quality]').forEach(el=>{
@@ -85,6 +120,6 @@ export function createQuality({onChange}){
   if(el.tagName==='SELECT')el.addEventListener('change',()=>set(el.value));else el.addEventListener('click',()=>set(el.dataset.quality));
  });
  syncUi();
- const api={ratio,watch,set,get name(){return name},get choice(){return choice},get tier(){return TIERS[name]},get scale(){return scale},get fps(){return fps()}};
+ const api={ratio,watch,set,get name(){return name},get choice(){return choice},get tier(){return TIERS[name]},get phone(){return name==='mobile'||name==='lite'},get touch(){return name!=='desktop'&&name!=='show'},get scale(){return scale},get fps(){return fps()}};
  return api;
 }

@@ -7,12 +7,13 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {createSkyDome} from './sky.js';
 import {createCityShadow} from './city-light.js';
+import './lite-shaders.js';
 
-export function createStage(canvas){
+export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js and no MSAA, for the whole visit
  const scene=new THREE.Scene();scene.background=null;
  // MSAA: without it the thin facade edges (copper frames on stone, slab edges) stair-step and shimmer while the view
  // turns, worst at the ≤1.15 pixel ratio used on Retina. Measured on Iris Plus 655, apartment view: 66 → 67 ms per frame.
- const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:!lite,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lite?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
  const camera=new THREE.PerspectiveCamera(38,1,1,750);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=false;controls.minPolarAngle=.08;controls.maxPolarAngle=1.52;controls.minDistance=73;controls.maxDistance=245;controls.autoRotate=false;controls.autoRotateSpeed=.50;
  const visualGroup=new THREE.Group();scene.add(visualGroup);
 

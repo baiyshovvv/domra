@@ -107,3 +107,15 @@ body:has(.quality-menu[open]) .apt-enter{visibility:hidden}
 .is-touch{--panel:#0e1a20eb}
 .is-touch :is(.time-dropdown,.quality-dropdown){background:#0e1a20}   /* these open over other panels */
 .is-touch :is(.time-panel,.time-summary,.time-dropdown,.view-controls,.quality-summary,.quality-dropdown,.explorer-panel,.explorer-toggle-tab,.apt-bar button){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* Upright phone: the views and the gear share a row in every view, the title gets the full width above them */
+@media(max-width:700px){
+ .is-touch body .bottom-bar{grid-template-columns:1fr auto}
+ .is-touch body .caption{grid-row:1;grid-column:1/-1;max-width:none}
+ .is-touch body .caption h1{padding-right:0}
+ .is-touch body:is([data-explorer="off"],:not([data-explorer])) :is(.view-controls,.material-control){grid-row:2;position:static}
+ .is-touch body:is([data-explorer="off"],:not([data-explorer])) .view-controls{grid-column:1}
+ .is-touch body:is([data-explorer="off"],:not([data-explorer])) .material-control{grid-column:2;justify-self:end;position:relative}
+}
+/* Phone on its side: no room under the buttons for the link down the page */
+@media(min-width:501px) and (max-height:500px){.is-touch .gallery-link{left:auto;right:max(84px,calc(var(--sar) + 84px));bottom:max(20px,var(--sab));transform:none}}

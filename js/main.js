@@ -5,7 +5,7 @@ import {kits} from './interior-furniture.js';
 import {createNightWindows} from './night-windows.js';
 import {createSky} from './sky.js';
 import {createStage} from './scene.js';
-import {districtTreeCells} from './trees.js';
+import {districtTreeCells,setTreeShape} from './trees.js';
 import {createLandscape} from './landscape.js';
 import {createSurroundings} from './surroundings.js';
 import {createMountains} from './mountains.js';
@@ -19,7 +19,7 @@ import {createCameraViews} from './camera-views.js';
 import {createDaylight,MIN_HOUR,MAX_HOUR} from './time-of-day.js';
 import {sunTimes} from './sun.js';
 import {createExplorer} from './explorer.js';
-import {createQuality} from './quality.js';
+import {createQuality,startTier} from './quality.js';
 import {createDissolve} from './transitions.js';
 import {createContactShadows,createCarShadows,createVignette} from './contact-shadows.js';
 import {createPresentation} from './presentation.js';
@@ -43,11 +43,11 @@ const sunTimesLabel=document.getElementById('sun-times');
 
 const nightWindows=createNightWindows(THREE);
 const sky=createSky(document.querySelector('#sky-canvas'));
-const stage=createStage(document.querySelector('#three-canvas'));
+const stage=createStage(document.querySelector('#three-canvas'),startTier()==='lite');
 const {scene,renderer,camera,controls,visualGroup}=stage;
 const landscape=createLandscape(visualGroup);
 const quality=createQuality({onChange:applyQuality});
-const mountains=createMountains(scene,quality.name==='mobile'||quality.name==='tablet');
+const mountains=createMountains(scene,quality.touch);
 const outskirts=createOutskirts(visualGroup,landscape.groundMaterial);
 const street=createStreetscape(visualGroup,landscape);
 const materials=createMaterials(nightWindows);
@@ -131,17 +131,17 @@ viewButtons.forEach(b=>b.addEventListener('click',()=>{
 // Quality tier (js/quality.js): pixel ratio, shadow map, frame cap and the focus blur.
 let contactFX=null,carFX=null,vignette=null,still=false;
 function applyQuality(){
- mountains.setMobile(quality.name==='mobile'||quality.name==='tablet');
- setTreeCells(quality.name!=='desktop'&&quality.name!=='show');
- kits.premium.lite=quality.name==='mobile';   // lighter furniture geometry (Codex P4), applied to the next apartment shown
- stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity({mobile:.45,tablet:.7}[quality.name]||1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
+ mountains.setMobile(quality.touch);
+ setTreeShape(scene,false);setTreeCells(quality.touch);setTreeShape(scene,quality.name==='lite');   // the cells copy the full shape
+ kits.premium.lite=quality.phone;   // lighter furniture geometry (Codex P4), applied to the next apartment shown
+stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity({lite:.2,mobile:.45,tablet:.7}[quality.name]||1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
 }
 function resize(){
  const w=host.clientWidth,h=host.clientHeight;
  if(!w||!h)return;   // hidden or collapsed window: a 0×0 size would make the camera aspect NaN for good
  // Full sharpness while the picture is still, a bounded one while it moves (js/quality.js). One call: each resize reallocates.
  renderer.setDrawingBufferSize(w,h,quality.ratio(w,h,still));stage.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
- if(loaded&&views.activeView&&views.activeView!=='explorer')views.refit();
+ if(loaded&&views.activeView&&views.activeView!=='explorer')views.refit();else if(loaded)explorer?.refit();
 }
 // A new size clears the canvas after this frame's drawing: draw at once, or an empty sky flashes until the next frame.
 new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).observe(host);vignette=createVignette(host,quality);applyQuality();
@@ -167,7 +167,7 @@ new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).ob
 function loadBuilding(ready,progress,failed){
  const loader=createLoader();
  const original=()=>loader.load(MODEL_URL,ready,progress,failed);
- if(quality.name!=='mobile'||modelParam||!BUILDING_OPT||typeof DecompressionStream==='undefined'){
+ if(!quality.phone||modelParam||!BUILDING_OPT||typeof DecompressionStream==='undefined'){
   original();return;
  }
  new THREE.FileLoader().setResponseType('arraybuffer').load(MODEL_URL+'.gz',async bytes=>{
@@ -199,7 +199,10 @@ loadBuilding(gltf=>{
  const glass=[...buildingMaterials].filter(m=>/STEKLO_GOLUBOE/.test(m.name||'')&&m.side===THREE.DoubleSide);
  for(const m of buildingMaterials)if(/KRASKA-13/.test(m.name||'')){m.side=THREE.FrontSide;m.shadowSide=THREE.DoubleSide;m.needsUpdate=true}
  let indoor=true;
+ // Doors and inner paint: a few hundred points of the picture at most, left out on weak phones.
+ const innerParts=[];building.traverse(o=>{if(o.isMesh&&/DEREVO__SOSNA|KRASKA-05/.test([].concat(o.material)[0].name||''))innerParts.push(o)});
  const showIndoor=on=>{
+  for(const o of innerParts)o.visible=on||quality.name!=='lite';
   if(indoor===on)return;indoor=on;
   for(const o of indoorParts)o.visible=on;
   for(const m of glass){m.side=on?THREE.DoubleSide:THREE.FrontSide;m.needsUpdate=true}
@@ -227,7 +230,9 @@ loadBuilding(gltf=>{
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
- loaded=true;introEnd=performance.now()+8000;views.intro();renderer.shadowMap.needsUpdate=true;
+ loaded=true;introEnd=performance.now()+8000;
+ // A weak phone is still building its shaders: a flight now would only stutter, so it opens on the main view at once.
+ if(quality.name==='lite')views.select('front',false);else views.intro();renderer.shadowMap.needsUpdate=true;
  viewButtons.forEach(b=>b.disabled=false);
  status.textContent=CAPTIONS.front[1];
  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
@@ -280,7 +285,7 @@ function tick(now){
  requestAnimationFrame(tick);
  if(document.hidden||!sceneVisible)return;
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
- const touch=quality.name==='tablet'||quality.name==='mobile',rest=now-lastActive;
+ const touch=quality.touch,rest=now-lastActive;
  const long=rest>10000&&views.activeView!=='courtyard';
  const pause=!still||rest<250?1000/quality.fps:Math.max(touch?(long?333:rest>2500?125:33):long?125:33,stillMs>90?250:0);
  if(now-lastFrame<(pause<17?pause*.65:pause-1))return;   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one

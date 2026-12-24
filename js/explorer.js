@@ -621,7 +621,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  function topPose(){
   const box=new THREE.Box3().setFromObject(aptModel),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
   const t=TOWERS[tower].box.getCenter(new THREE.Vector3()),v=THREE.MathUtils.degToRad(camera.fov/2),h=Math.atan(Math.tan(v)*camera.aspect),half=Math.min(v,h);
-  const wide=camera.aspect>1.2,theta=Math.atan2(c.x-t.x,c.z-t.z)+.55,distance=Math.hypot(s.x,s.z)/2/Math.tan(half)*(wide?.95:1.42);
+  const wide=camera.aspect>1.2,theta=Math.atan2(c.x-t.x,c.z-t.z)+.55,distance=Math.hypot(s.x,s.z)/2/Math.tan(half)*(wide?.95:1.12);
   const target=new THREE.Vector3(c.x,floorTop(floor)+.6,c.z);
   if(wide&&!touch())target.addScaledVector(new THREE.Vector3(Math.cos(theta),0,-Math.sin(theta)),-distance*.09);   // panel on the left
   return {target,phi:.61,theta,distance};
@@ -778,10 +778,13 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
 
  // ── Camera: look at a tower or a floor from outside the complex (away from the other tower).
+ // Distances are set for a wide screen; an upright phone sees a narrow strip, so the camera steps back.
+ const stepBack=most=>Math.min(most,Math.max(1,1.05/camera.aspect));
+ const towersPose=()=>({target:new THREE.Vector3(0,32,0),phi:1.15,theta:.34,distance:175*stepBack(2)});
  function poseFor(t,n){
   const c=TOWERS[t].box.getCenter(new THREE.Vector3()),theta=Math.atan2(c.x,c.z);
-  if(n==null)return {target:new THREE.Vector3(c.x,38,c.z),phi:1.22,theta,distance:115};
-  return {target:new THREE.Vector3(c.x,floorTop(n),c.z),phi:.72,theta,distance:Math.max(controls.minDistance,48)};
+  if(n==null)return {target:new THREE.Vector3(c.x,38,c.z),phi:1.22,theta,distance:115*stepBack(1.5)};
+  return {target:new THREE.Vector3(c.x,floorTop(n),c.z),phi:.72,theta,distance:Math.max(controls.minDistance,48)*stepBack(2)};
  }
 
  // ── UI (markup from index.html, docs/EXPLORER.md DOM contract); everything is optional.
@@ -866,8 +869,16 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
 
  function open(){apt=null;showModel(null);state='towers';tower=null;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);
-  views.flyTo({target:new THREE.Vector3(0,32,0),phi:1.15,theta:.34,distance:175});syncUI()}
+  views.flyTo(towersPose());syncUI()}
  function close(){apt=null;showModel(null);state='off';tower=null;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);syncUI()}
+ // The phone was turned: the same view again, fitted to the new shape of the screen.
+ let shape=camera.aspect>1;
+ function refit(){
+  const wide=camera.aspect>1;if(wide===shape)return;shape=wide;
+  if(inside||state==='off')return;
+  const pose=state==='towers'?towersPose():state==='tower'?poseFor(tower):state==='floor'?poseFor(tower,floor):aptModel&&topPose();
+  if(pose)views.flyTo(pose,{duration:500});
+ }
  function pickTower(t){if(!TOWERS[t])return;apt=null;showModel(null);state='tower';tower=t;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);views.flyTo(poseFor(t));syncUI()}
  function pickFloor(n){
   if(!tower||n<FLOOR_MIN||n>FLOOR_MAX)return;
@@ -929,5 +940,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

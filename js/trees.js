@@ -44,7 +44,7 @@ function addGeometry(target,geometry,matrix,color,solid=false,crownCenter=null){
  if(source!==geometry)source.dispose();
 }
 
-function treeGeometry(kind){
+function treeGeometry(kind,light=false){   // light: half the leaf cards, larger; no thinnest limbs (tier «Лёгкий»)
  const rand=randomFactory({deciduous:1207,blossom:2819,conifer:3907}[kind]||1207);
  const data={positions:[],normals:[],uvs:[],colors:[]};
  const barkColors=[new THREE.Color(0x5b4939),new THREE.Color(0x685543)];
@@ -75,7 +75,7 @@ function treeGeometry(kind){
   const limb=(from,heading,length,width,level)=>{
    const end=from.clone().addScaledVector(heading,length),g=new THREE.CylinderGeometry(width*.45,width,length,3,1,true);
    addGeometry(data,g,new THREE.Matrix4().compose(from.clone().add(end).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(up,heading),new THREE.Vector3(1,1,1)),barkColors[level%2],true);g.dispose();
-   if(level<1)for(let i=0;i<2;i++)limb(end,heading.clone().add(new THREE.Vector3((r()-.5)*1.5,r()*.5,(r()-.5)*1.5)).normalize(),length*.75,width*.5,level+1);
+   if(level<1&&!light)for(let i=0;i<2;i++)limb(end,heading.clone().add(new THREE.Vector3((r()-.5)*1.5,r()*.5,(r()-.5)*1.5)).normalize(),length*.75,width*.5,level+1);
   };
   for(const end of branchEnds)for(let i=0;i<2;i++)limb(end,new THREE.Vector3(end.x*3+(r()-.5)*1.1,.45+r()*.5,end.z*3+(r()-.5)*1.1).normalize(),.13,.009,0);
  }
@@ -95,13 +95,14 @@ function treeGeometry(kind){
    center=anchor.clone().add(new THREE.Vector3(Math.cos(angle)*radius,(rand()-.45)*.53,Math.sin(angle)*radius));
    center.y=Math.max(.39,Math.min(.99,center.y));width=.12+rand()*.08;height=.12+rand()*.08;
   }
+  if(light){width*=1.38;height*=1.38}
   const matrix=new THREE.Matrix4();
   const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler((rand()-.5)*2.8,rand()*Math.PI*2,(rand()-.5)*1.5));
   matrix.compose(center,rotation,new THREE.Vector3(width,height,1));
   const depth=center.distanceTo(crownCenter);
   const shade=Math.max(.60,Math.min(1,.51+center.y*.32+depth*.45+(rand()-.5)*.12));
   const color=new THREE.Color(leafColors[Math.floor(rand()*leafColors.length)]).multiplyScalar(shade);
-  addGeometry(data,card,matrix,color,false,crownCenter);
+  if(!light||i%2)addGeometry(data,card,matrix,color,false,crownCenter);
  }
  card.dispose();
  const geometry=new THREE.BufferGeometry();
@@ -176,9 +177,19 @@ export function districtTreeCells(meshes){
    for(const indices of bins.values()){
     const cell=new THREE.InstancedMesh(tree.geometry,tree.material,indices.length);
     indices.forEach((i,j)=>{tree.getMatrixAt(i,matrix);cell.setMatrixAt(j,matrix)});
-    cell.castShadow=tree.castShadow;cell.receiveShadow=tree.receiveShadow;
+    cell.userData.treeKind=tree.userData.treeKind;cell.castShadow=tree.castShadow;cell.receiveShadow=tree.receiveShadow;
     cell.computeBoundingSphere();tree.parent.add(cell);cells.push(cell);
    }
   }
  };
+}
+
+// Every tree of the scene in its light or full shape; the shapes of a kind are shared from the first switch on.
+const shapes={};
+export function setTreeShape(root,light){
+ root.traverse(o=>{
+  const kind=o.userData.treeKind;if(!kind||!!o.userData.light===light)return;
+  o.userData.full??=o.geometry;o.userData.light=light;
+  o.geometry=light?(shapes[kind]??=treeGeometry(kind,true)):o.userData.full;
+ });
 }
