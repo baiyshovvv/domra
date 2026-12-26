@@ -29,19 +29,20 @@ export function createNightWindows(THREE) {
   }
   for(const b of groups.values()){
    const d=b.max.map((v,j)=>(v-b.min[j])/1000);
-   // Window-sized panels get a fake room behind the glass (shopfronts included); only residential
-   // floors (above 10 m) take part in the night occupancy simulation.
+   // Window-sized panels get a fake room behind the glass. Homes (above 10 m) follow the night occupancy simulation;
+   // the glazing of the podium below them (shops, lobbies) is lit almost everywhere, in one warm tone and first at dusk.
    b.room=b.max[1]<63000&&d[1]>1.2&&d[1]<4.5&&Math.max(d[0],d[2])>.35&&Math.max(d[0],d[2])<6;
    b.eligible=b.room&&b.min[1]>=10000;
    b.axis=d[0]>d[2]?0:2;b.width=d[b.axis];b.height=d[1];
    const center=b.min.map((v,j)=>Math.round((v+b.max[j])/20));
    b.seed=(Math.imul(center[0],73856093)^Math.imul(center[1],19349663)^Math.imul(center[2],83492791))>>>0;
    const occupancy=random(b.seed),temperature=random(b.seed+17);
-   b.lit=b.eligible&&occupancy>.40;
-   b.color=new THREE.Color(temperature<.86?'#ffb470':'#c4dcff');
-   b.intensity=.6+random(b.seed+31)*.9;
+   const shop=b.room&&!b.eligible;
+   b.lit=shop?occupancy>.08:b.eligible&&occupancy>.40;
+   b.color=new THREE.Color(shop?'#ffc48a':temperature<.86?'#ffb470':'#c4dcff');
+   b.intensity=shop?1+random(b.seed+31)*.3:.6+random(b.seed+31)*.9;
    // Per-panel switch-on order (0 = first lit at dusk, 1 = last).
-   b.onset=random(b.seed+59);
+   b.onset=random(b.seed+59)*(shop?.35:1);
    if(b.room)stats.rooms++;
    if(b.eligible){stats.panels++;stats[b.lit?(temperature<.86?'warm':'cool'):'dark']++}
   }
