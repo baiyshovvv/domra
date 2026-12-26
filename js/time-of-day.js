@@ -63,7 +63,7 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
   if(!throttleShadow||now-lastShadow>=150){renderer.shadowMap.needsUpdate=true;lastShadow=now}
   last={elevation,azimuth};
  }
- function cancelTween(){if(tween){cancelAnimationFrame(tween.frame);tween.resolve({status:'cancel'});tween=null;stage.setShadowThrottle(0);renderer.shadowMap.needsUpdate=true}}
+ function cancelTween(){stage.holdShadows(false);if(tween){cancelAnimationFrame(tween.frame);tween.resolve({status:'cancel'});tween=null;stage.setShadowThrottle(0);renderer.shadowMap.needsUpdate=true}}
  function tweenTo(hour,date,onStep=()=>{},duration=1200){
   cancelTween();
   const from=shownHour,to=THREE.MathUtils.clamp(Number(hour),MIN_HOUR,MAX_HOUR);

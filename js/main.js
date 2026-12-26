@@ -121,11 +121,23 @@ function endOpening(){
 // A touch puts the building off until the next quiet moment.
 let dayReady=false,building=null;
 async function prepareLights(on){
- const job=building={};stage.forceLights(on);stage.hold(true);await stage.prepare();
+ const job=building={};if(!on)coverPicture();stage.forceLights(on);stage.hold(true);await stage.prepare();
  if(building!==job)return;
- building=null;stage.hold(false);if(!on)dayReady=true;
+ building=null;stage.hold(false);uncoverPicture();if(!on)dayReady=true;
 }
-function stopBuilding(){if(building){building=null;stage.hold(false);stage.forceLights(true)}}
+// Building draws single pixels into the picture and leaves the rest of it empty: a copy of the last frame lies over it meanwhile.
+let cover=null;
+function coverPicture(){
+ cover?.remove();stage.render();
+ const from=renderer.domElement;cover=document.createElement('canvas');cover.width=from.width;cover.height=from.height;
+ cover.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+ cover.getContext('2d').drawImage(from,0,0);from.after(cover);
+}
+function uncoverPicture(){
+ const old=cover;cover=null;if(!old)return;
+ stage.render();requestAnimationFrame(()=>requestAnimationFrame(()=>old.remove()));   // once the live picture is on the screen
+}
+function stopBuilding(){if(building){building=null;stage.hold(false);stage.forceLights(true);uncoverPicture()}}
 function settleLights(){
  stage.forceLights(true);
  const timer=setInterval(()=>{
@@ -137,8 +149,8 @@ function settleLights(){
 addEventListener('pointerdown',stopBuilding,{capture:true});
 function playOpening(){
  const job=opening={timer:0,at:-1,back:null},from=home=currentHour,to=blueHour();
- document.body.classList.add('is-opening');introEnd=Infinity;
- const back=job.back=()=>{if(endOpening())daylight.tweenTo(from,currentDate,h=>{showHour(h);if(h===from)home=null;lastMotion=performance.now()},4000)};
+ document.body.classList.add('is-opening');introEnd=Infinity;stage.holdShadows(true);
+ const back=job.back=()=>{if(endOpening()){daylight.tweenTo(from,currentDate,h=>{showHour(h);if(h===from){home=null;stage.holdShadows(false)}lastMotion=performance.now()},4000);if(home!==null)stage.holdShadows(true)}};
  views.intro(k=>{
   if(opening!==job)return;
   const t=THREE.MathUtils.smootherstep(k,.12,.86);if(t===job.at)return;job.at=t;

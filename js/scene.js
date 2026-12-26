@@ -27,13 +27,14 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  sunGlow.addColorStop(0,'rgba(255,255,243,1)');sunGlow.addColorStop(.13,'rgba(255,244,209,.92)');sunGlow.addColorStop(.35,'rgba(255,217,157,.44)');sunGlow.addColorStop(1,'rgba(255,212,167,0)');
  ctx.fillStyle=sunGlow;ctx.fillRect(0,0,1024,512);
  const skyTexture=new THREE.CanvasTexture(envCanvas);skyTexture.mapping=THREE.EquirectangularReflectionMapping;skyTexture.colorSpace=THREE.SRGBColorSpace;
- // Rebuild a small filtered sky only when the time crosses a half-hour bucket or the date changes.
+ // Rebuild a small filtered sky when the time moves on by two minutes or the date changes (half an hour showed as jumps of the
+ // whole picture's brightness while the day turns into evening).
  // sunDir is the real sun direction in scene axes; its glow is placed at the matching
  // equirectangular position so glass reflections show the sun where it really is.
  const pmrem=new THREE.PMREMGenerator(renderer);let environmentTarget=null,lastEnvironmentBucket='';
  function updateEnvironment(dateKey,hour,sunDir,skyColor,horizonColor,sunColor){
   skyDome.update(sunDir,skyColor,horizonColor,sunColor);   // cheap: uniforms only
-  const bucket=dateKey+'|'+Math.floor(hour*2);if(bucket===lastEnvironmentBucket)return;lastEnvironmentBucket=bucket;
+  const bucket=dateKey+'|'+Math.floor(hour*30);if(bucket===lastEnvironmentBucket)return;lastEnvironmentBucket=bucket;
   // Sky-like and bright: the upper half is a light version of the sky (glass reflects a pale
   // blue-white sky as on the renders), soft cloud patches break it up, and the ground half
   // is a darker, warmer copy of the horizon colour so it follows the time of day.
@@ -56,8 +57,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
    const x=u*1024,y=(1-v)*512;
    for(const ox of [x-1024,x,x+1024]){const glow=ctx.createRadialGradient(ox,y,0,ox,y,110);glow.addColorStop(0,'#ffffff');glow.addColorStop(.08,sunColor);glow.addColorStop(1,'rgba(255,210,160,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,1024,512);}
   }
-  skyTexture.needsUpdate=true;const next=pmrem.fromEquirectangular(skyTexture);scene.environment=next.texture;
-  if(environmentTarget)environmentTarget.dispose();environmentTarget=next;
+  skyTexture.needsUpdate=true;environmentTarget=pmrem.fromEquirectangular(skyTexture,environmentTarget);scene.environment=environmentTarget.texture;
  }
 
  scene.fog=new THREE.Fog(0xb8c9cb,230,1500);
@@ -79,10 +79,19 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   else shadowBox.setFromCenterAndSize(new THREE.Vector3(0,size.y/2,0),size.clone().multiplyScalar(1.2));
   lastSunPosition.set(NaN,0,0);fitShadow();cityShadow.refresh();
  }
+ // Held shadows: both maps stay as drawn while the clock runs (the opening flight, js/main.js). Redrawn in steps along with
+ // the sun, the shadows of the whole district trembled on the lawns.
+ let shadowsHeld=false,heldDrawn=false;
+ function updateShadows(){
+  if(shadowsHeld&&heldDrawn){renderer.shadowMap.needsUpdate=false;return}
+  heldDrawn=shadowsHeld;cityShadow.follow(renderer);fitShadow();
+ }
  // Tight orthographic frustum around shadowBox in light space: ~6 cm texels instead of ~23 cm.
  function fitShadow(){
   if(shadowBox.isEmpty()||lastSunPosition.equals(sun.position))return;
-  const now=performance.now();if(shadowThrottle&&now-lastShadowFit<shadowThrottle)return;
+  // A map that is about to be drawn is always fitted first: drawn with the sun already moved but the old frame, it lost
+  // its shadows for a moment, and they flickered.
+  const now=performance.now();if(shadowThrottle&&now-lastShadowFit<shadowThrottle&&!renderer.shadowMap.needsUpdate)return;
   lastShadowFit=now;
   lastSunPosition.copy(sun.position);
   // Keep the direction set by time-of-day (position relative to the target), but move the
@@ -198,6 +207,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   }catch(e){renderer.setRenderTarget(null);console.warn('shader warm-up',e)}
  }
  function setShadowMapSize(n,city=n){
+  heldDrawn=false;
   cityShadow.setSize(city);
   const pad=n>=4096?95:14;
   if(pad!==shadowPad){shadowPad=pad;if(!modelBounds.isEmpty()){shadowBox.copy(modelBounds).expandByVector(new THREE.Vector3(pad,0,pad));shadowBox.min.y=Math.min(shadowBox.min.y,-1);lastSunPosition.set(NaN,0,0)}}
@@ -206,7 +216,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  function render(){
   if(held)return;
-  fitShadow();cityShadow.follow(renderer);cullLights();
+  updateShadows();cullLights();
   if(!aoEnabled&&override?.(scene,camera))return;
   if(!aoEnabled){renderer.render(scene,camera);return;}
   if(!post){post=createPost();const s=renderer.getSize(new THREE.Vector2());setSize(s.x,s.y);if(!shadowBox.isEmpty())setAOClipBox(shadowBox);}
@@ -222,5 +232,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }
