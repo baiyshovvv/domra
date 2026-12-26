@@ -324,7 +324,7 @@ loadBuilding(gltf=>{
   onStart:()=>{hourBefore=home??currentHour;if(timeAuto)timePlay.click();setHour(START_HOUR);stage.forceLights(WALK_LIGHTS.none)},
   onFlat:step=>{
    stage.forceLights(WALK_LIGHTS[step]);
-   if(step==='inside')daylight.tweenTo(blueHour(),currentDate,h=>{showHour(h);lastMotion=performance.now()},1800);else setHour(START_HOUR);
+   if(step==='inside')daylight.tweenTo(blueHour(),currentDate,h=>{showHour(h);lastMotion=performance.now()},2600);else setHour(START_HOUR);
   },
   onEnd:()=>{setHour(hourBefore);stage.forceLights(null)},
   onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore);stage.forceLights(null)}});   // back to the hour before the walk, unless another was chosen
@@ -377,7 +377,7 @@ new IntersectionObserver(entries=>{sceneVisible=entries[0].isIntersecting;lastSu
 // 8 FPS on phones and tablets, after 10 s at 8 and 3 FPS (only clouds drift), except in the courtyard with its fountain. Drawing 30 full frames a second of an unchanged picture heated the iPhone until it throttled. Any touch,
 // key, slider or camera motion (flights, damping, tours) restores the full rate at once.
 let lastActive=0,lastMotion=0,wasStill=false,stillMs=0,held=false;const camWas=new THREE.Matrix4();
-for(const type of ['pointerdown','pointermove','wheel','touchstart','touchmove','keydown','input','change'])
+for(const type of ['pointerdown','pointermove','wheel','touchstart','touchmove','scroll','keydown','input','change'])
  addEventListener(type,e=>{lastActive=performance.now();if(type==='input'&&e.target.type==='range')lastMotion=lastActive},{passive:true,capture:true});
 // A finger or button held on the picture: keep the moving picture's size through short stops, no re-allocation mid-turn.
 renderer.domElement.addEventListener('pointerdown',()=>{held=true});
@@ -402,7 +402,8 @@ function tick(now){
  else if(!timeAuto)lastSunUpdate=now;
  if(courtyard)courtyard.update(now/1000);
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
- scrollTour?.update(now,dt);views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
+ scrollTour?.update(now,dt);if(scrollTour?.moving)lastMotion=now;   // full rate from the first step of the camera
+ views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
  camera.updateMatrixWorld();
  if(!camWas.equals(camera.matrixWorld)){
   // The long tail of the damping moves the picture by less than half a pixel a frame: already still enough to be sharp.

@@ -704,7 +704,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  bar.innerHTML='<button type="button" class="apt-enter" data-inside>Войти в квартиру</button><button type="button" class="apt-exit" data-inside aria-label="Выйти из квартиры">← Выйти</button><button type="button" class="apt-menu" aria-label="Показать или скрыть меню"><i></i></button>';
  for(const type of ['pointerdown','pointerup'])bar.addEventListener(type,e=>e.stopPropagation());   // not a tap on the scene
  bar.querySelector('.apt-menu').addEventListener('click',()=>hideUI(!document.body.classList.contains('ui-hidden')));host.append(bar);
- function setInside(on,fly=true){
+ function setInside(on,fly=true){   // `fly` as a number: how long the crossfade on the way out takes, ms
   if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);
   const cove=aptModel?.getObjectByName('finish-cove');if(cove)cove.visible=on;tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
@@ -713,11 +713,11 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
    if(!interior.finish){lamp=new THREE.PointLight(0xffe7c8,lampPower(),16,2);lamp.position.set(c.x,floorTop(floor)+3,c.z);group.add(lamp)}   // a finished flat has its own lamps per room
-   const {eye,look}=aptModel.userData.inside,e=objToScene(eye[0],eye[1],EYE),l=objToScene(look[0],look[1],EYE);
+   const {eye,look,down}=aptModel.userData.inside,e=objToScene(eye[0],eye[1],EYE),l=objToScene(look[0],look[1],EYE);
    const enter=()=>{
     camera.near=.1;insideLens();   // stops keep 15 cm from furniture; every centimetre here costs depth precision outside
     controls.minDistance=.01;controls.maxDistance=.2;controls.minPolarAngle=.35;controls.maxPolarAngle=2.6;controls.enableZoom=false;controls.rotateSpeed=-.35;
-    if(quiet)place(eyePose(e,l.sub(e)));else views.flyTo(eyePose(e,l.sub(e)),{view:'explorer',duration:0,guard:false});
+    const pose=eyePose(e,l.sub(e),down);if(quiet)place(pose);else views.flyTo(pose,{view:'explorer',duration:0,guard:false});
    };
    // The first step inside needs shaders of its own (nothing is cut there): same sign, only when it takes a while.
    if(fly){loader.classList.add('is-brief');hold(true);
@@ -735,7 +735,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
      controls.update();
     }
    };
-   if(fly)dissolve.run(leave);else{dissolve.cancel();leave()}
+   if(fly)dissolve.run(leave,fly===true?280:fly);else{dissolve.cancel();leave()}
    if(lamp){group.remove(lamp);lamp.dispose();lamp=null}
   }
   if(state==='apartment'){setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));syncUI()}
@@ -879,6 +879,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  // ── A flat ready ahead of time, for the walk (js/scroll-tour.js). stock() builds it from above and from inside behind a
  // still picture (js/main.js prepareWalk) and puts it away: it stays in memory, hidden, until showKept(). Opening the
  // Explorer by hand drops it.
+ const WALK_FADE=900;   // ms: the walk's crossfades are slower than those of the Explorer
  const place=p=>{controls.target.copy(p.target);camera.position.setFromSpherical(new THREE.Spherical(p.distance,p.phi,p.theta)).add(p.target);controls.update();camera.updateMatrixWorld()};
  const until=async(ready,alive,ms=20000)=>{for(const end=performance.now()+ms;!ready();await new Promise(r=>setTimeout(r,50)))if(!alive()||performance.now()>end)return false;return alive()};
  // `view` — where the visitor stands on entering; frame() draws one whole picture, light() sets the hour and the lamps of a step (js/main.js).
@@ -909,8 +910,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   dissolve.run(()=>{
    setCut(tower,apartmentCut());showGhosts(apt);apartmentLimits(true);aptModel.visible=interior.visible=commonWalls.visible=true;
    renderer.shadowMap.needsUpdate=true;setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));syncUI();
-  });
-  views.flyTo(topPose());
+  },WALK_FADE);
+  views.flyTo(topPose(),{duration:2200,ease:t=>t*t*(3-2*t)});
  }
  // The phone was turned: the same view again, fitted to the new shape of the screen.
  let shape=camera.aspect>1;
@@ -981,5 +982,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway),stepIn:()=>dissolve.run(()=>setInside(true,false)),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

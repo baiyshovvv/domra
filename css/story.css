@@ -454,8 +454,8 @@
 .walk{display:none;position:relative;z-index:1}
 .walk-on .walk{display:block}
 .walk-on .tour~*{display:none}
-.walk-step{height:170vh;height:170svh;display:flex;align-items:center;padding:0 clamp(20px,5vw,72px)}
-.walk-step:last-child{height:100vh;height:100svh;justify-content:flex-end}   /* the page ends with its card in the middle; the mountains are on the left */
+.walk-step{height:220vh;height:220svh;display:flex;align-items:center;padding:0 clamp(20px,5vw,72px)}
+.walk-step:last-child{height:100vh;height:100svh}   /* the page ends with its card in the middle */
 .walk-card{--story-ink:#f3efe7;--story-muted:#dbe2de;--story-accent:var(--gold,#d4b58d);max-width:430px;padding:30px 34px 32px;background:#0e1a20d6;border:1px solid #ffffff24;border-radius:10px}
 .walk-card .story-title{font-variant-numeric:lining-nums;font-size:clamp(32px,3.4vw,50px)}
 .walk-card .story-lead{margin-top:14px;font-size:16px;line-height:1.6}
@@ -473,8 +473,8 @@ body[data-explorer]:not([data-explorer="off"]) .walk-start,body[data-presentatio
 :is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
 .is-touring :is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
 @media(orientation:portrait){
- .walk-step,.walk-step:nth-of-type(n){align-items:flex-end;justify-content:center;padding:0 14px 42vh;padding-bottom:42svh}
- .walk-step:last-child{justify-content:center;padding-bottom:7svh}
+ .walk-step,.walk-step:nth-of-type(n){align-items:flex-end;justify-content:center;padding:0 14px 67vh;padding-bottom:67svh}
+ .walk-step:last-child{padding-bottom:7svh}
  .walk-step .walk-card{max-width:560px;width:100%;padding:20px 22px 22px}
  .walk-card .story-eyebrow{margin-bottom:8px;font-size:12px}
  .walk-card .story-lead{margin-top:8px;font-size:15px;line-height:1.5}

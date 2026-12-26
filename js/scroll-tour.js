@@ -4,15 +4,18 @@
 // Markup: #walk in index.html, look: css/story.css.
 import * as THREE from 'three';
 
-// 3-К «А» on the 7th floor (owner, 2026-12-26). The visitor enters looking at the window with the Ala-Too; source OBJ metres.
-const FLAT={tower:'A',floor:7,apartment:0,view:{eye:[.2,-623.8],look:[-1.2,-628]}};
-const FLAT_AT=4,WINDOW_AT=5;                  // steps that show it
+// 3-К «А» on the 7th floor (owner, 2026-12-26). The view is the owner's own shot of the living room with the Ala-Too in its window; source OBJ metres, `down` — radians.
+const FLAT={tower:'A',floor:7,apartment:0,view:{eye:[.25,-623.85],look:[-3.89,-626.65],down:.063}};
+const FLAT_AT=3.9,WINDOW_AT=4.75;   // where the camera has to be for the flat from above and for the view from its window
+// The camera follows the page softly: it gathers speed, slows down and never hurries, however sharp the scroll. Steps a second;
+// far behind the page it may go faster.
+const PACE=.4,CATCH_UP=.3;
 
 export function createScrollTour({views,camera,controls,explorer,quality,makeReady=async()=>true,onStart=()=>{},onFlat=()=>{},onEnd=()=>{},onLeave=()=>{}}){
  const root=document.getElementById('walk');if(!root)return null;
  const exit=root.querySelector('.walk-exit'),hint=root.querySelector('.walk-hint'),canvas=controls.domElement;
  const steps=[...root.querySelectorAll('.walk-step')],reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let on=false,touring=false,at=0,poses=null,legs=[],aspect=0,limits=null;
+ let on=false,touring=false,at=0,speed=0,poses=null,legs=[],aspect=0,limits=null;
  // The flat: `have` is what stands on the screen, `want` what the scroll asks for.
  let have='none',want='none',since=0,mine=false,rehearsed=false,starting=false;
 
@@ -44,7 +47,7 @@ export function createScrollTour({views,camera,controls,explorer,quality,makeRea
  function begin(){
   // The picture gives the wheel and the finger to the page: where no card lies over it, it caught them and the page stuck.
   controls.enabled=false;canvas.style.touchAction='auto';
-  touring=true;at=0;mine=false;document.body.classList.add('is-touring');onStart();views.cancel();
+  touring=true;at=speed=0;mine=false;document.body.classList.add('is-touring');onStart();views.cancel();
   if(explorer.state.state!=='off')explorer.close();
   limits=[controls.minDistance,controls.maxDistance];free(true);
  }
@@ -86,7 +89,12 @@ export function createScrollTour({views,camera,controls,explorer,quality,makeRea
   if(want==='none'&&have!=='none'){explorer.putAway();onFlat('none');have='none';if(touring)free(true)}
   if(want!=='none'&&have==='none'&&explorer.kept){free(false);explorer.showKept();onFlat('above');have='above'}
   if(want==='inside'&&have==='above'){explorer.stepIn();explorer.walker.enable(false);have='inside';onFlat('inside')}   // arrow keys go on scrolling the page
-  if(want==='above'&&have==='inside'){explorer.setInside(false);have='above';onFlat('above')}
+  if(want==='above'&&have==='inside'){explorer.stepOut();have='above';onFlat('above')}
+ }
+ function follow(goal,s){
+  const most=Math.max(PACE,CATCH_UP*Math.abs(goal-at));
+  for(const n=Math.ceil(s/.02),h=s/n;s>1e-6;s-=h){speed+=(Math.max(-most,Math.min(most,goal-at))-speed)*(1-Math.exp(-h/.25));at+=speed*h}
+  if(Math.abs(goal-at)<.0005&&Math.abs(speed)<.005){at=goal;speed=0}
  }
  function update(now,dt){
   if(!on){if(touring){want='none';if(!mine)syncFlat();end()}
@@ -94,9 +102,8 @@ export function createScrollTour({views,camera,controls,explorer,quality,makeRea
    return}
   const p=progress();hint.classList.toggle('is-last',p>steps.length-.6);
   if(!poses||Math.abs(camera.aspect-aspect)>1e-3)build();
-  at=reduced.matches?Math.round(p):at+(p-at)*(1-Math.exp(-Math.min(dt,100)/260));
-  if(Math.abs(p-at)<.0005)at=p;
-  const next=!withFlat()||p<FLAT_AT-.4?'none':p<WINDOW_AT-.45?'above':'inside';
+  if(reduced.matches)at=Math.round(p);else follow(p,Math.min(dt,100)/1000);
+  const next=!withFlat()||at<FLAT_AT?'none':at<WINDOW_AT?'above':'inside';
   if(next!==want){want=next;since=now}
   if(want!==have&&(want==='none'||now-since>200))syncFlat();   // not on a quick scroll past it
   if(have==='none'){const i=Math.min(legs.length-1,Math.floor(at));legs[i](at-i)}
@@ -110,8 +117,9 @@ export function createScrollTour({views,camera,controls,explorer,quality,makeRea
  addEventListener('keydown',e=>{if(on&&e.key==='Escape'){e.stopImmediatePropagation();stop()}},{capture:true});
  // «Осмотреться самому»: the visitor stays in the flat, the walk is over.
  root.querySelector('.walk-enter')?.addEventListener('click',()=>{
+  if(withFlat()&&have!=='inside'){want='inside';syncFlat()}   // pressed while the camera is still on its way
   if(have!=='inside'){stop();explorer.close();update();explorer.open();return}
   mine=true;have=want='none';explorer.walker.enable(true);stop();
  });
- return {update,start,stop,rehearse,get ready(){return ready()},get starting(){return starting},get touring(){return touring},get state(){return {at,have,want,p:on?progress():0}}};
+ return {update,start,stop,rehearse,get ready(){return ready()},get starting(){return starting},get touring(){return touring},get moving(){return touring&&speed!==0},get state(){return {at,have,want,p:on?progress():0}}};
 }
