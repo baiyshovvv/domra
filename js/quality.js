@@ -3,13 +3,14 @@
 // the shadow map size, the frame cap and whether the Explorer's focus blur is used. The look of the scene, its geometry
 // and the wall-top lines of the chosen apartment are the same on every tier.
 // - Auto choice: touch screen with the short side under 600 px → mobile; other touch screens (iPad included, it reports a
-//   Mac with touch points) → tablet; everything else → desktop.
+//   Mac with touch points) → tablet; everything else → desktop,
+//   a Windows or Chrome OS laptop with a touch screen included when its main pointer is a mouse or touchpad.
 // - Manual: `?quality=desktop|tablet|mobile|auto`, remembered in localStorage; an element `[data-quality]` (buttons or a
 //   <select>) in the page is bound when present; `?debug` → `domra.quality.set('mobile')`.
 // - A still picture is always drawn at the tier's full sharpness (`still`), whatever happened before; a weak graphics card
 //   only redraws it less often. Until 2026-12-22 the picture could stay soft: the resolution sank under load, and Auto even
 //   moved to a lighter tier for the rest of the visit (owner: «со временем теряется чёткость»).
-// - Dynamic resolution works only while the camera moves: slow frames for two 1 s windows in a row step the pixel ratio down
+// - Dynamic resolution is for phones and tablets and works only while the camera moves: slow frames for two 1 s windows in a row step the pixel ratio down
 //   by 15 % (not below `minRatio`), frames that keep up step it back up to the tier's `move` ratio, not above: an even 60
 //   frames a second matters more in motion, the still picture is sharp anyway. Every step down that follows a step up
 //   doubles the wait before the next step up, so it settles instead of oscillating.
@@ -19,9 +20,10 @@
 // - About half of a frame does not depend on the resolution (docs/PERF-AUDIT.md), so lowering it far blurs more than it helps.
 // Pixel limits keep the framebuffer (4× MSAA) within phone memory: 2.2 M pixels are about 2.5 per point on an iPhone.
 export const TIERS={
- // Manual only, for showing the site on a big screen from a strong computer: never goes below about a Full HD picture in motion.
- show:{label:'Для показа',still:{ratio:3,pixels:8.3e6},move:{ratio:2,pixels:4e6},minRatio:1.25,shadowMap:4096,cityShadow:4096,fps:60,slowMs:1000/22,focusBlur:false,vignette:true,contactShadow:true},
- desktop:{label:'Компьютер',still:{ratio:2,pixels:6e6},move:{ratio:1.5,pixels:2.6e6},minRatio:1.15,shadowMap:4096,cityShadow:4096,fps:60,slowMs:1000/54,focusBlur:false,vignette:true,contactShadow:true},
+ // Computers and laptops always draw the full picture: the same sharpness still and turning, never lowered under load (`fixed`;
+ // owner, 2026-12-26). «Для показа» is the same picture, to be chosen by hand on any other device.
+ show:{label:'Для показа',fixed:true,still:{ratio:3,pixels:8.3e6},shadowMap:4096,cityShadow:4096,fps:60,focusBlur:false,vignette:true,contactShadow:true},
+ desktop:{label:'Компьютер',fixed:true,still:{ratio:3,pixels:8.3e6},shadowMap:4096,cityShadow:4096,fps:60,focusBlur:false,vignette:true,contactShadow:true},
  tablet:{label:'Планшет',still:{ratio:2,pixels:4e6},move:{ratio:2,pixels:2.4e6},minRatio:1.35,shadowMap:4096,cityShadow:2048,fps:60,slowMs:1000/50,steadyFps:30,focusBlur:false,vignette:true,contactShadow:true},
  // Weak phones (js/lite-shaders.js): simple light, simpler trees, an even 30 frames a second. Without MSAA (startTier) twice the
  // points cost the same, so edges are smoothed by the density itself.
@@ -45,7 +47,8 @@ function weakPhone(){
 const SLOW='domra.slow',WEEK=6048e5;   // when this device failed to keep up: it starts light for a week, then is tried again
 export function detectTier(){
  const touch=navigator.maxTouchPoints>1||matchMedia('(pointer:coarse)').matches;
- if(!touch)return'desktop';
+ const laptop=/Windows|CrOS|X11/.test(navigator.userAgent)&&matchMedia('(pointer:fine)').matches;   // a touch screen, but worked with a touchpad
+ if(!touch||laptop)return'desktop';
  let slow=false;try{slow=Date.now()-Number(localStorage.getItem(SLOW))<WEEK}catch{}
  if(slow&&android()||weakPhone())return'lite';
  return Math.min(screen.width,screen.height)<600?'mobile':'tablet';
@@ -69,12 +72,13 @@ export function createQuality({onChange}){
  const cap=(l,w,h)=>Math.min(devicePixelRatio,l.ratio,Math.sqrt(l.pixels/(w*h)));
  function ratio(w,h,still=false){
   w0=w;h0=h;const t=TIERS[name],full=cap(t.still,w,h);
-  return still?full:Math.min(full,Math.max(t.minRatio,cap(t.move,w,h)*scale));
+  return still||t.fixed?full:Math.min(full,Math.max(t.minRatio,cap(t.move,w,h)*scale));
  }
  const fps=()=>steady?TIERS[name].steadyFps:TIERS[name].fps;
  // Called with the interval between drawn frames of a moving picture (not during the opening flight), after a 3 s warm-up; hitches over 250 ms (loads, shader compiles)
  // and hidden pages are ignored.
  function watch(now,dt){
+  if(TIERS[name].fixed)return;
   if(!since)since=now+3000;
   if(now<since||dt>250||document.hidden)return;
   sum+=dt;count++;if(sum<1000)return;
