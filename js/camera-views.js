@@ -126,6 +126,15 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
   camera.position.copy(p.position);controls.target.copy(p.target);controls.update();t.step?.(k);
   if(k===1)finish('end');
  }
+ // A way between two poses, driven from outside: leg(u) puts the camera at the share u of it (js/scroll-tour.js).
+ function leg(from,to){
+  const level=Math.abs(Math.atan2(Math.sin(to.theta-from.theta),Math.cos(to.theta-from.theta)))>2,guard=pathHits(from,to,0,level);
+  return u=>{
+   if(transition)cancel();if(activeView!==null)setViewState(null);
+   const p=sample(from,to,smooth((u-.12)/.76),0,guard,level);
+   camera.position.copy(p.position);controls.target.copy(p.target);controls.update();
+  };
+ }
  // step(k) follows the flight from 0 to 1 (the sunset in js/main.js).
  function intro(step){
   const end=fittedPose('front');if(!end)return Promise.resolve({status:'cancel'});
@@ -142,7 +151,7 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
  controls.domElement?.addEventListener('wheel',input,{passive:true});
  controls.domElement?.addEventListener('pointerdown',input,{passive:true});
  addEventListener('keydown',e=>{if(e.target?.closest?.('input,textarea,select,[contenteditable]'))return;input()});
- return {setModelBox(box){modelBox=box.clone()},select,refit,flyTo,cancel,intro,update,fittedPose,
+ return {setModelBox(box){modelBox=box.clone()},select,refit,flyTo,leg,cancel,intro,update,fittedPose,
   samplePath(from,to,n=80){const guard=pathHits(from,to,0);return Array.from({length:n+1},(_,i)=>sample(from,to,i/n,0,guard).position)},
   get activeView(){return activeView}};
 }

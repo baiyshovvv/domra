@@ -65,7 +65,7 @@ export function seasonLeaves(material,{twig=1}={}){
   }
   diffuseColor.rgb=mix(diffuseColor.rgb,fallen,uAutumn*(.75+.25*vTree));
   diffuseColor.rgb=mix(${twig.toFixed(2)}*vec3(.27,.245,.225)*(.6+1.*leafLum)*sampledDiffuseColor.g,diffuseColor.rgb,smoothstep(.3,.6,sampledDiffuseColor.b/max(sampledDiffuseColor.g,.01)));
- }else diffuseColor.rgb=mix(dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(.86,.76,.68),diffuseColor.rgb,uLeaf);   // bark: greyer in winter
+ }else diffuseColor.rgb=mix(dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(.86,.76,.68),dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.39,.885,.54),uLeaf);   // bark: greyer in winter
  #include <alphamap_fragment>`);
  });
 }

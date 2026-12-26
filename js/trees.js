@@ -24,7 +24,7 @@ function drawLeaves(ctx,share){
  ctx.fillStyle='#f0f4e9';ctx.beginPath();ctx.ellipse(256,256,11,13,0,0,Math.PI*2);ctx.fill();
 }
 // Conifers keep their needles all year, so they have their own texture.
-function getFoliageTexture(evergreen){
+export function getFoliageTexture(evergreen){
  return foliageTextures[evergreen]??=leafCardTexture(512,(ctx,share)=>drawLeaves(ctx,evergreen?1:share));
 }
 

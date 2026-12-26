@@ -27,10 +27,19 @@ body{background:#0e1a20}
 .load-copy strong{font-size:52px;letter-spacing:.22em;margin:0 -.22em 18px 0;line-height:1}
 .material-toggle.active{background:rgba(255,255,255,.05);color:#e4e9e5}
 
+/* Time on a computer: a small button with the clock, the panel under it on click (owner, 2026-12-26). Phones: css/touch.css.
+   No backdrop: with the panel open the building still turns. */
+html:not(.is-touch) .time-panel{width:auto;padding:0;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html:not(.is-touch) .time-summary{display:inline-flex;align-items:center;min-height:0;height:42px;padding:0 18px;cursor:pointer;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:21px;-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);transition:border-color .2s}
+html:not(.is-touch) :is(.time-summary:hover,.time-panel[open]>.time-summary){border-color:var(--gold)}
+html:not(.is-touch) .time-pill-icon{display:inline-block;margin-right:9px;color:var(--gold)}
+html:not(.is-touch) .time-pill{display:inline-flex;align-items:center;pointer-events:none}
+html:not(.is-touch) .time-clock{font-size:17px;font-weight:400}
+html:not(.is-touch) :is(.time-desktop-label,.time-backdrop){display:none}
+html:not(.is-touch) .time-dropdown{display:none;position:absolute;top:calc(100% + 8px);right:0;width:300px;padding:12px 18px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2)}
+html:not(.is-touch) .time-panel[open]>.time-dropdown{display:block}
+
 @media(min-width:701px){
- .time-panel{padding:14px 18px 16px;border-radius:10px}
- .time-clock{font-size:24px;font-weight:300}
- .time-desktop-label{font-size:10px}
  .time-marks,.time-date{font-size:10px}
  .bottom-bar{display:block;height:54px}
  .view-controls{position:absolute;left:50%;bottom:0;transform:translateX(-50%);border-radius:10px}
@@ -48,7 +57,7 @@ body{background:#0e1a20}
  body[data-explorer="floor"] #explorer-floors{max-height:112px}
  body[data-explorer="floor"] #explorer-info{min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#d4b58d60 transparent}
  .explorer-eyebrow,.explorer-section-title{font-size:10px}
- .gallery-link{font-size:10px}
+ .gallery-link{font-size:12px;letter-spacing:.12em;color:#f0dcbd;bottom:8px;text-shadow:0 1px 8px #0a151b}
  /* The Explorer panel takes the left side: its own header replaces the title. */
  body[data-explorer]:not([data-explorer="off"]):not([data-presentation]) :is(.caption,.scrim){display:none}
 }

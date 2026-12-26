@@ -445,3 +445,31 @@
     }
   }
 }
+
+/* ==========================================================================
+   Walk by scrolling (js/scroll-tour.js): the 3D picture stays, the steps pass over it
+   ========================================================================== */
+.tour{position:relative}
+.tour .viewer{position:sticky;top:0;isolation:isolate}
+.walk{position:relative;z-index:1}
+.walk-step{height:170vh;height:170svh;display:flex;align-items:center;padding:0 clamp(20px,5vw,72px)}
+.walk-card{--story-ink:#f3efe7;--story-muted:#dbe2de;--story-accent:var(--gold,#d4b58d);max-width:430px;padding:30px 34px 32px;background:#0e1a20d6;border:1px solid #ffffff24;border-radius:10px}
+.walk-card .story-title{font-variant-numeric:lining-nums;font-size:clamp(32px,3.4vw,50px)}
+.walk-card .story-lead{margin-top:14px;font-size:16px;line-height:1.6}
+.walk-step:nth-child(even){justify-content:flex-end}
+.walk-enter{margin-top:22px;height:46px;padding:0 24px;border:0;border-radius:23px;background:var(--gold,#d4b58d);color:#14242a;font-weight:600;font-size:14px}
+:is(.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
+.is-touring :is(.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
+@media(orientation:portrait){
+ .walk-step,.walk-step:nth-child(even){align-items:flex-end;justify-content:center;padding:0 14px 42vh;padding-bottom:42svh}
+ .walk-step .walk-card{max-width:560px;width:100%;padding:20px 22px 22px}
+ .walk-card .story-eyebrow{margin-bottom:8px;font-size:12px}
+ .walk-card .story-lead{margin-top:8px;font-size:15px;line-height:1.5}
+}
+@media(orientation:landscape) and (max-height:500px){
+ .walk-step .walk-card{max-width:290px;padding:16px 20px 18px}
+ .walk-card .story-eyebrow{margin-bottom:6px;font-size:11px}
+ .walk-card .story-title{font-size:25px}
+ .walk-card .story-lead{margin-top:6px;font-size:13px;line-height:1.45}
+ .walk-enter{margin-top:12px;height:40px}
+}

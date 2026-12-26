@@ -21,6 +21,7 @@ import {sunTimes} from './sun.js';
 import {createExplorer} from './explorer.js';
 import {createQuality,startTier} from './quality.js';
 import {createDissolve} from './transitions.js';
+import {createScrollTour} from './scroll-tour.js';
 import {createContactShadows,createCarShadows,createVignette} from './contact-shadows.js';
 import {createPresentation} from './presentation.js';
 
@@ -106,6 +107,7 @@ function setHour(hour){
 // ── Opening (owner, 2026-12-26): the camera comes round from the mountains while the day turns into the blue hour and the
 // windows light up; a few seconds later the clock returns to START_HOUR. Any touch or control ends it at once.
 const blueHour=()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55);
+let scrollTour=null;
 let opening=null,home=null;   // home: the hour the clock is about to return to
 function endOpening(){
  if(!opening)return false;
@@ -274,6 +276,10 @@ loadBuilding(gltf=>{
    captionFacts.classList.toggle('keep',i===0||i===7);
   },
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
+ let hourBefore=START_HOUR;
+ scrollTour=createScrollTour({views,camera,controls,explorer,quality,
+  onStart:()=>{opening?.back();hourBefore=home??currentHour;if(timeAuto)timePlay.click()},
+  onEvening:on=>{endOpening();home=on?null:hourBefore;daylight.tweenTo(on?blueHour():hourBefore,currentDate,h=>{showHour(h);if(h===hourBefore)home=null;lastMotion=performance.now()},1800)}});
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
  loaded=true;
@@ -298,7 +304,7 @@ loadBuilding(gltf=>{
 setDate(currentDate);
 
 // ── Debug hook for agents and automated checks: open the page with ?debug
-if(new URLSearchParams(location.search).has('debug'))window.domra={THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
+if(new URLSearchParams(location.search).has('debug'))window.domra={get tour(){return scrollTour},THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
 
 // ── Render loop, capped at 60 FPS (js/quality.js) and paused when the viewer is off-screen.
 let introEnd=0;   // the opening flight runs while shaders still compile: its slow frames say nothing about the device
@@ -348,7 +354,7 @@ function tick(now){
  else if(!timeAuto)lastSunUpdate=now;
  if(courtyard)courtyard.update(now/1000);
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
- views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
+ scrollTour?.update(now,dt);views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
  camera.updateMatrixWorld();
  if(!camWas.equals(camera.matrixWorld)){
   // The long tail of the damping moves the picture by less than half a pixel a frame: already still enough to be sharp.

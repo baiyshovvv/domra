@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {createCourtyardFeatures} from './courtyard-features.js';
-import {createTrees} from './trees.js';
+import {createTrees,getFoliageTexture} from './trees.js';
 import {createCars} from './cars.js';
 import {groundLayer,asphaltTextures,contactShadowTexture} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
@@ -145,12 +145,12 @@ export function createCourtyard(group,box){
  // trees.js blossoms are a pale salmon; the courtyard renders show raspberry-pink crowns, so tint them.
  for(const mesh of treeMeshes)if(mesh.userData.treeKind==='blossom'){
   const tint=new THREE.Color();
-  // Linear RGB multiplier above 1 lifts the salmon base to a light raspberry pink.
-  for(let i=0;i<mesh.count;i++){const k=.9+rand()*.2;mesh.setColorAt(i,tint.setRGB(1.45*k,.92*k,1.38*k))}
+  // Linear RGB multiplier turns the salmon base into the raspberry of render-08.
+  for(let i=0;i<mesh.count;i++){const k=.9+rand()*.2;mesh.setColorAt(i,tint.setRGB(1.35*k,.5*k,.98*k))}
   mesh.instanceColor.needsUpdate=true;
  }
 
- // ── Shrubs (burgundy barberry and green box) and flowers along the bed edges
+ // ── Shrubs and flowers fill the beds (render-07, 08, 16): green mounds, burgundy perennials, drifts of raspberry and white
  const shrubGeo=new THREE.IcosahedronGeometry(1,2),pos=shrubGeo.attributes.position;
  for(let i=0;i<pos.count;i++){
   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
@@ -158,43 +158,82 @@ export function createCourtyard(group,box){
   pos.setXYZ(i,x*noise,y*noise*.85,z*noise);
  }
  pos.needsUpdate=true;shrubGeo.computeVertexNormals();
- const MAX_SHRUBS=300,MAX_FLOWERS=1800;
- const shrubs=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94}),{cover:.8,dry:.45,scale:4}),MAX_SHRUBS);
+ // A bush is a dark core with leaf cards standing out of it; the normals point outwards, so it is lit as one soft volume.
+ // Tall ones (thujas) use the same leaves.
+ function bushGeometry(cards,size,upright=false){
+  const p=[],nr=[],u=[],c=[],v=new THREE.Vector3(),m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),o=new THREE.Vector3(),one=new THREE.Vector3();
+  const put=(g,matrix,shade)=>{const s=g.index?g.toNonIndexed():g,P=s.attributes.position,U=s.attributes.uv;
+   for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(matrix);p.push(v.x,v.y,v.z);
+    if(shade===null){u.push(.5,.5);c.push(.32,.34,.32)}else{u.push(U.getX(i),U.getY(i));c.push(shade,shade,shade)}
+    v.y=v.y*.8+.15;v.normalize();nr.push(v.x,v.y,v.z)}};
+  put(new THREE.IcosahedronGeometry(1,1),m.makeScale(.74,.74,.74),null);
+  const card=new THREE.PlaneGeometry(1,1);
+  for(let i=0;i<cards;i++){
+   const y=upright?rand()*2-1:-.35+rand()*1.35,a=i*2.399+rand()*.5,r=Math.sqrt(Math.max(0,1-y*y));   // even spiral over the surface
+   o.set(Math.cos(a)*r,y,Math.sin(a)*r).multiplyScalar(.78+rand()*.16);
+   q.setFromEuler(e.set((rand()-.5)*1.5,-a+Math.PI/2+(rand()-.5)*1.1,(rand()-.5)*2));
+   const k=size*(.8+rand()*.45);m.compose(o,q,one.set(k,k,1));put(card,m,.62+.3*Math.max(0,y)+rand()*.16);
+  }
+  const g=new THREE.BufferGeometry();
+  for(const [n,d,k] of [['position',p,3],['normal',nr,3],['uv',u,2],['color',c,3]])g.setAttribute(n,new THREE.Float32BufferAttribute(d,k));
+  return g;
+ }
+ const leafy=()=>new THREE.MeshStandardMaterial({color:0xffffff,map:getFoliageTexture(true),alphaTest:.3,side:THREE.DoubleSide,vertexColors:true,roughness:.92});
+ const MAX_SHRUBS=520,MAX_FLOWERS=2600;
+ const shrubs=new THREE.InstancedMesh(bushGeometry(46,.62),snowOn(leafy(),{cover:.55,dry:.2,scale:4}),MAX_SHRUBS);
  const leafTex=foliageTexture();   // petal texture for the flower cards
  const flowerMat=new THREE.MeshStandardMaterial({map:leafTex,color:0xffffff,side:THREE.DoubleSide,alphaTest:.42,transparent:false,roughness:1});
  const flowers=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),flowerMat,MAX_FLOWERS);
- const shrubColors=[0x6b2a3a,0x7d3346,0x5a2433,0x4c6b45,0x5f7d4f];
- const petals=[0xe58fb4,0xf3d6e2,0xffffff,0xc77dbb,0xe4567f,0xf2c6a0];
+ const greens=[0x4f6f3c,0x5e7d45,0x44623a,0x6c8a4c,0x3d5a3c],reds=[0x7a2f42,0x6a2838];
+ const petals=[[0xd81f6d,0xe8488c,0xc2185b],[0xffffff,0xf4eef6,0xe9e4f4],[0xf08fb8,0xe667a0,0xf7bdd6]];
  let si=0,fi=0;
  // Point at distance t along a bed edge, `inset` metres inside it.
  const edge=([u,v,w,d],t,inset)=>t<w?[u+t,v+inset]:t<w+d?[u+w-inset,v+t-w]:t<2*w+d?[u+w-(t-w-d),v+d-inset]:[u+inset,v+d-(t-2*w-d)];
  for(const bed of beds){
-  const per=2*(bed[2]+bed[3]),n=Math.floor(per/.95);
-  for(let i=0;i<n&&si<MAX_SHRUBS;i++){
-   const [x,z]=edge(bed,i/n*per,.35),sz=.35+rand()*.25;
-   dummy.position.set(x,.2+sz*.7,z);dummy.scale.set(sz*1.3,sz,sz*1.3);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
-   shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(shrubColors[Math.floor(rand()*shrubColors.length)]));si++;
+  const [u,v,w,d]=bed,step=.92,nx=Math.max(1,Math.round((w-.5)/step)),nz=Math.max(1,Math.round((d-.5)/step));
+  // The whole bed is planted, lower towards the edge; one burgundy group in every few metres.
+  for(let i=0;i<nx;i++)for(let j=0;j<nz&&si<MAX_SHRUBS;j++){
+   const x=u+.25+(i+.5)*(w-.5)/nx+(rand()-.5)*.3,z=v+.25+(j+.5)*(d-.5)/nz+(rand()-.5)*.3;
+   const rim=i===0||j===0||i===nx-1||j===nz-1,red=Math.sin(x*.9+z*.35)*Math.cos(z*.8-x*.3)>.52&&!rim;
+   const sz=(rim?.36:.5)+rand()*.16;
+   dummy.position.set(x,.2+sz*.45,z);dummy.scale.set(sz*1.35,sz*(red?1.25:.95),sz*1.35);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
+   const pal=red?reds:greens;
+   shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(pal[Math.floor(rand()*pal.length)]).multiplyScalar(red?1.7:2.3));si++;
   }
-  // Continuous flowering drifts just inside the clipped hedge edge.
-  for(let i=0;i<Math.min(300,Math.floor(per*7))&&fi<MAX_FLOWERS;i++){
-   const depth=Math.min(.55+rand()*.8,Math.min(bed[2],bed[3])/2),[x,z]=edge(bed,rand()*per,depth);
-   dummy.position.set(x,.37+rand()*.28,z);const k=.25+rand()*.2;dummy.scale.set(k,k,1);dummy.rotation.set(rand()*1.2,rand()*6.28,rand()*1.2);dummy.updateMatrix();
-   flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(petals[Math.floor(rand()*petals.length)]));fi++;
+  // Flowers in drifts of one colour, 2–3 m long, along the edge.
+  const per=2*(w+d);
+  for(let i=0;i<Math.min(420,Math.floor(per*13))&&fi<MAX_FLOWERS;i++){
+   const t=rand()*per,drift=Math.floor(t/2.4+u);if((drift*7+Math.floor(v))%5===0)continue;   // gaps of plain green
+   const [x,z]=edge(bed,t,Math.min(.05+rand()*.7,Math.min(w,d)/2)),pal=petals[Math.abs(drift)%3];
+   dummy.position.set(x,.5+rand()*.34,z);const k=.2+rand()*.16;dummy.scale.set(k,k,1);dummy.rotation.set(-.9+rand()*1.1,rand()*6.28,rand()*1.2);dummy.updateMatrix();
+   flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(pal[Math.floor(rand()*3)]));fi++;
   }
  }
+ // Low planting along the tower walls, on the dark strip between the paving and the stone (render-10); doors stay clear.
+ const wallRow=(from,to,skip,point)=>{for(let t=from;t<to&&si<MAX_SHRUBS;t+=.72){
+  if(t>skip[0]&&t<skip[1])continue;
+  const [x,z]=point(t+rand()*.2),sz=.27+rand()*.1;
+  dummy.position.set(x,.08+sz*.5,z);dummy.scale.set(sz*1.3,sz,sz*1.3);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
+  shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(greens[Math.floor(rand()*5)]).multiplyScalar(2.3));si++;
+  for(let i=0;i<5&&fi<MAX_FLOWERS;i++){const k=.16+rand()*.12;
+   dummy.position.set(x+(rand()-.5)*.6,.3+rand()*.2,z+(rand()-.5)*.6);dummy.scale.set(k,k,1);dummy.rotation.set(-.9+rand(),rand()*6.28,rand());dummy.updateMatrix();
+   flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(petals[t%7<4?1:0][Math.floor(rand()*3)]));fi++}
+ }};
+ wallRow(19.4,27.8,[21.6,29],t=>at(-.15,t));wallRow(29.2,35.8,[0,0],t=>at(-.15,t));
+ wallRow(10.6,40,[18,25.2],t=>at(t,-.15));
  shrubs.count=si;flowers.count=fi;add(shrubs,false);add(flowers,false);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
  // Columnar evergreens (thujas) in planters flank the tower doors on ГП-5 and the mouth of the north strip.
  // The door pairs stand 3 m either side of the door (owner, 2026-11-17: at 1.5 m they hid the entrances).
  const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>at(w,n));
- const potMat=new THREE.MeshStandardMaterial({color:0x4a4c4b,roughness:.82});
- const coniferMat=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}));
- const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.42,.34,.68,12),potMat,planters.length);
- const conifers=new THREE.InstancedMesh(shrubGeo,coniferMat,planters.length*4);
+ const potMat=new THREE.MeshStandardMaterial({color:0xb9ad9b,roughness:.88});   // square stone tubs (render-08)
+ const coniferMat=snowOn(leafy(),{cover:.5,dry:.15});
+ const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.52,.42,.68,4).rotateY(Math.PI/4),potMat,planters.length);
+ const conifers=new THREE.InstancedMesh(bushGeometry(60,.5,true),coniferMat,planters.length*4);
  const thujaPalette=[0x2c4d36,0x355c3e,0x3f6845,0x274430];
  let ci=0;
  planters.forEach(([x,z],i)=>{
-  dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(1,1,1);dummy.position.set(x,.36,z);dummy.updateMatrix();pots.setMatrixAt(i,dummy.matrix);
+  dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.position.set(x,.36,z);dummy.updateMatrix();pots.setMatrixAt(i,dummy.matrix);
   const layers=[[1.18,.48,.62],[1.78,.41,.66],[2.38,.31,.62],[2.90,.20,.52]];
   for(const [y,rx,ry] of layers){
    const k=.88+rand()*.22;
@@ -202,7 +241,7 @@ export function createCourtyard(group,box){
    dummy.rotation.set((rand()-.5)*.15,rand()*6.28,(rand()-.5)*.15);
    dummy.scale.set(rx*k,ry*k,rx*k);dummy.updateMatrix();
    conifers.setMatrixAt(ci,dummy.matrix);
-   conifers.setColorAt(ci++,new THREE.Color(thujaPalette[Math.floor(rand()*thujaPalette.length)]).multiplyScalar(.88+rand()*.24));
+   conifers.setColorAt(ci++,new THREE.Color(thujaPalette[Math.floor(rand()*thujaPalette.length)]).multiplyScalar(2.1+rand()*.5));
   }
  });
  add(pots,false);add(conifers,true);
@@ -223,9 +262,9 @@ export function createCourtyard(group,box){
  }
  add(benchSeats);add(benchBacks);add(benchLegs);
 
- // ── Playgrounds (ГП-5, item 4): EPDM rubber granule coating in muted terracotta-sand & sage-olive.
- const epdmMain=epdmTextures('#a8725a','rgba(222,188,162,0.34)','rgba(92,54,40,0.30)',19);
- const epdmSpot=epdmTextures('#718563','rgba(176,196,158,0.30)','rgba(58,74,48,0.28)',37);
+ // ── Playgrounds (ГП-5, item 4): EPDM rubber granule coating in warm sand with yellow-green fields (render-10).
+ const epdmMain=epdmTextures('#c39468','rgba(222,188,162,0.34)','rgba(92,54,40,0.30)',19);
+ const epdmSpot=epdmTextures('#a9aa62','rgba(176,196,158,0.30)','rgba(58,74,48,0.28)',37);
  const rubber=new THREE.MeshStandardMaterial({map:epdmMain.map,roughnessMap:epdmMain.roughnessMap,roughness:.95});
  const rubber2=new THREE.MeshStandardMaterial({map:epdmSpot.map,roughnessMap:epdmSpot.roughnessMap,roughness:.95});
  const pads=[[4.6,17.1,15.2,34.5],[15.5,4.5,31.8,12.8]].map(([w0,n0,w1,n1])=>{const [x,z]=at(w0,n0);return [x,z,dw(w1-w0),dn(n1-n0)]});
@@ -237,14 +276,22 @@ export function createCourtyard(group,box){
  [[px+2.2,pz+3.6,2.2],[px-2.2,pz-5.4,1.6],[...at(22.8,7.8),2.3]].forEach(([x,z,r],i)=>{dummy.position.set(x,.105,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(r,r,1);dummy.updateMatrix();softSpots.setMatrixAt(i,dummy.matrix)});
  add(softSpots,false);
  // Timber parts of both play towers and the bridge share one instanced box.
- const playWood=new THREE.MeshStandardMaterial({color:0xb88f6c,roughness:.8});
+ const playWood=new THREE.MeshStandardMaterial({color:0xcbb09c,roughness:.8});
  const boxes=[];
  const part=(x,y,z,sx,sy,sz,rx=0,rz=0)=>boxes.push([x,y,z,sx,sy,sz,rx,rz]);
+ // Slatted towers (render-10): posts, upright slats with a slanting top line, a slatted lean-to roof.
  function playTower(x,z,h){
-  for(const [dx,dz] of [[-.8,-.8],[.8,-.8],[-.8,.8],[.8,.8]])part(x+dx,(h+1.4)/2,z+dz,.14,h+1.4,.14);
-  part(x,h,z,1.8,.1,1.8);
-  for(const s of [-1,1])part(x,h+1.75,z+s*.45,2.1,.06,1.3,s*.75);
-  for(const s of [-1,1])part(x,h+.3,z+s*.88,1.8,.5,.05);
+  const R=.95,top=h+2.1;
+  for(const [dx,dz] of [[-R,-R],[R,-R],[-R,R],[R,R]])part(x+dx,(top+(dx>0?.35:0))/2,z+dz,.13,top+(dx>0?.35:0),.13);
+  part(x,h,z,2*R,.1,2*R);
+  for(let i=1;i<10;i++){
+   const d=-R+i*.19,cut=.95+.55*i/10;
+   for(const s of [-1,1])part(x+d,h+cut/2-.12,z+s*R,.075,cut,.04);          // two sides, rising to one corner
+   part(x-R,h+.36,z+d,.04,.95,.075);                                         // the low side; the fourth is the way on
+   if(i%2)part(x+d,h*.5,z-R,.075,h,.04);
+   part(x+d,top+.03+.35*i/10,z,.1,.05,2*R+.3);                               // roof
+  }
+  for(const s of [-1,1]){part(x,h*.52,z+s*R,Math.hypot(2*R,h*.8),.09,.05,0,s*Math.atan2(h*.8,2*R));part(x,top-.12,z+s*R,2*R,.09,.05,0,.18)}
  }
  playTower(px-2.4,pz-2,1.6);playTower(px+1.6,pz-2.6,2.4);
  part(px-.4,2.0,pz-2.3,2.4,.08,.9,0,.33);
@@ -252,7 +299,7 @@ export function createCourtyard(group,box){
  const playParts=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),playWood,boxes.length);
  boxes.forEach(([x,y,z,sx,sy,sz,rx,rz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,0,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();playParts.setMatrixAt(i,dummy.matrix)});
  add(playParts);
- const steel=new THREE.MeshStandardMaterial({color:0x8c9296,metalness:.65,roughness:.35});
+ const steel=new THREE.MeshStandardMaterial({color:0xb4babd,metalness:.7,roughness:.3});
  const pts=[];for(let i=0;i<=40;i++){const t=i/40,a=t*Math.PI*2.6;pts.push(new THREE.Vector3(px+1.6+Math.cos(a)*1.25+2.0,2.4*(1-t)+.35,pz-2.6+Math.sin(a)*1.25+1.2))}
  pts[0].set(px+2.5,2.4,pz-2.6);
  add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.38,12,false),steel));
