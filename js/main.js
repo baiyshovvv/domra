@@ -22,6 +22,7 @@ import {createExplorer} from './explorer.js';
 import {createQuality,startTier} from './quality.js';
 import {createDissolve} from './transitions.js';
 import {createScrollTour} from './scroll-tour.js';
+import {BASE_DROP,createLowerSteps,seatPlanters} from './building-base.js';
 import {createContactShadows,createCarShadows,createVignette} from './contact-shadows.js';
 import {createPresentation} from './presentation.js';
 
@@ -233,7 +234,7 @@ function loadBuilding(ready,progress,failed){
 loadBuilding(gltf=>{
  const building=gltf.scene;dequantize(building);
  const bbox=new THREE.Box3().setFromObject(building);const center=bbox.getCenter(new THREE.Vector3());const size=bbox.getSize(new THREE.Vector3());
- building.position.set(-center.x,-bbox.min.y,-center.z);
+ building.position.set(-center.x,-bbox.min.y-BASE_DROP,-center.z);createLowerSteps(visualGroup);seatPlanters(building);
  building.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
  // Every material the building can show (original and enhanced), for the Explorer's section cut.
  const buildingMaterials=new Set(),collect=o=>{if(o.isMesh)[].concat(o.material).forEach(m=>buildingMaterials.add(m))};

@@ -4,6 +4,7 @@
 // a fountain plaza (renders only, in the place of the central bed), benches and bollard lights.
 // Measured plan, scene mapping and what is assumed: docs/LANDSCAPE.md, section 8.
 import * as THREE from 'three';
+import {onSteps} from './building-base.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {createCourtyardFeatures} from './courtyard-features.js';
 import {createTrees,getFoliageTexture} from './trees.js';
@@ -213,6 +214,7 @@ export function createCourtyard(group,box){
  const wallRow=(from,to,skip,point)=>{for(let t=from;t<to&&si<MAX_SHRUBS;t+=.72){
   if(t>skip[0]&&t<skip[1])continue;
   const [x,z]=point(t+rand()*.2),sz=.27+rand()*.1;
+  if(onSteps(x,z,.3))continue;
   dummy.position.set(x,.08+sz*.5,z);dummy.scale.set(sz*1.3,sz,sz*1.3);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
   shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(greens[Math.floor(rand()*5)]).multiplyScalar(2.3));si++;
   for(let i=0;i<5&&fi<MAX_FLOWERS;i++){const k=.16+rand()*.12;
@@ -225,7 +227,7 @@ export function createCourtyard(group,box){
 
  // Columnar evergreens (thujas) in planters flank the tower doors on ГП-5 and the mouth of the north strip.
  // The door pairs stand 3 m either side of the door (owner, 2026-11-17: at 1.5 m they hid the entrances).
- const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>at(w,n));
+ const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>{const p=at(w,n);while(onSteps(...p,.45))p[n===.9?1:0]+=.1;return p});   // clear of the entrance steps
  const potMat=new THREE.MeshStandardMaterial({color:0xb9ad9b,roughness:.88});   // square stone tubs (render-08)
  const coniferMat=snowOn(leafy(),{cover:.5,dry:.15});
  const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.52,.42,.68,4).rotateY(Math.PI/4),potMat,planters.length);

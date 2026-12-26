@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {BASE_DROP} from './building-base.js';
 
 // The fourth-floor common-core partitions are extracted only where the selected
 // floor's source OBJ is missing them. Each floor has its own audited geometry.
@@ -21,7 +22,7 @@ export function createCommonWalls({group,modelOffset,planes,buildingMaterials}){
    const positions=new Float32Array(raw.length);
    for(let i=0;i<raw.length;i+=3){
     positions[i]=modelOffset.x-raw[i]/1000;
-    positions[i+1]=14.55+(n-4)*3.6+raw[i+2]/1000;
+    positions[i+1]=14.55-BASE_DROP+(n-4)*3.6+raw[i+2]/1000;
     positions[i+2]=modelOffset.z+raw[i+1]/1000;
    }
    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));

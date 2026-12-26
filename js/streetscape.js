@@ -11,6 +11,7 @@ import {createTrees} from './trees.js';
 import {groundLayer,asphaltTextures} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
 import {createCars} from './cars.js';
+import {onSteps,PLANTERS} from './building-base.js';
 
 // u runs along the facade, v away from it. Cross-section (m from the facade line).
 const RUNS=[
@@ -51,12 +52,16 @@ export function createStreetscape(group,landscape){
   // Storefront bed: soil strips between entrance gaps, white flowers, round shrubs, a young tree in every other bed.
   let k=0;
   for(let u=R.u0+3;u+7<=R.u1-2;u+=9.4,k++){
-   box(R,parts.soil,u,u+7,R.bed[0],R.bed[1],0,.14);
-   box(R,parts.kerb,u-.08,u+7.08,R.bed[1],R.bed[1]+.08,0,.18);
+   // The bed is cut where the entrance steps come out of the facade.
+   const taken=a=>onSteps(...R.P(a,R.bed[0]+.2),.3);
+   for(let a=u,b;a<u+7;a=b+.1){for(b=a;b<u+7&&!taken(b);)b=Math.min(u+7,b+.1);
+    if(b-a>1){box(R,parts.soil,a,b,R.bed[0],R.bed[1],0,.14);box(R,parts.kerb,a-.08,b+.08,R.bed[1],R.bed[1]+.08,0,.18)}}
    for(let f=0;f<44;f++)flowers.push([...R.P(u+.2+r()*6.6,R.bed[0]+.15+r()*(R.bed[1]-R.bed[0]-.3)),.16+r()*.08]);
    for(let q=0;q<3;q++)shrubs.push([...R.P(u+1+q*2.5+r()*.6,(R.bed[0]+R.bed[1])/2),.42+r()*.15]);
    if(k%2===0){const [x,z]=R.P(u+3.5,(R.bed[0]+R.bed[1])/2);trees.push({x,z,kind:'deciduous',height:5.4+r()*1.2})}
   }
+  for(const list of [flowers,shrubs])for(let i=list.length;i--;)if(onSteps(list[i][0],list[i][1],list===shrubs?.75:.4))list.splice(i,1);
+  for(let i=trees.length;i--;)if(onSteps(trees[i].x,trees[i].z,.7))trees.splice(i,1);
   // Outer strip: soil and a low clipped juniper hedge; a round pine every ~11 m; flowering tree near each exit.
   box(R,parts.soil,R.u0+EXIT,R.u1-EXIT,R.kerb+.15,R.hedge,0,.12);
   for(let u=R.u0+EXIT+.4;u<R.u1-EXIT-.3;u+=.75)for(const dv of [.35,.85])
@@ -65,6 +70,12 @@ export function createStreetscape(group,landscape){
   for(const u of [R.u0+EXIT+2.2,R.u1-EXIT-2.2]){const [x,z]=R.P(u,R.kerb+.7);trees.push({x,z,kind:'blossom',height:5.6+r()*.8})}
   // Lamps on the hedge line, head reaching over the bays.
   for(let u=R.u0+EXIT+8;u<R.u1-EXIT-2;u+=13){const [x,z]=R.P(u,R.kerb+.6),[hx,hz]=R.P(u,R.kerb-.1);lamps.push([x,z,hx-x,hz-z])}
+ }
+ // The model's own planters at the east facade: soil, a kerb at the open end, shrubs.
+ for(const [x0,x1,z0,z1,open] of PLANTERS){
+  const slab=(list,a,b,h)=>list.push(new THREE.BoxGeometry(x1-x0,h,b-a).translate((x0+x1)/2,h/2,(a+b)/2)),k=open===z0?.2:-.2;
+  slab(parts.soil,z0+.1,z1-.1,.5);slab(parts.kerb,Math.min(open,open+k),Math.max(open,open+k),.65);
+  for(let i=0;i<4;i++)shrubs.push([-27,z0+.85+i*(z1-z0-1.7)/3,.4+.05*(i%3),.38]);
  }
  const asp=asphaltTextures();
  const mats={
@@ -87,7 +98,7 @@ export function createStreetscape(group,landscape){
  const put=(x,y,z,sx,sy,sz,hex,jit)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,r()*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
   green.setMatrixAt(g,dummy.matrix);green.setColorAt(g++,c.setHex(hex).offsetHSL((r()-.5)*.03,0,(r()-.5)*jit))};
  for(const [x,z,rad,h] of hedge)put(x,h*.55+.08,z,rad*1.25,h*.62,rad*1.25,0x46613f,.05);   // spreading juniper, blue-green
- for(const [x,z,rad] of shrubs)put(x,rad*.9+.12,z,rad,rad*.95,rad,0x5f8048,.06);
+ for(const [x,z,rad,up=0] of shrubs)put(x,rad*.9+.12+up,z,rad,rad*.95,rad,0x5f8048,.06);
  for(const [x,z,rad] of pines)put(x,rad*1.05+.1,z,rad,rad*1.15,rad,0x2f4a36,.04);   // round mountain pine (render-14)
  green.castShadow=false;green.receiveShadow=true;root.add(green);
  const petals=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),flowers.length);

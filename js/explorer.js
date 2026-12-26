@@ -16,10 +16,11 @@ import {createInterior} from './interior.js';
 import {createCommonWalls} from './common-walls.js';
 import {createDissolve} from './transitions.js';
 import {glassInside} from './glass-shader.js';
+import {BASE_DROP} from './building-base.js';
 import {createWalker,doorShader,doors} from './walk.js';
 
-// Measured in the scene (docs/EXPLORER.md): scene height = drawing level + 1.05 m.
-const FLOOR_MIN=4,FLOOR_MAX=17,STOREY=3.6,FLOOR4_TOP=14.55;
+// Measured in the scene (docs/EXPLORER.md): scene height = drawing level + 1.05 m, less the drop of the model onto the ground.
+const FLOOR_MIN=4,FLOOR_MAX=17,STOREY=3.6,FLOOR4_TOP=14.55-BASE_DROP;
 // The plan and the zones float above the floor finishes (sanitary bases and thresholds stand up to 10 cm above the
 // slab and used to poke through a plan laid 3 cm high).
 const ZONE_LIFT=.15;
