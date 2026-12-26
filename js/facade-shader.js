@@ -92,7 +92,7 @@ export function applyStone(material){
 // Satin brushed bronze: fine horizontal brushing, soft vertical gradient across each panel,
 // gentle tone patches and a view-dependent sheen; deeper and browner than flat copper paint.
 export function applyCopper(material){
- inject(material,'domra-copper-v2',{
+ inject(material,'domra-copper-v3',{
   map_fragment:`
    vec3 cP=vDomraPos*0.001;
    float cFine=clamp(1.0-fwidth(cP.y)*60.0,0.0,1.0);
@@ -103,13 +103,12 @@ export function applyCopper(material){
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.3,0.59,0.11))),0.28);
    diffuseColor.rgb*=vec3(0.84,0.72,0.62)*(0.86+0.24*cT)*(0.95+0.1*cPatch+(cBrush-0.5)*0.06);
   `,
-  roughnessmap_fragment:`roughnessFactor=clamp(0.38+(cBrush-0.5)*0.1+(cPatch-0.5)*0.08,0.0,1.0);`,
+  roughnessmap_fragment:`roughnessFactor=clamp(0.47+(cBrush-0.5)*0.06+(cPatch-0.5)*0.06,0.0,1.0);`,
   metalnessmap_fragment:`metalnessFactor=0.75;`,
   normal_fragment_maps:`
    normal=domraBump(normal,(cBrush-0.5)*0.00012,vViewPosition);
-   // Satin sheen: the bronze lightens and warms toward grazing angles.
-   float cSheen=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),2.0);
-   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.22,1.08),cSheen*0.6);
+   // The standard metallic BRDF supplies the grazing reflection.
+   // Avoid adding a second view-dependent brightening to the base colour.
   `
  });
 }

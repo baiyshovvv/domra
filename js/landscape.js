@@ -1,7 +1,8 @@
 // Demonstrative site: ground, road, courtyard, trees, shrubs, flowers, benches and lamps.
 // Placed OUTSIDE the supplied building footprint. Not an exact master plan.
 import * as THREE from 'three';
-import {createTrees} from './trees.js';
+import {createTrees,getFoliageTexture} from './trees.js';
+import {createShrubGeometry} from './shrub-geometry.js';
 import {streetEdgeClearance} from './surroundings.js';
 import {STREET_EXITS} from './streetscape.js';
 import {groundDetail,groundLayer} from './detail-noise.js';
@@ -83,7 +84,12 @@ export function createLandscape(visualGroup){
 
  // Deterministic random: the call order below defines the layout, keep it stable.
  let seed=123456;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
- const shrubsMat=snowOn(new THREE.MeshStandardMaterial({color:0x496a4b,roughness:.93}),{cover:.8,dry:.5,scale:3});
+ // Instance colours already carry the leaf colour; a second green tint made hedges almost black.
+ const shrubsMat=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.93,map:getFoliageTexture(true),alphaTest:.3,side:THREE.DoubleSide,vertexColors:true}),{cover:.8,dry:.5,scale:3});
+ // The leaf cards carry the round normals of the shrub: do not flip them on back faces (as in js/trees.js), or half the leaves turn black.
+ {const before=shrubsMat.onBeforeCompile,key=shrubsMat.customProgramCacheKey();
+  shrubsMat.onBeforeCompile=(sh,r)=>{before.call(shrubsMat,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);')};
+  shrubsMat.customProgramCacheKey=()=>key+'|shrub'}
  // Street trees belong in the existing perimeter planting beds, beyond the
  // OSM carriageway and its estimated sidewalk. Skip tight junction corners.
  // Courtyard planting is owned by courtyard.js and remains untouched.
@@ -102,7 +108,7 @@ export function createLandscape(visualGroup){
  const palette=[0x496c48,0x678254,0x75925f,0x496851,0x879c68,0x607850];
 
  // Low clipped hedges and patches of flowers without thousands of draw calls.
- const bushGeo=new THREE.IcosahedronGeometry(1,1);
+ const bushGeo=createShrubGeometry();
  const bushes=new THREE.InstancedMesh(bushGeo,shrubsMat,450);let bushIdx=0;
  for(let i=0;i<100;i++){
   const side=i%4;let x,z;
@@ -113,7 +119,7 @@ export function createLandscape(visualGroup){
   if(inExit(dummy.position.x,dummy.position.z,.6))continue;
   bushes.setMatrixAt(bushIdx,dummy.matrix);bushes.setColorAt(bushIdx,color);bushIdx++;
  }
- bushes.count=bushIdx;bushes.instanceMatrix.needsUpdate=true;visualGroup.add(bushes);
+ bushes.count=bushIdx;bushes.instanceMatrix.needsUpdate=true;bushes.receiveShadow=true;visualGroup.add(bushes);
  const flowerGeo=new THREE.DodecahedronGeometry(.13,0),flowerMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85});
  const flowers=new THREE.InstancedMesh(flowerGeo,flowerMat,220);
  const petals=[0xe3c1c3,0xf0dfd0,0xcd9fbc,0xe9d8a0,0xd89ba0,0xbac4dc];
