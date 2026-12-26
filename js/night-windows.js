@@ -37,13 +37,13 @@ export function createNightWindows(THREE) {
    const center=b.min.map((v,j)=>Math.round((v+b.max[j])/20));
    b.seed=(Math.imul(center[0],73856093)^Math.imul(center[1],19349663)^Math.imul(center[2],83492791))>>>0;
    const occupancy=random(b.seed),temperature=random(b.seed+17);
-   b.lit=b.eligible&&occupancy>.55;
-   b.color=new THREE.Color(temperature<.78?'#ffd09a':'#c4dcff');
-   b.intensity=.35+random(b.seed+31)*.65;
+   b.lit=b.eligible&&occupancy>.40;
+   b.color=new THREE.Color(temperature<.86?'#ffb470':'#c4dcff');
+   b.intensity=.6+random(b.seed+31)*.9;
    // Per-panel switch-on order (0 = first lit at dusk, 1 = last).
    b.onset=random(b.seed+59);
    if(b.room)stats.rooms++;
-   if(b.eligible){stats.panels++;stats[b.lit?(temperature<.78?'warm':'cool'):'dark']++}
+   if(b.eligible){stats.panels++;stats[b.lit?(temperature<.86?'warm':'cool'):'dark']++}
   }
   // windowCoord layout is described in glass-shader.js.
   const glow=new Float32Array(n*4),coord=new Float32Array(n*4);

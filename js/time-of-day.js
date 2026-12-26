@@ -12,11 +12,13 @@ const P={
  noon:  {sky:'#5f95c9',sun:'#fff3e0',fog:'#c2d1dd',power:4.2,hemi:.47,fill:.10,exposure:.66,ground:'#8d987d',road:'#777d7c',lamps:.05},
  golden:{sky:'#4d78ab',sun:'#ffc28e',fog:'#d6c6ba',power:3.3,hemi:.50,fill:.12,exposure:.76,ground:'#8c947d',road:'#7a7972',lamps:.55},
  dusk:  {sky:'#2b4170',sun:'#f4a079',fog:'#8493a5',power:.75,hemi:.68,fill:.25,exposure:.98,ground:'#657568',road:'#626b70',lamps:2.1},
+ // Blue hour, 5–8° under the horizon: a deep clear sky, cool even light on the stone, every lamp already on.
+ blue:  {sky:'#1d4384',sun:'#a8c1f0',fog:'#5f7ba6',power:.30,hemi:.62,fill:.26,exposure:1.02,ground:'#53665f',road:'#5a6672',lamps:3.2},
  night: {sky:'#0f2038',sun:'#90b2dc',fog:'#4e617b',power:.08,hemi:.42,fill:.20,exposure:.95,ground:'#43544d',road:'#4c5961',lamps:3.4}
 };
 // Palette stops by solar elevation (degrees). Morning and evening light differ in colour.
 const MORNING=[[-14,P.night],[-4,P.dawn],[6,P.morning],[25,P.noon]];
-const EVENING=[[-14,P.night],[-5,P.dusk],[3,P.golden],[20,P.noon]];
+const EVENING=[[-14,P.night],[-6.5,P.blue],[-2.5,P.dusk],[3,P.golden],[20,P.noon]];
 
 const colorLerp=(a,b,k)=>new THREE.Color(a).lerp(new THREE.Color(b),k);
 const lerp=(a,b,k)=>a+(b-a)*k;
@@ -44,8 +46,8 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
   for(const lamp of landscape.eveningLights)lamp.intensity=38*nightStrength;
   for(const accent of landscape.facadeLights)accent.intensity=175*nightStrength;
   for(const fn of nightListeners)fn(nightStrength,shownHour,elevation);
-  // Apartment windows light up gradually from just before sunset to deep twilight.
-  nightWindows.setDarkness(THREE.MathUtils.clamp((3-elevation)/15,0,1));
+  // Apartment windows light up one by one from just before sunset; all that will be lit are on by the blue hour.
+  nightWindows.setDarkness(THREE.MathUtils.clamp((2.5-elevation)/8.5,0,1));
   mountains.update(c('fog'),date,{dir:sunDirection(elevation,azimuth),color:c('sun'),power:p('power')});
 
   // Real sun direction. Below the horizon the (now moonlight-weak) light is held just above it.
@@ -62,13 +64,13 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
   last={elevation,azimuth};
  }
  function cancelTween(){if(tween){cancelAnimationFrame(tween.frame);tween.resolve({status:'cancel'});tween=null;stage.setShadowThrottle(0);renderer.shadowMap.needsUpdate=true}}
- function tweenTo(hour,date,onStep=()=>{}){
+ function tweenTo(hour,date,onStep=()=>{},duration=1200){
   cancelTween();
   const from=shownHour,to=THREE.MathUtils.clamp(Number(hour),MIN_HOUR,MAX_HOUR);
   if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply(to,date);onStep(to);return Promise.resolve({status:'end'})}
   return new Promise(resolve=>{
    const job={frame:0,resolve};tween=job;
-   const start=performance.now(),duration=1200;
+   const start=performance.now();
    function tick(now){
     if(tween!==job){resolve({status:'cancel'});return}
     const t=THREE.MathUtils.clamp((now-start)/duration,0,1),e=t*t*(3-2*t),h=THREE.MathUtils.lerp(from,to,e);

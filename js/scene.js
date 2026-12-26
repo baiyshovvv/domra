@@ -135,11 +135,12 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  // Local lights (street, facade, courtyard, apartment lamps) are 0 by day, yet every pixel of every lit material still
  // loops over them: hiding the ones that are off took the facade view from 79 to 51 ms per frame (docs/PERF-AUDIT.md).
  // Hiding changes the light count, so the shaders for both states are compiled ahead (`warmLights`).
- const localLights=[];let lightsAt=-1e9;
+ // `forceLights`: true or false holds one of the two states whatever the hour (the opening flight, js/main.js), null — by intensity.
+ const localLights=[];let lightsAt=-1e9,forceLights=null;
  function cullLights(all=false){
   const now=performance.now();
   if(now-lightsAt>1000){localLights.length=0;scene.traverse(o=>{if(o.isPointLight||o.isSpotLight)localLights.push(o)});lightsAt=now}
-  for(const l of localLights)l.visible=all||l.intensity>0;
+  for(const l of localLights)l.visible=all||(forceLights??l.intensity>0);
  }
  async function warmLights(){
   lightsAt=-1e9;cullLights(true);
@@ -221,5 +222,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }

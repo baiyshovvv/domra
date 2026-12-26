@@ -10,7 +10,7 @@ const EASE = t => { // cubic-bezier(.22,.61,.36,1), solved for the x coordinate
  }
  return 3*.61*(1-x)**2*x+3*(1-x)*x*x+x*x*x;
 };
-const EASE_BOTH=t=>t*t*t*(t*(t*6-15)+10);   // slow start and slow stop, for the long opening flight
+const INTRO_MS=10000,EASE_FLIGHT=t=>t*t*(3-2*t);   // the opening flight: slow start and slow stop
 const smooth=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t)};
 const nearBoxXZ=(p,b)=>{
  const dx=Math.max(b.min.x-p.x,0,p.x-b.max.x),dz=Math.max(b.min.z-p.z,0,p.z-b.max.z);
@@ -105,7 +105,7 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
   const guard=opts.guard!==false&&pathHits(from,to,arc,level);
   const duration=reducedMotion.matches?0:(opts.duration??flightDuration(from,to));
   return new Promise(resolve=>{
-   transition={ease:opts.ease??EASE,level,start:performance.now(),duration,from,to,arc,guard,resolve,onDone:opts.onDone};
+   transition={ease:opts.ease??EASE,level,start:performance.now(),duration,from,to,arc,guard,resolve,onDone:opts.onDone,step:opts.step};
    controls.enableDamping=false;onTransition('start');
    if(!duration)update(performance.now());
   });
@@ -123,16 +123,18 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
   if(!transition)return;
   const t=transition,k=t.duration?THREE.MathUtils.clamp((now-t.start)/t.duration,0,1):1;
   const p=sample(t.from,t.to,t.ease(k),t.arc,t.guard,t.level);
-  camera.position.copy(p.position);controls.target.copy(p.target);controls.update();
+  camera.position.copy(p.position);controls.target.copy(p.target);controls.update();t.step?.(k);
   if(k===1)finish('end');
  }
- function intro(){
+ // step(k) follows the flight from 0 to 1 (the sunset in js/main.js).
+ function intro(step){
   const end=fittedPose('front');if(!end)return Promise.resolve({status:'cancel'});
   if(reducedMotion.matches)return select('front',false);
-  const start=normalizedPose(end);start.phi=1.27;start.theta+=.35;start.distance*=3.4;
-  // Opening: from high over the city down to the main view, with a slight turn (owner, 2026-12-22).
+  const start=normalizedPose(end);start.phi=1.5;start.theta=-.3;start.distance*=1.5;start.target.y+=10;
+  // Opening: from the north side, the towers against the Ala-Too, round the west where the sun sets, to the main view
+  // (owner, 2026-12-26). The main view itself looks north, away from the mountains.
   cancel();controls.target.copy(start.target);camera.position.copy(position(start));controls.update();
-  return flyTo(end,{view:'front',duration:5500,ease:EASE_BOTH,level:true});
+  return flyTo(end,{view:'front',duration:INTRO_MS,ease:EASE_FLIGHT,level:true,guard:false,step});
  }
  // Any direct manipulation wins, including keyboard and wheel before OrbitControls emits "start".
  controls.addEventListener('start',()=>{if(transition){cancel();setViewState(null)}});

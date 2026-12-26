@@ -100,16 +100,62 @@ function showHour(hour){
  timeLabel.textContent=fmtHour(currentHour);
 }
 function setHour(hour){
- daylight.cancelTween();showHour(hour);
+ endOpening();home=null;daylight.cancelTween();showHour(hour);
  daylight.apply(currentHour,currentDate);
 }
+// ── Opening (owner, 2026-12-26): the camera comes round from the mountains while the day turns into the blue hour and the
+// windows light up; a few seconds later the clock returns to START_HOUR. Any touch or control ends it at once.
+const blueHour=()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55);
+let opening=null,home=null;   // home: the hour the clock is about to return to
+function endOpening(){
+ if(!opening)return false;
+ clearTimeout(opening.timer);opening=null;stopBuilding();
+ if(dayReady)stage.forceLights(null);else settleLights();
+ document.body.classList.remove('is-opening');introEnd=performance.now()+3000;return true;
+}
+// Both states of the local lights (js/scene.js) are different shaders: the flight keeps the lamps' one from its first frame,
+// the daytime one is built while the picture stands still. Otherwise the picture stopped for seconds on a first visit.
+// A touch puts the building off until the next quiet moment.
+let dayReady=false,building=null;
+async function prepareLights(on){
+ const job=building={};stage.forceLights(on);stage.hold(true);await stage.prepare();
+ if(building!==job)return;
+ building=null;stage.hold(false);if(!on)dayReady=true;
+}
+function stopBuilding(){if(building){building=null;stage.hold(false);stage.forceLights(true)}}
+function settleLights(){
+ stage.forceLights(true);
+ const timer=setInterval(()=>{
+  const flat=(document.body.dataset.explorer||'off')!=='off';   // the Explorer builds its own shaders
+  if(dayReady||flat){clearInterval(timer);stage.forceLights(null)}
+  else if(!building&&still&&performance.now()-lastActive>1500)prepareLights(false);
+ },300);
+}
+addEventListener('pointerdown',stopBuilding,{capture:true});
+function playOpening(){
+ const job=opening={timer:0,at:-1,back:null},from=home=currentHour,to=blueHour();
+ document.body.classList.add('is-opening');introEnd=Infinity;
+ const back=job.back=()=>{if(endOpening())daylight.tweenTo(from,currentDate,h=>{showHour(h);if(h===from)home=null;lastMotion=performance.now()},4000)};
+ views.intro(k=>{
+  if(opening!==job)return;
+  const t=THREE.MathUtils.smootherstep(k,.12,.86);if(t===job.at)return;job.at=t;
+  showHour(from+(to-from)*t);daylight.apply(currentHour,currentDate,{throttleShadow:k<1});
+ }).then(({status})=>{
+  if(opening!==job)return;
+  document.body.classList.remove('is-opening');
+  if(status!=='end'||job.at!==1){back();return}
+  const wait=performance.now()+4000;
+  prepareLights(false).then(()=>{if(opening===job){stage.forceLights(true);job.timer=setTimeout(back,Math.max(0,wait-performance.now()))}});
+ });
+}
+renderer.domElement.addEventListener('pointerdown',()=>opening?.back());
 function setDate(date){
  currentDate=date;dateInput.value=isoDate(date);
  const {sunrise,sunset}=sunTimes(date);
  sunTimesLabel.textContent=sunrise&&sunset?`☀\uFE0E ${fmtHour(sunrise)} – ${fmtHour(sunset)}`:'';
  const now=['winter','spring','summer','autumn'][Math.floor((date.getMonth()+1)%12/3)];
  for(const b of seasonButtons)b.setAttribute('aria-pressed',String(b.dataset.season===now));
- setHour(currentHour);
+ setHour(home??currentHour);
 }
 // Seasons: a typical day of each in the chosen year; the hour stays.
 for(const b of seasonButtons)b.addEventListener('click',()=>setDate(parseDate(currentDate.getFullYear()+'-'+b.dataset.day)));
@@ -219,9 +265,9 @@ loadBuilding(gltf=>{
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
   onState:({state})=>{showIndoor(state==='floor'||state==='apartment');if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
- showIndoor(false);applyQuality();stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
+ showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
-  duskHour:()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55),
+  duskHour:blueHour,
   onTitle:(title,i,text='')=>{
    if(title){document.body.dataset.presentation=String(i);showCaption('show-'+i,[title,text],i===0||i===7)}
    else{delete document.body.dataset.presentation;viewCaption(explorer.state.state==='off'?views.activeView||'front':'explorer')}
@@ -230,12 +276,16 @@ loadBuilding(gltf=>{
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
- loaded=true;introEnd=performance.now()+8000;
+ loaded=true;
  // A weak phone is still building its shaders: a flight now would only stutter, so it opens on the main view at once.
- if(quality.name==='lite')views.select('front',false);else views.intro();renderer.shadowMap.needsUpdate=true;
- viewButtons.forEach(b=>b.disabled=false);
- status.textContent=CAPTIONS.front[1];
- overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
+ const show=()=>{
+  renderer.shadowMap.needsUpdate=true;viewButtons.forEach(b=>b.disabled=false);
+  status.textContent=CAPTIONS.front[1];
+  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
+ };
+ views.select('front',false);
+ if(quality.name==='lite')show();
+ else{loadingText.textContent='Готовим вид…';prepareLights(true).then(()=>{playOpening();show()})}
 },xhr=>{
  if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}

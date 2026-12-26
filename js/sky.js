@@ -126,7 +126,7 @@ export function createSkyDome(fogColor){
  // sunDir: real sun direction (scene axes); colours are the time-of-day palette strings.
  function update(sunDir,skyColor,horizonColor,sunColor){
   const elevation=THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(sunDir.y,-1,1)));
-  const day=smooth(-6,8,elevation),warm=elevation>-6?1-smooth(2,22,elevation):0,night=1-smooth(-13,-4,elevation);
+  const day=smooth(-6,8,elevation),warm=smooth(-10,-5,elevation)*(1-smooth(2,22,elevation)),night=1-smooth(-13,-4,elevation);
   const low=fogColor.clone();
   uniforms.uLow.value.copy(low);
   uniforms.uMid.value.copy(mix(skyColor,'#86acd6',.12*day)).lerp(low,.08*(1-warm));
