@@ -172,7 +172,7 @@ function prepareWalk(now=false){
 }
 for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-start'))preparing?.restore()},{capture:true,passive:true});
 setInterval(()=>{
- if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden)return;
+ if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on'))return;
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
 },500);
@@ -387,7 +387,7 @@ for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=
 const EASE=controls.dampingFactor;
 function tick(now){
  requestAnimationFrame(tick);
- if(document.hidden||!sceneVisible)return;
+ if(document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
  const touch=quality.touch,rest=now-lastActive;
  const long=rest>10000&&views.activeView!=='courtyard';
