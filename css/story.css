@@ -451,17 +451,30 @@
    ========================================================================== */
 .tour{position:relative}
 .tour .viewer{position:sticky;top:0;isolation:isolate}
-.walk{position:relative;z-index:1}
+.walk{display:none;position:relative;z-index:1}
+.walk-on .walk{display:block}
+.walk-on .tour~*{display:none}
 .walk-step{height:170vh;height:170svh;display:flex;align-items:center;padding:0 clamp(20px,5vw,72px)}
+.walk-step:last-child{height:100vh;height:100svh;justify-content:flex-end}   /* the page ends with its card in the middle; the mountains are on the left */
 .walk-card{--story-ink:#f3efe7;--story-muted:#dbe2de;--story-accent:var(--gold,#d4b58d);max-width:430px;padding:30px 34px 32px;background:#0e1a20d6;border:1px solid #ffffff24;border-radius:10px}
 .walk-card .story-title{font-variant-numeric:lining-nums;font-size:clamp(32px,3.4vw,50px)}
 .walk-card .story-lead{margin-top:14px;font-size:16px;line-height:1.6}
-.walk-step:nth-child(even){justify-content:flex-end}
+.walk-step:nth-of-type(even){justify-content:flex-end}
+.walk-step:nth-of-type(4){justify-content:flex-start}   /* the flat from above stands right of centre */
+.walk-exit{position:fixed;z-index:5;top:max(24px,var(--sat,0px));right:max(28px,var(--sar,0px));height:42px;padding:0 18px;border:1px solid #ffffff2e;border-radius:21px;background:#0e1a20d6;color:#f3efe7;font-size:14px}
+.walk-hint{position:fixed;z-index:5;left:50%;bottom:max(16px,var(--sab,0px));transform:translateX(-50%);margin:0;padding:7px 16px;border-radius:16px;background:#0e1a2099;color:#f3efe7;font-size:13px;pointer-events:none;transition:opacity .35s}
+.walk-hint.is-last{opacity:0}
+/* The switch: beside the clock */
+.walk-start{position:absolute;z-index:4;top:max(24px,var(--sat,0px));right:calc(max(28px,var(--sar,0px)) + 126px);height:42px;padding:0 18px;border:1px solid var(--gold,#d4b58d);border-radius:21px;background:#0e1a20d6;color:#f3efe7;font-size:14px;white-space:nowrap}
+.walk-start>span:first-child{margin-right:5px;font-size:11px;color:var(--gold,#d4b58d)}
+.walk-start:hover{background:var(--gold,#d4b58d);color:#14242a}.walk-start:hover>span:first-child{color:inherit}
+body[data-explorer]:not([data-explorer="off"]) .walk-start,body[data-presentation] .walk-start{display:none}
 .walk-enter{margin-top:22px;height:46px;padding:0 24px;border:0;border-radius:23px;background:var(--gold,#d4b58d);color:#14242a;font-weight:600;font-size:14px}
-:is(.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
-.is-touring :is(.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
+:is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
+.is-touring :is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
 @media(orientation:portrait){
- .walk-step,.walk-step:nth-child(even){align-items:flex-end;justify-content:center;padding:0 14px 42vh;padding-bottom:42svh}
+ .walk-step,.walk-step:nth-of-type(n){align-items:flex-end;justify-content:center;padding:0 14px 42vh;padding-bottom:42svh}
+ .walk-step:last-child{justify-content:center;padding-bottom:7svh}
  .walk-step .walk-card{max-width:560px;width:100%;padding:20px 22px 22px}
  .walk-card .story-eyebrow{margin-bottom:8px;font-size:12px}
  .walk-card .story-lead{margin-top:8px;font-size:15px;line-height:1.5}
@@ -473,3 +486,15 @@
  .walk-card .story-lead{margin-top:6px;font-size:13px;line-height:1.45}
  .walk-enter{margin-top:12px;height:40px}
 }
+/* Beside the small clock of phones, tablets and narrow windows: the short name */
+@media(max-width:900px){
+ .walk-start{right:calc(max(12px,var(--sar,0px)) + 126px);top:max(12px,var(--sat,0px))}
+ .walk-exit{top:max(12px,var(--sat,0px));right:max(12px,var(--sar,0px))}
+ .walk-start-more{display:none}
+}
+@media(min-width:701px) and (max-width:1024px){
+ .walk-start{right:calc(max(20px,var(--sar,0px)) + 126px);top:max(18px,var(--sat,0px))}
+ .walk-exit{top:max(18px,var(--sat,0px));right:max(20px,var(--sar,0px))}
+}
+.is-touch .walk-start{top:max(12px,var(--sat));right:calc(max(12px,var(--sar)) + 90px);height:34px;padding:0 13px;border-radius:17px;font-size:13px}
+.is-touch .walk-exit{top:max(12px,var(--sat));right:max(12px,var(--sar));height:36px;padding:0 14px;border-radius:18px;font-size:13px}

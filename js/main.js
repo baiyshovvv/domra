@@ -108,7 +108,7 @@ function setHour(hour){
 // ── Opening (owner, 2026-12-26): the camera comes round from the mountains while the day turns into the blue hour and the
 // windows light up; a few seconds later the clock returns to START_HOUR. Any touch or control ends it at once.
 const blueHour=()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55);
-let scrollTour=null;
+let scrollTour=null,showIndoor=()=>{};
 let opening=null,home=null;   // home: the hour the clock is about to return to
 function endOpening(){
  if(!opening)return false;
@@ -142,11 +142,40 @@ function settleLights(){
  stage.forceLights(true);
  const timer=setInterval(()=>{
   const flat=(document.body.dataset.explorer||'off')!=='off';   // the Explorer builds its own shaders
+  if(preparing||scrollTour?.touring)return;
   if(dayReady||flat){clearInterval(timer);stage.forceLights(null)}
   else if(!building&&still&&performance.now()-lastActive>1500)prepareLights(false);
  },300);
 }
 addEventListener('pointerdown',stopBuilding,{capture:true});
+// ── The walk ahead of time (js/scroll-tour.js rehearse): once the page has stood still after the opening, its stops, the flat
+// and its evening are drawn behind a copy of the picture, so the walk itself never waits. A touch, the wheel or a key puts it
+// off until the next quiet moment. Asked for by the button (`now`), it starts at once.
+// The local lights of each step are held (js/scene.js forceLights): lamps lighting one by one would rebuild the shaders on the
+// way. From above the flat keeps its faint daytime lamps, as in the Explorer.
+const WALK_LIGHTS={none:false,above:null,inside:true};
+let preparing=null;
+function prepareWalk(now=false){
+ if(preparing)return preparing.done;
+ if(now){stopBuilding();setHour(home??currentHour);if(views.activeView==='front')views.select('front',false)}
+ const job=preparing={done:null,restore:null},alive=()=>preparing===job,position=camera.position.clone(),target=controls.target.clone();
+ coverPicture();stage.forceLights(WALK_LIGHTS.none);daylight.apply(START_HOUR,currentDate);stage.hold(true);
+ job.restore=()=>{
+  preparing=null;explorer.unstock();daylight.apply(currentHour,currentDate);stage.forceLights(dayReady?null:true);
+  camera.position.copy(position);controls.target.copy(target);controls.update();camera.updateMatrixWorld();showIndoor(false);
+  lastSunUpdate=performance.now();stage.hold(false);uncoverPicture();
+ };
+ const frame=()=>{stage.hold(false);stage.render();stage.hold(true);dayReady=true};
+ return job.done=scrollTour.rehearse({alive,frame,prepare:()=>stage.prepare(),
+  light:step=>{stage.forceLights(WALK_LIGHTS[step]);daylight.apply(step==='inside'?blueHour():START_HOUR,currentDate)},indoor:()=>showIndoor(true)})
+  .catch(e=>{console.error('walk',e);return false}).then(ok=>{if(alive())job.restore();else ok=false;return ok});
+}
+for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-start'))preparing?.restore()},{capture:true,passive:true});
+setInterval(()=>{
+ if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden)return;
+ if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
+ prepareWalk();
+},500);
 function playOpening(){
  const job=opening={timer:0,at:-1,back:null},from=home=currentHour,to=blueHour();
  document.body.classList.add('is-opening');introEnd=Infinity;stage.holdShadows(true);
@@ -262,7 +291,7 @@ loadBuilding(gltf=>{
  let indoor=true;
  // Doors and inner paint: a few hundred points of the picture at most, left out on weak phones.
  const innerParts=[];building.traverse(o=>{if(o.isMesh&&/DEREVO__SOSNA|KRASKA-05/.test([].concat(o.material)[0].name||''))innerParts.push(o)});
- const showIndoor=on=>{
+ showIndoor=on=>{
   for(const o of innerParts)o.visible=on||quality.name!=='lite';
   if(indoor===on)return;indoor=on;
   for(const o of indoorParts)o.visible=on;
@@ -289,12 +318,18 @@ loadBuilding(gltf=>{
    captionFacts.classList.toggle('keep',i===0||i===7);
   },
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
+ // The walk goes from START_HOUR to the blue hour in the flat, whatever the hour was, and gives that hour back.
  let hourBefore=START_HOUR;
- scrollTour=createScrollTour({views,camera,controls,explorer,quality,
-  onStart:()=>{opening?.back();hourBefore=home??currentHour;if(timeAuto)timePlay.click()},
-  onEvening:on=>{endOpening();home=on?null:hourBefore;daylight.tweenTo(on?blueHour():hourBefore,currentDate,h=>{showHour(h);if(h===hourBefore)home=null;lastMotion=performance.now()},1800)}});
+ scrollTour=createScrollTour({views,camera,controls,explorer,quality,makeReady:()=>prepareWalk(true),
+  onStart:()=>{hourBefore=home??currentHour;if(timeAuto)timePlay.click();setHour(START_HOUR);stage.forceLights(WALK_LIGHTS.none)},
+  onFlat:step=>{
+   stage.forceLights(WALK_LIGHTS[step]);
+   if(step==='inside')daylight.tweenTo(blueHour(),currentDate,h=>{showHour(h);lastMotion=performance.now()},1800);else setHour(START_HOUR);
+  },
+  onEnd:()=>{setHour(hourBefore);stage.forceLights(null)},
+  onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore);stage.forceLights(null)}});   // back to the hour before the walk, unless another was chosen
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
- addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!e.target.closest?.('input,select,textarea'))presentation.start()});
+ addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!e.target.closest?.('input,select,textarea'))presentation.start()});
  loaded=true;
  // A weak phone is still building its shaders: a flight now would only stutter, so it opens on the main view at once.
  const show=()=>{

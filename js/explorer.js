@@ -39,7 +39,9 @@ function gridFrame(tower){
 }
 export function planToScene(tower,u,v){const g=gridFrame(tower);return [g.x1+g.sx*u,g.zA+g.sz*v]}
 
-export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},hold=()=>{},onState=()=>{}}){
+export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},hold:holdPicture=()=>{},onState=()=>{}}){
+ // `quiet`: a flat is being built ahead of time (stock), without the panel, the sign and the flights; `kept`: such a flat, put away.
+ let quiet=false,kept=null,onBuilt=null;const hold=on=>{if(!quiet)holdPicture(on)};
  let state='off',tower=null,floor=null,apt=null,inside=false,hoverTower=null,hoverFloor=null;
  // Inside, a wall seen exactly edge-on has an endless slope: its depth offset drew it as a thin line over the whole room.
  // Browsers with this extension limit the offset (about 1 cm at 2.5 m); the others keep the faint line.
@@ -146,7 +148,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
      new THREE.LineBasicMaterial({color:APT_COLORS[i%4]}));
     line.renderOrder=7;aptGroup.add(fill,line);
    });
-   if(d.modelFloor)showReconstruction(d,aptGroup);
+   if(d.modelFloor&&!quiet)showReconstruction(d,aptGroup);
    group.add(aptGroup);setZoneHover(null);setInfo(t,n,plans?.find(p=>p.block===t&&p.floors.includes(n)));
   }).catch(()=>{});
  }
@@ -182,6 +184,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   bytes.then(b=>gltfLoader.parse(b,url.replace(/[^/]*$/,''),g=>{dequantize(g.scene);onLoad(g)},onError),e=>{glbCache.delete(url);onError?.(e)});
  }
  function showModel(a){
+  if(kept){kept=null;commonWalls.visible=true}
   const request=++modelRequest;setLoading(!!a);   // first: its snapshot is the view as it was
   setInside(false,false);focus.setEdges(null);if(!a){apartmentLimits(false);showGhosts(null);twin=null;interior.clear()}
   if(aptModel){group.remove(aptModel);aptModel.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.userData.finish||o.name==='finish-ceiling')return;[].concat(o.material).forEach(m=>{m.map?.dispose();m.dispose()})}});aptModel=null}
@@ -199,15 +202,15 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    group.add(aptModel);
    floorFromContour(a);applyFinish(a);wallTops(a);aptModel.userData.inside=a.inside;apartmentLimits(true);
    setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));
-   furnished.then(()=>mine()&&prepare(focus.target())).then(()=>{if(mine())hold(false);return painted()}).then(()=>{if(!mine())return;setLoading(false);if(!inside)views.flyTo(topPose())});
-  },undefined,err=>{console.error('apartment model',err);if(mine())setLoading(false)});
+   furnished.then(()=>{if(mine()&&quiet)place(topPose());return mine()&&prepare(focus.target())}).then(()=>{if(mine())hold(false);return painted()}).then(()=>{if(!mine())return;if(quiet){onBuilt?.(true);return}setLoading(false);if(!inside)views.flyTo(topPose())});
+  },undefined,err=>{console.error('apartment model',err);if(mine()){setLoading(false);onBuilt?.(false)}});
   });
  }
  // Loading sign in the middle of the view: painted before the work starts; its ring is a transform animation, which the
  // browser keeps turning while the page is busy. The picture is held (js/scene.js prepare) until walls, furniture and their
  // shaders are ready; then the apartment is drawn once, the sign goes and the camera flies.
  const loader=document.createElement('div');loader.className='apt-loader';loader.setAttribute('role','status');host.append(loader);
- function setLoading(on){if(!on)hold(false);loader.classList.toggle('is-on',on);loader.classList.remove('is-brief');
+ function setLoading(on){if(quiet)return;if(!on)hold(false);loader.classList.toggle('is-on',on);loader.classList.remove('is-brief');
   if(!on)return;
   const shot=document.createElement('canvas');shot.width=renderer.domElement.width;shot.height=renderer.domElement.height;
   hold(false);renderFrame();shot.getContext('2d').drawImage(renderer.domElement,0,0);   // same task as the drawing: the buffer is cleared after it is shown
@@ -705,7 +708,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);
   const cove=aptModel?.getObjectByName('finish-cove');if(cove)cove.visible=on;tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
-  clearTimeout(tighten);walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on);if(on)walkMap();else walkKey='';
+  clearTimeout(tighten);if(!quiet){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on)}if(on)walkMap();else walkKey='';
   if(on){
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
@@ -714,7 +717,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    const enter=()=>{
     camera.near=.1;insideLens();   // stops keep 15 cm from furniture; every centimetre here costs depth precision outside
     controls.minDistance=.01;controls.maxDistance=.2;controls.minPolarAngle=.35;controls.maxPolarAngle=2.6;controls.enableZoom=false;controls.rotateSpeed=-.35;
-    views.flyTo(eyePose(e,l.sub(e)),{view:'explorer',duration:0,guard:false});
+    if(quiet)place(eyePose(e,l.sub(e)));else views.flyTo(eyePose(e,l.sub(e)),{view:'explorer',duration:0,guard:false});
    };
    // The first step inside needs shaders of its own (nothing is cut there): same sign, only when it takes a while.
    if(fly){loader.classList.add('is-brief');hold(true);
@@ -849,6 +852,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   dissolve.run(()=>views.flyTo(eyePose(e,l.sub(e),(p.look_down_deg||0)*Math.PI/180),{view:'explorer',duration:0,guard:false}));
  }
  function syncUI(){
+  if(quiet)return;
   document.body.dataset.explorer=state==='apartment'?'floor':state;   // the panel looks the same as on the floor view
   if(state==='floor')document.body.dataset.explorerMode='plan';else if(state==='apartment')document.body.dataset.explorerMode=inside?'inside':'apartment';
   else delete document.body.dataset.explorerMode;
@@ -872,6 +876,42 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  function open(){apt=null;showModel(null);state='towers';tower=null;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);
   views.flyTo(towersPose());syncUI()}
  function close(){apt=null;showModel(null);state='off';tower=null;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);syncUI()}
+ // ── A flat ready ahead of time, for the walk (js/scroll-tour.js). stock() builds it from above and from inside behind a
+ // still picture (js/main.js prepareWalk) and puts it away: it stays in memory, hidden, until showKept(). Opening the
+ // Explorer by hand drops it.
+ const place=p=>{controls.target.copy(p.target);camera.position.setFromSpherical(new THREE.Spherical(p.distance,p.phi,p.theta)).add(p.target);controls.update();camera.updateMatrixWorld()};
+ const until=async(ready,alive,ms=20000)=>{for(const end=performance.now()+ms;!ready();await new Promise(r=>setTimeout(r,50)))if(!alive()||performance.now()>end)return false;return alive()};
+ // `view` — where the visitor stands on entering; frame() draws one whole picture, light() sets the hour and the lamps of a step (js/main.js).
+ async function stock({tower:t,floor:n,apartment:i,view},{alive,frame,light,indoor}){
+  if(state!=='off')return false;
+  quiet=true;tower=t;floor=n;state='floor';indoor();
+  if(!await until(()=>FLOOR_DATA.size,alive))return false;
+  showApartments(t,n);if(!await until(()=>floorData,alive))return false;
+  const built=new Promise(r=>{onBuilt=r});pickApartment(i);
+  if(!await Promise.race([built,until(()=>false,alive,30000)])||!alive())return false;
+  if(!await until(()=>twin&&[...ghostOf.values()].every(g=>g.children.length),alive))return false;
+  if(view)aptModel.userData.inside=view;
+  light('above');await prepare(focus.target());if(!alive())return false;
+  frame();light('inside');setInside(true,false);
+  await prepare(focus.target());if(!alive())return false;
+  frame();light('none');putAway();quiet=false;return true;
+ }
+ function unstock(){if(!quiet)return;setInside(false,false);close();quiet=false}   // interrupted: nothing is left behind
+ function putAway(){
+  if(inside)setInside(false,false);
+  kept={tower,floor,apt,twin,note};setCut(null);showGhosts(null);apartmentLimits(false);
+  aptModel.visible=interior.visible=commonWalls.visible=false;
+  state='off';tower=floor=apt=twin=note=null;renderer.shadowMap.needsUpdate=true;syncUI();
+ }
+ function showKept(){
+  if(!kept)return;
+  ({tower,floor,apt,twin,note}=kept);kept=null;state='apartment';
+  dissolve.run(()=>{
+   setCut(tower,apartmentCut());showGhosts(apt);apartmentLimits(true);aptModel.visible=interior.visible=commonWalls.visible=true;
+   renderer.shadowMap.needsUpdate=true;setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));syncUI();
+  });
+  views.flyTo(topPose());
+ }
  // The phone was turned: the same view again, fitted to the new shape of the screen.
  let shape=camera.aspect>1;
  function refit(){
@@ -941,5 +981,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway),stepIn:()=>dissolve.run(()=>setInside(true,false)),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

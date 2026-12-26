@@ -6,7 +6,7 @@ import {BASE_DROP} from './building-base.js';
 export function createCommonWalls({group,modelOffset,planes,buildingMaterials}){
  const material=([...buildingMaterials].find(m=>m.name==='Стены')||new THREE.MeshStandardMaterial({color:0xd2d0ca})).clone();
  Object.assign(material,{clippingPlanes:planes,clipIntersection:true,clipShadows:true,side:THREE.DoubleSide});
- let current=null,mesh=null,token=0;
+ let current=null,mesh=null,token=0,visible=true;
  function clear(){
   ++token;if(mesh){group.remove(mesh);mesh.geometry.dispose();mesh=null}current=null;
  }
@@ -28,8 +28,8 @@ export function createCommonWalls({group,modelOffset,planes,buildingMaterials}){
    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
    geometry.computeVertexNormals();
    mesh=new THREE.Mesh(geometry,material);mesh.name=`common-walls-${key}`;
-   mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+   mesh.castShadow=true;mesh.receiveShadow=true;mesh.visible=visible;group.add(mesh);
   }).catch(e=>{if(request===token)console.error('common walls',e)});
  }
- return {show,clear};
+ return {show,clear,set visible(v){visible=v;if(mesh)mesh.visible=v}};
 }
