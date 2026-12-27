@@ -49,7 +49,7 @@ body:not(.ui-hidden) .apt-menu i::after{transform:translateY(-5px) rotate(-45deg
 
 body:has(.quality-menu[open]) .apt-enter{visibility:hidden}
 /* The graphics menu needs the whole side of the screen: the list of rooms, the clock and the buttons above step aside. */
-.is-touch body:has(.quality-menu[open]) :is(.explorer-panel,.time-panel,.walk-start,.apt-bar button){visibility:hidden}
+.is-touch body:has(.quality-menu[open]) :is(.explorer-panel,.time-panel,.modes,.apt-bar button){visibility:hidden}
 
 /* Panel: names and areas only */
 .is-touch :is(.explorer-eyebrow,.explorer-section-title,.explorer-info-title,.explorer-floor-type,.explorer-info-hint,.explorer-apt-badge,.floor-name,.explorer-inside-btn,.tower-details small){display:none!important}

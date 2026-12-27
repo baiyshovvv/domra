@@ -465,13 +465,15 @@
 .walk-hint{position:fixed;z-index:5;left:50%;bottom:max(16px,var(--sab,0px));transform:translateX(-50%);margin:0;padding:7px 16px;border-radius:16px;background:#0e1a2099;color:#f3efe7;font-size:13px;pointer-events:none;transition:opacity .35s}
 .walk-hint.is-last{opacity:0}
 /* The switch: beside the clock */
-.walk-start{position:absolute;z-index:4;top:max(24px,var(--sat,0px));right:calc(max(28px,var(--sar,0px)) + 126px);height:42px;padding:0 18px;border:1px solid var(--gold,#d4b58d);border-radius:21px;background:#0e1a20d6;color:#f3efe7;font-size:14px;white-space:nowrap}
-.walk-start>span:first-child{margin-right:5px;font-size:11px;color:var(--gold,#d4b58d)}
-.walk-start:hover{background:var(--gold,#d4b58d);color:#14242a}.walk-start:hover>span:first-child{color:inherit}
-body[data-explorer]:not([data-explorer="off"]) .walk-start,body[data-presentation] .walk-start{display:none}
+/* Three ways to see the complex in one bar beside the clock (owner, 2026-12-27) */
+.modes{position:absolute;z-index:4;top:max(24px,var(--sat,0px));right:calc(max(28px,var(--sar,0px)) + 126px);display:flex;height:42px;padding:3px;border:1px solid #d4b58d66;border-radius:21px;background:#0e1a20d6}
+.modes button{height:100%;padding:0 15px;border:0;border-radius:18px;background:none;color:#f3efe7;font-size:14px;white-space:nowrap}
+.modes button>span:first-child{margin-right:5px;font-size:11px;color:var(--gold,#d4b58d)}
+.modes button:hover{background:var(--gold,#d4b58d);color:#14242a}.modes button:hover>span:first-child{color:inherit}
+body[data-explorer]:not([data-explorer="off"]) .modes,body[data-presentation] .modes{display:none}
 .walk-enter{margin-top:22px;height:46px;padding:0 24px;border:0;border-radius:23px;background:var(--gold,#d4b58d);color:#14242a;font-weight:600;font-size:14px}
-:is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
-.is-touring :is(.walk-start,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
+:is(.modes,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
+.is-touring :is(.modes,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
 @media(orientation:portrait){
  .walk-step,.walk-step:nth-of-type(n){align-items:flex-end;justify-content:center;padding:0 14px 67vh;padding-bottom:67svh}
  .walk-step:last-child{padding-bottom:7svh}
@@ -488,20 +490,19 @@ body[data-explorer]:not([data-explorer="off"]) .walk-start,body[data-presentatio
 }
 /* Beside the small clock of phones, tablets and narrow windows: the short name */
 @media(max-width:900px){
- .walk-start{right:calc(max(12px,var(--sar,0px)) + 126px);top:max(12px,var(--sat,0px))}
+ .modes{right:calc(max(12px,var(--sar,0px)) + 126px);top:max(12px,var(--sat,0px))}
  .walk-exit{top:max(12px,var(--sat,0px));right:max(12px,var(--sar,0px))}
- .walk-start-more{display:none}
 }
 @media(min-width:701px) and (max-width:1024px){
- .walk-start{right:calc(max(20px,var(--sar,0px)) + 126px);top:max(18px,var(--sat,0px))}
+ .modes{right:calc(max(20px,var(--sar,0px)) + 126px);top:max(18px,var(--sat,0px))}
  .walk-exit{top:max(18px,var(--sat,0px));right:max(20px,var(--sar,0px))}
 }
-.is-touch .walk-start{top:max(12px,var(--sat));right:calc(max(12px,var(--sar)) + 90px);height:34px;padding:0 13px;border-radius:17px;font-size:13px}
+.is-touch .modes{top:max(12px,var(--sat));right:calc(max(12px,var(--sar)) + 90px);height:34px;padding:2px;border-radius:17px}
+.is-touch .modes button{padding:0 12px;border-radius:15px;font-size:13px}
 .is-touch .walk-exit{top:max(12px,var(--sat));right:max(12px,var(--sar));height:36px;padding:0 14px;border-radius:18px;font-size:13px}
 /* The film (js/film.js): the button under «Прогулка», the window over the page */
-.film-start{margin-top:52px}
-.is-touch .film-start{margin-top:42px}
-@media(max-width:900px){.film-word{display:inline-block}.film-word::first-letter{text-transform:uppercase}}
+.build-short{display:none}@media(max-width:900px){.build-long{display:none}.build-short{display:inline}}
+@media(max-width:700px) and (orientation:portrait){.modes,.is-touch .modes{top:calc(max(12px,var(--sat)) + 44px);right:max(12px,var(--sar))}}
 .film{width:min(94vw,calc(90vh*16/9));max-width:none;max-height:none;padding:0;border:0;border-radius:14px;background:#000;overflow:hidden}
 .film::backdrop{background:#0a161ceb}
 .film video{display:block;width:100%;aspect-ratio:16/9;background:#000}
