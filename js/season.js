@@ -40,9 +40,34 @@ function twigs(g,size){
  const grow=(x,y,a,len,w)=>{
   const x1=x+Math.cos(a)*len,y1=y+Math.sin(a)*len,v=150+r()*100|0;
   g.strokeStyle=`rgb(${v},${v},0)`;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo((x+x1)/2+(r()-.5)*len*.3,(y+y1)/2+(r()-.5)*len*.3,x1,y1);g.stroke();
-  if(w>size*.007)for(let i=0;i<3;i++)grow(x1,y1,a+(r()-.5)*1.7,len*(.6+r()*.25),w*.66);
+  if(w>size*.0036)for(let i=0;i<3;i++)grow(x1,y1,a+(r()-.5)*1.5,len*(.62+r()*.25),w*.64);
  };
- for(let i=0;i<3;i++)grow(size*.5,size*.5,i*2.1+r()*.6,size*.17,size*.02);
+ // One branch right across the card with shoots along it: stars of twigs round the middle looked like snowflakes.
+ for(const back of [0,1]){
+  let x=size*.5,y=size*.5,a=.5+back*Math.PI,w=size*.0125;
+  for(let i=0;i<5;i++){
+   const len=size*.088,x1=x+Math.cos(a)*len,y1=y+Math.sin(a)*len;
+   g.strokeStyle='rgb(200,200,0)';g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(x1,y1);g.stroke();
+   for(const s of [-1,1])grow(x1,y1,a+s*(.55+r()*.5),size*(.11-.012*i)*(.8+r()*.5),w*.55);
+   x=x1;y=y1;a+=(r()-.5)*.55;w*=.8;
+  }
+ }
+}
+
+/** Leaves and twigs with soft edges: the multisampling of the picture takes their share of a pixel, so a bare crown is a fine haze far
+ *  away and not black crumbs. It leaves holes in the alpha of the see-through canvas; js/scene.js closes them after every frame.
+ *  Not in the tier «Лёгкий»: no multisampling there. */
+export function softCutout(material){
+ Object.assign(material,{alphaToCoverage:true,blending:THREE.NoBlending});   // any blending here makes the whole frame 1.5 times dearer
+ return patch(material,'soft',sh=>{
+  sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',`
+ #ifdef SHADOWMAP_TYPE_BASIC
+ #include <alphatest_fragment>
+ #else
+ {float edge=clamp((diffuseColor.a-alphaTest)/max(fwidth(diffuseColor.a),1e-4)+.5,0.,1.),tex=fwidth(vMapUv.x)*512.;
+  diffuseColor.a=mix(edge,min(1.,diffuseColor.a*1.5),smoothstep(1.2,3.5,tex));if(diffuseColor.a<.06)discard;}
+ #endif`);
+ });
 }
 
 /** Leaf-card material: autumn colours by tree and brown twigs. Needs `map` from leafCardTexture. */
@@ -64,7 +89,7 @@ export function seasonLeaves(material,{twig=1}={}){
    diffuseColor.rgb=mix(diffuseColor.rgb,fresh*sampledDiffuseColor.g,uSpring*.85);
   }
   diffuseColor.rgb=mix(diffuseColor.rgb,fallen,uAutumn*(.75+.25*vTree));
-  diffuseColor.rgb=mix(${twig.toFixed(2)}*vec3(.27,.245,.225)*(.6+1.*leafLum)*sampledDiffuseColor.g,diffuseColor.rgb,smoothstep(.3,.6,sampledDiffuseColor.b/max(sampledDiffuseColor.g,.01)));
+  diffuseColor.rgb=mix(${twig.toFixed(2)}*vec3(.27,.245,.225)*(.6+1.*leafLum)*sampledDiffuseColor.g,diffuseColor.rgb,smoothstep(.3,.6,sampledDiffuseColor.b/max(sampledDiffuseColor.g,.01))*max(uLeaf,step(.035,distance(vMapUv,vec2(.5)))));   // the dot in the middle is bark
  }else diffuseColor.rgb=mix(dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(.86,.76,.68),dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.39,.885,.54),uLeaf);   // bark: greyer in winter
  #include <alphamap_fragment>`);
  });
@@ -88,8 +113,8 @@ export function snowOn(material,{cover=.45,dry=0,scale=1}={}){
  ${dry?`diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.28,1.02,.68),${dry.toFixed(3)}*(1.-uLeaf));`:''}
  if(uSnow>.05){
   vec2 sp=(vSnowP.xz+vSnowP.y*.37)*${scale.toFixed(2)};
-  float sn=texture2D(uSnowNoise,sp/67.).r*.5+texture2D(uSnowNoise,sp/17.+.4).r*.35+texture2D(uSnowNoise,sp/3.7+.7).r*.15;
-  float lie=smoothstep(-.012,.012,.30+(.12+.16*${cover.toFixed(3)})*uSnow-sn)*smoothstep(.25,.6,vSnowUp);
+  float sn=texture2D(uSnowNoise,sp/67.).r*.5+texture2D(uSnowNoise,sp/17.+.4).r*.35+texture2D(uSnowNoise,sp/3.7+.7).r*.15+(texture2D(uSnowNoise,sp/.83).r-.5)*.09;
+  float lie=smoothstep(-.014,.03,.30+(.12+.16*${cover.toFixed(3)})*uSnow-sn)*smoothstep(.25,.6,vSnowUp);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.84)*(.86+.28*sn),lie*.94*smoothstep(.05,.15,uSnow));
  }
  #include <alphamap_fragment>`);

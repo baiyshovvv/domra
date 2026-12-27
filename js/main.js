@@ -23,6 +23,7 @@ import {createQuality,startTier} from './quality.js';
 import {createDissolve} from './transitions.js';
 import {createScrollTour} from './scroll-tour.js';
 import {BASE_DROP,createLowerSteps,seatPlanters} from './building-base.js';
+import {loadBuildingShade,shadeMaterials,showBuildingShade} from './building-shade.js';
 import {createContactShadows,createCarShadows,createVignette} from './contact-shadows.js';
 import {createPresentation} from './presentation.js';
 
@@ -253,6 +254,7 @@ new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).ob
 }
 
 // ── Model loading
+const collectInto=set=>o=>{if(o.isMesh)[].concat(o.material).forEach(m=>set.add(m))};
 // Local static servers may serve gzip as a file or decode Content-Encoding themselves.
 function loadBuilding(ready,progress,failed){
  const loader=createLoader();
@@ -273,7 +275,7 @@ function loadBuilding(ready,progress,failed){
  },progress,original);
 }
 loadBuilding(gltf=>{
- const building=gltf.scene;dequantize(building);
+ const building=gltf.scene;building.name='domra-building';dequantize(building);
  const bbox=new THREE.Box3().setFromObject(building);const center=bbox.getCenter(new THREE.Vector3());const size=bbox.getSize(new THREE.Vector3());
  building.position.set(-center.x,-bbox.min.y-BASE_DROP,-center.z);createLowerSteps(visualGroup);seatPlanters(building);
  building.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
@@ -307,7 +309,7 @@ loadBuilding(gltf=>{
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
-  onState:({state})=>{showIndoor(state==='floor'||state==='apartment');if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
+  onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
@@ -330,6 +332,8 @@ loadBuilding(gltf=>{
   onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore);stage.forceLights(null)}});   // back to the hour before the walk, unless another was chosen
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!e.target.closest?.('input,select,textarea'))presentation.start()});
+ {const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
+ loadBuildingShade().then(()=>{lastMotion=performance.now()}).catch(e=>console.error('building shade',e));
  loaded=true;
  // A weak phone is still building its shaders: a flight now would only stutter, so it opens on the main view at once.
  const show=()=>{

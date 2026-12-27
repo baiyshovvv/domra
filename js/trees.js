@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {leafCardTexture,seasonLeaves,snowOn} from './season.js';
+import {leafCardTexture,seasonLeaves,snowOn,softCutout} from './season.js';
 
 const foliageTextures={};
 
@@ -7,25 +7,28 @@ function randomFactory(seed){
  return ()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
 }
 
-function drawLeaves(ctx,share){
+function drawLeaves(ctx,share,evergreen){
  const rand=randomFactory(87123);
  // Separate leaves retain sky holes even after the alpha test; the centre stays opaque for bark UVs.
- for(let i=0;i<84*share;i++){
+ const many=evergreen?84:200,small=evergreen?1:.74;
+ for(let i=0;i<many*share;i++){
   const angle=rand()*Math.PI*2,radius=Math.sqrt(rand())*215;
   const x=256+Math.cos(angle)*radius,y=256+Math.sin(angle)*radius;
-  const length=28+rand()*19,width=12+rand()*9,rotation=rand()*Math.PI*2;
+  const length=(28+rand()*19)*small,width=(12+rand()*9)*small,rotation=rand()*Math.PI*2;
   ctx.save();ctx.translate(x,y);ctx.rotate(rotation);
   const tone=207+Math.floor(rand()*48);ctx.fillStyle=`rgb(${tone-12},${tone},${tone-20})`;
   ctx.beginPath();ctx.moveTo(0,-length/2);
-  ctx.quadraticCurveTo(width,-length/3,width,0);ctx.quadraticCurveTo(width,length/3,0,length/2);
-  ctx.quadraticCurveTo(-width,length/3,-width,0);ctx.quadraticCurveTo(-width,-length/3,0,-length/2);
+  if(evergreen){
+   ctx.quadraticCurveTo(width,-length/3,width,0);ctx.quadraticCurveTo(width,length/3,0,length/2);
+   ctx.quadraticCurveTo(-width,length/3,-width,0);ctx.quadraticCurveTo(-width,-length/3,0,-length/2);
+  }else{ctx.quadraticCurveTo(width*1.35,length*.12,0,length/2);ctx.quadraticCurveTo(-width*1.35,length*.12,0,-length/2)}   // pointed at both ends
   ctx.fill();ctx.restore();
  }
  ctx.fillStyle='#f0f4e9';ctx.beginPath();ctx.ellipse(256,256,11,13,0,0,Math.PI*2);ctx.fill();
 }
 // Conifers keep their needles all year, so they have their own texture.
 export function getFoliageTexture(evergreen){
- return foliageTextures[evergreen]??=leafCardTexture(512,(ctx,share)=>drawLeaves(ctx,evergreen?1:share));
+ return foliageTextures[evergreen]??=leafCardTexture(512,(ctx,share)=>drawLeaves(ctx,evergreen?1:share,evergreen));
 }
 
 function addGeometry(target,geometry,matrix,color,solid=false,crownCenter=null){
@@ -52,7 +55,9 @@ function treeGeometry(kind,light=false){   // light: half the leaf cards, larger
   ?[0xcfaea9,0xe3c7be,0xb9908b,0x789071]
   :kind==='conifer'?[0x294c3b,0x365d47,0x456b50,0x244333]
   :[0x647a4f,0x75875a,0x8a9665,0x58704a,0x939c6e];
- const trunk=new THREE.CylinderGeometry(.025,.055,.55,7,1,false);
+ // A trunk of an 8 m tree is 35 cm thick at the ground and wider only at the very roots.
+ const trunk=new THREE.CylinderGeometry(.013,.021,.55,7,4,true);
+ {const p=trunk.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i)+.275,k=1+.7*Math.exp(-y*28);p.setXYZ(i,p.getX(i)*k+.006*Math.sin(y*9),p.getY(i),p.getZ(i)*k+.005*Math.sin(y*12+1))}}
  addGeometry(data,trunk,new THREE.Matrix4().makeTranslation(0,.275,0),barkColors[0],true);trunk.dispose();
  const branchEnds=[];
  const branchCount=kind==='conifer'?5:4;
@@ -63,7 +68,7 @@ function treeGeometry(kind,light=false){   // light: half the leaf cards, larger
   const end=new THREE.Vector3(Math.cos(angle)*length,startY+.16+rand()*.07,Math.sin(angle)*length);
   branchEnds.push(end);
   const direction=end.clone().sub(new THREE.Vector3(0,startY,0));
-  const branch=new THREE.CylinderGeometry(.009,.022,direction.length(),5,1,false);
+  const branch=new THREE.CylinderGeometry(.006,.012,direction.length(),5,1,true);
   const matrix=new THREE.Matrix4();
   const orientation=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),direction.clone().normalize());
   matrix.compose(new THREE.Vector3(0,startY,0).add(end).multiplyScalar(.5),orientation,new THREE.Vector3(1,1,1));
@@ -75,9 +80,9 @@ function treeGeometry(kind,light=false){   // light: half the leaf cards, larger
   const limb=(from,heading,length,width,level)=>{
    const end=from.clone().addScaledVector(heading,length),g=new THREE.CylinderGeometry(width*.45,width,length,3,1,true);
    addGeometry(data,g,new THREE.Matrix4().compose(from.clone().add(end).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(up,heading),new THREE.Vector3(1,1,1)),barkColors[level%2],true);g.dispose();
-   if(level<1&&!light)for(let i=0;i<2;i++)limb(end,heading.clone().add(new THREE.Vector3((r()-.5)*1.5,r()*.5,(r()-.5)*1.5)).normalize(),length*.75,width*.5,level+1);
+   if(level<2&&!light)for(let i=0;i<2;i++)limb(end,heading.clone().add(new THREE.Vector3((r()-.5)*1.5,r()*.5,(r()-.5)*1.5)).normalize(),length*.75,width*.5,level+1);
   };
-  for(const end of branchEnds)for(let i=0;i<2;i++)limb(end,new THREE.Vector3(end.x*3+(r()-.5)*1.1,.45+r()*.5,end.z*3+(r()-.5)*1.1).normalize(),.13,.009,0);
+  for(const end of branchEnds)for(let i=0;i<2;i++)limb(end,new THREE.Vector3(end.x*3+(r()-.5)*1.1,.45+r()*.5,end.z*3+(r()-.5)*1.1).normalize(),.13,.0065,0);
  }
  const card=new THREE.PlaneGeometry(1,1);
  const crownCenter=new THREE.Vector3(0,.69,0);
@@ -127,7 +132,7 @@ function leafMaterial(evergreen){
    .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=2.7;');
  };
  material.customProgramCacheKey=()=>'domra-leaves-3';
- return evergreen?snowOn(material,{cover:.5}):seasonLeaves(material);
+ return softCutout(evergreen?snowOn(material,{cover:.5}):seasonLeaves(material));
 }
 
 /** Creates one instanced draw call per tree kind. Heights are expressed in metres. */

@@ -5,8 +5,9 @@
 // paving. The plan sheets (ГП-3/ГП-5) are not in the repository, so the cross-section is an assumption sized to the
 // render (bays 2.5 × 5 m, lane 5.5–6 m) and to the free strip between the facade and the street planting beds.
 // North is +Z, east −X (js/sun.js). Facade lines measured on the GLB at 1.5 m: south z −33.8, east x −26.3.
+import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 import * as THREE from 'three';
-import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createTrees} from './trees.js';
 import {groundLayer,asphaltTextures} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
@@ -89,10 +90,8 @@ export function createStreetscape(group,landscape){
   if(key==='asphalt'){const p=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getZ(i))}   // metres, as on the driveway: a box's own UV stretched the grain
   list.forEach(g=>g.dispose());
  }
- // Instanced planting: one smooth blob shape for hedge, shrubs and pines; small flower heads.
- const blob=mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('normal').deleteAttribute('uv'));blob.computeVertexNormals();
- {const p=blob.getAttribute('position');for(let i=0;i<p.count;i++){const n=.88+.24*Math.abs(Math.sin(p.getX(i)*7.1+p.getY(i)*5.3+p.getZ(i)*3.7));p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n)}blob.computeVertexNormals()}
- const leaf=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.92}),{cover:.8,scale:3});
+ // Instanced planting: one leafy shape for hedge, shrubs and pines; small flower heads.
+ const blob=createShrubGeometry(),leaf=shrubMaterial({cover:.8,scale:3});
  const dummy=new THREE.Object3D(),c=new THREE.Color();
  const green=new THREE.InstancedMesh(blob,leaf,hedge.length+shrubs.length+pines.length);let g=0;
  const put=(x,y,z,sx,sy,sz,hex,jit)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,r()*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();

@@ -5,10 +5,11 @@
 // The roof outline, its finish zones and the skylight are read from the model at runtime (the
 // concrete paving and the dark wood decking meshes), so placements stay on the roof and clear of
 // the towers, the skylight and the parapet posts. The layout itself is an artistic placement.
+import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {contactShadowTexture} from './detail-noise.js';
-import {leafCardTexture,seasonLeaves,snowOn} from './season.js';
+import {leafCardTexture,seasonLeaves,snowOn,softCutout} from './season.js';
 
 const FINISH=/DEREVO_OBSIVKA|POVERH_-BETON/;
 const EDGE=1.7;            // clearance from the parapet line (stone posts are ~1.4 m deep)
@@ -113,11 +114,11 @@ function leafTexture(){
 // Ornamental grass clump: thin arching blades from the base, with plumes.
 function grassTexture(){
  const r=rng(31337);
- return canvasTexture(128,(g,S)=>{
-  for(let i=0;i<46;i++){const x0=S/2+(r()-.5)*18,lean=(r()-.5)*S*.9,top=S*(.06+r()*.3),t=r();
-   g.strokeStyle=`rgb(${200+t*40|0},${205+t*35|0},${175+t*40|0})`;g.lineWidth=1.4+r()*1.6;
+ return canvasTexture(256,(g,S)=>{
+  for(let i=0;i<150;i++){const x0=S/2+(r()-.5)*44,lean=(r()-.5)*S*.95,top=S*(.06+r()*.3),t=r();
+   g.strokeStyle=`rgb(${200+t*40|0},${205+t*35|0},${175+t*40|0})`;g.lineWidth=1.2+r()*1.3;
    g.beginPath();g.moveTo(x0,S);g.quadraticCurveTo(x0+lean*.2,S*.5,x0+lean*.5,top);g.stroke();
-   if(r()<.35){g.fillStyle='rgba(246,236,214,.95)';g.beginPath();g.ellipse(x0+lean*.5,top+6,3,9,lean/S,0,Math.PI*2);g.fill()}}
+   if(r()<.22){g.fillStyle='rgba(246,236,214,.95)';g.beginPath();g.ellipse(x0+lean*.5,top+6,3,9,lean/S,0,Math.PI*2);g.fill()}}
  },false);
 }
 function glowTexture(){
@@ -350,23 +351,20 @@ export function createPodiumRoof(group,modelBox){
  }
 
  // ── Build vegetation meshes
- const shrubGeo=new THREE.IcosahedronGeometry(1,1),sp=shrubGeo.attributes.position;
- for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i),k=1+.1*Math.sin(x*13+y*7)*Math.cos(z*11-y*5);sp.setXYZ(i,x*k,y*k*.8,z*k)}
- shrubGeo.computeVertexNormals();
- const shrubMesh=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),{cover:.8,dry:.45,scale:4}),Math.max(1,shrubs.length));
+ const shrubGeo=createShrubGeometry(),shrubMesh=new THREE.InstancedMesh(shrubGeo,shrubMaterial({cover:.8,dry:.45,scale:4}),Math.max(1,shrubs.length));
  shrubs.forEach(([x,y,z,r,c],i)=>{dummy.position.set(x,y+r*.6,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(r*1.2,r,r*1.2);dummy.updateMatrix();shrubMesh.setMatrixAt(i,dummy.matrix);shrubMesh.setColorAt(i,col.set(c).multiplyScalar(.85+rand()*.25))});
  shrubMesh.count=shrubs.length;add(shrubMesh,false);
 
- const grassMat=new THREE.MeshStandardMaterial({map:grassTexture(),side:THREE.DoubleSide,alphaTest:.45,roughness:1});
+ const grassMat=softCutout(new THREE.MeshStandardMaterial({map:grassTexture(),side:THREE.DoubleSide,alphaTest:.3,roughness:1}));
  const grassGeo=new THREE.PlaneGeometry(1,1);grassGeo.translate(0,.5,0);
  const grassMesh=new THREE.InstancedMesh(grassGeo,grassMat,Math.max(1,grasses.length*3));
- let gi=0;const GRASS=[0xc9c08a,0xb7b27a,0xd8c79a,0x9fa76d];
+ let gi=0;const GRASS=[0xa39a76,0x8f8c68,0xb0a27e,0x7f8760];
  for(const [x,y,z,h] of grasses){const yaw=rand()*Math.PI;col.set(GRASS[Math.floor(rand()*GRASS.length)]);
   for(let k=0;k<3;k++){dummy.position.set(x,y-.02,z);dummy.rotation.set(0,yaw+k*Math.PI/3,0);dummy.scale.set(h*.95,h,1);dummy.updateMatrix();grassMesh.setMatrixAt(gi,dummy.matrix);grassMesh.setColorAt(gi++,col)}}
  grassMesh.count=gi;add(grassMesh,false);
 
  // Layered organic thujas / cypresses (multi-lobe InstancedMesh with scale, rotation & colour variation).
- const cyMesh=new THREE.InstancedMesh(shrubGeo,snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95})),Math.max(1,cypresses.length*3));
+ const cyMesh=new THREE.InstancedMesh(shrubGeo,shrubMaterial({}),Math.max(1,cypresses.length*3));
  let cyi=0;
  cypresses.forEach(([x,y,z,s])=>{
   for(const [dy,rx,ry] of [[.55,.36,.68],[1.22,.28,.64],[1.80,.19,.52]]){
@@ -381,8 +379,8 @@ export function createPodiumRoof(group,modelBox){
 
  // Small leaf-card trees (same technique as the courtyard trees).
  const PER_TREE=110,GREEN=[0x56784a,0x6a8a55,0x4b6a43,0x7d9a62,0x88a066];
- const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.08,.13,1,6),new THREE.MeshStandardMaterial({color:0x6b5a4d,roughness:1}),Math.max(1,trees.length*4));
- const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),seasonLeaves(new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),{twig:2.4}),Math.max(1,trees.length*PER_TREE));
+ const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.075,1,7),new THREE.MeshStandardMaterial({color:0x6b5a4d,roughness:1}),Math.max(1,trees.length*4));
+ const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),softCutout(seasonLeaves(new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),{twig:2.4})),Math.max(1,trees.length*PER_TREE));
  const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),Math.max(1,trees.length));
  const up=new THREE.Vector3(0,1,0),s0=new THREE.Vector3(),s1=new THREE.Vector3();let wi=0,li=0;
  trees.forEach(([x,y,z,s],ti)=>{

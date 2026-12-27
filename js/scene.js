@@ -13,7 +13,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  const scene=new THREE.Scene();scene.background=null;
  // MSAA: without it the thin facade edges (copper frames on stone, slab edges) stair-step and shimmer while the view
  // turns, worst at the ≤1.15 pixel ratio used on Retina. Measured on Iris Plus 655, apartment view: 66 → 67 ms per frame.
- const renderer=new THREE.WebGLRenderer({canvas,antialias:!lite,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lite?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:!lite,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setClearAlpha(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lite?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
  const camera=new THREE.PerspectiveCamera(38,1,1,750);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=false;controls.minPolarAngle=.08;controls.maxPolarAngle=1.52;controls.minDistance=73;controls.maxDistance=245;controls.autoRotate=false;controls.autoRotateSpeed=.50;
  const visualGroup=new THREE.Group();scene.add(visualGroup);
 
@@ -217,13 +217,14 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  function render(){
   if(held)return;
   updateShadows();cullLights();
-  if(!aoEnabled&&override?.(scene,camera))return;
-  if(!aoEnabled){renderer.render(scene,camera);return;}
+  if(!aoEnabled){if(!override?.(scene,camera))renderer.render(scene,camera);closeAlpha();return;}
   if(!post){post=createPost();const s=renderer.getSize(new THREE.Vector2());setSize(s.x,s.y);if(!shadowBox.isEmpty())setAOClipBox(shadowBox);}
   const depth=post.composer.readBuffer.depthTexture;
   post.gtao.gtaoMaterial.uniforms.tDepth.value=depth;post.gtao.pdMaterial.uniforms.tDepth.value=depth;
-  post.composer.render();
+  post.composer.render();closeAlpha();
  }
+ // Soft leaf edges (js/season.js) leave the canvas half see-through there: make its alpha whole, colours untouched.
+ function closeAlpha(){const gl=renderer.getContext();gl.colorMask(false,false,false,true);gl.clear(gl.COLOR_BUFFER_BIT);gl.colorMask(true,true,true,true)}
  function setAO(on){
   aoEnabled=aoAllowed&&(on||aoForced);
   if(!aoEnabled&&post){post.composer.dispose();post.gtao.dispose();post=null;}   // free the extra buffers

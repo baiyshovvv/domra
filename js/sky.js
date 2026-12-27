@@ -63,8 +63,8 @@ varying vec3 vDir;
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float clouds(vec2 p){
  vec2 w=texture2D(uClouds,p*.31+.13).gg-.5;            // domain warp: soft, wind-drawn shapes
- p+=w*.30;
- return texture2D(uClouds,p).r*.80+texture2D(uClouds,p*3.1+.41).g*.13+texture2D(uClouds,p*8.7+.77).g*.07;
+ p+=w*.09;
+ return texture2D(uClouds,p).r*.74+texture2D(uClouds,p*2.3+.41).g*.15+texture2D(uClouds,p*5.9+.77).g*.075+texture2D(uClouds,p*14.3+.19).g*.035;
 }
 void main(){
  vec3 d=normalize(vDir);float h=d.y;
@@ -86,16 +86,16 @@ void main(){
  }
  // Clouds on a flat layer: perspective makes them smaller and flatter towards the horizon.
  if(h>.0){
-  vec2 p=d.xz/(h+.035)*.10;
+  vec2 p=d.xz/(h+.16)*.17;   // the layer bends down with the Earth: clouds near the horizon stay heaps, not streaks
   float c=clouds(p);
   // ~30% cover overhead, sparser towards the horizon where perspective would stack them up.
   float lo=.455+.09*(1.-smoothstep(.02,.30,h));
-  float a=smoothstep(lo,lo+.22,c);                      // wide ramp = soft edges
+  float a=smoothstep(lo,lo+.13,c);
   if(a>0.){
    // Volume from two samples towards the sun: where the cloud gets denser towards the sun,
    // this side faces away from it and is in shade; thick cores are darker (cloud bases).
    float s1=clouds(p+sunXZ*.02),s2=clouds(p+sunXZ*.06);
-   float lit=clamp(.72+(c-s1)*9.+(c-s2)*4.,0.,1.);
+   float lit=clamp(.70+(c-s1)*6.+(c-s2)*4.,0.,1.);
    float core=smoothstep(.58,.86,c);
    vec3 cc=mix(uCloudShade,uCloudLit,lit*(1.-.4*core));
    cc+=uSunCol*uGlow*pow(cs,10.)*(1.-a)*.8;              // bright rims around the sun
@@ -136,9 +136,9 @@ export function createSkyDome(fogColor){
   uniforms.uSunDir.value.copy(sunDir).normalize();
   uniforms.uWarm.value=warm*.75;uniforms.uNight.value=night;
   uniforms.uGlow.value=smooth(-8,0,elevation)*(.45+.4*warm);
-  uniforms.uCloudLit.value.copy(mix('#ffffff','#ffcf9f',warm)).lerp(col('#46536e'),1-day);
+  uniforms.uCloudLit.value.copy(mix('#ffffff','#ffdcbb',warm)).lerp(col('#46536e'),1-day);
   uniforms.uCloudShade.value.copy(mix('#aab7c9','#8a88a6',warm)).lerp(col('#1c2639'),1-day);
-  uniforms.uCloudAlpha.value=.9*day+.35*(1-day);
+  uniforms.uCloudAlpha.value=.84*day+.35*(1-day);
  }
  return {mesh,update};
 }

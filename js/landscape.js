@@ -1,8 +1,8 @@
 // Demonstrative site: ground, road, courtyard, trees, shrubs, flowers, benches and lamps.
 // Placed OUTSIDE the supplied building footprint. Not an exact master plan.
 import * as THREE from 'three';
-import {createTrees,getFoliageTexture} from './trees.js';
-import {createShrubGeometry} from './shrub-geometry.js';
+import {createTrees} from './trees.js';
+import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 import {streetEdgeClearance} from './surroundings.js';
 import {STREET_EXITS} from './streetscape.js';
 import {groundDetail,groundLayer} from './detail-noise.js';
@@ -84,12 +84,7 @@ export function createLandscape(visualGroup){
 
  // Deterministic random: the call order below defines the layout, keep it stable.
  let seed=123456;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
- // Instance colours already carry the leaf colour; a second green tint made hedges almost black.
- const shrubsMat=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.93,map:getFoliageTexture(true),alphaTest:.3,side:THREE.DoubleSide,vertexColors:true}),{cover:.8,dry:.5,scale:3});
- // The leaf cards carry the round normals of the shrub: do not flip them on back faces (as in js/trees.js), or half the leaves turn black.
- {const before=shrubsMat.onBeforeCompile,key=shrubsMat.customProgramCacheKey();
-  shrubsMat.onBeforeCompile=(sh,r)=>{before.call(shrubsMat,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);')};
-  shrubsMat.customProgramCacheKey=()=>key+'|shrub'}
+ const shrubsMat=shrubMaterial({cover:.8,dry:.5,scale:3});
  // Street trees belong in the existing perimeter planting beds, beyond the
  // OSM carriageway and its estimated sidewalk. Skip tight junction corners.
  // Courtyard planting is owned by courtyard.js and remains untouched.
@@ -135,14 +130,15 @@ export function createLandscape(visualGroup){
  const blackMetal=new THREE.MeshStandardMaterial({color:0x343e3a,metalness:.6,roughness:.4});
  const warmWood=new THREE.MeshStandardMaterial({color:0xa9855e,roughness:.76});
  const benchSpots=[[-36,-44,1.57],[35,44,-1.57],[-32,45,0]];
- const bSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(2.7,.17,.78),warmWood,benchSpots.length);
- const bBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(2.7,.70,.12),warmWood,benchSpots.length);
- const bLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,.5,.48),blackMetal,benchSpots.length*2);
+ const bSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.05,.105),warmWood,benchSpots.length*4);
+ const bBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.105,.045),warmWood,benchSpots.length*3);
+ const bLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.06,.46,.46),blackMetal,benchSpots.length*4);
  const bp=new THREE.Object3D(),bl=new THREE.Object3D(),bm=new THREE.Matrix4();
  benchSpots.forEach(([x,z,rot],i)=>{
   bp.position.set(x,0,z);bp.rotation.set(0,rot,0);bp.scale.set(1,1,1);bp.updateMatrix();
-  const putB=(m,idx,lx,ly,lz)=>{bl.position.set(lx,ly,lz);bl.rotation.set(0,0,0);bl.scale.set(1,1,1);bl.updateMatrix();m.setMatrixAt(idx,bm.multiplyMatrices(bp.matrix,bl.matrix))};
-  putB(bSeats,i,0,.5,0);putB(bBacks,i,0,.89,-.35);putB(bLegs,i*2,-1.07,.27,0);putB(bLegs,i*2+1,1.07,.27,0);
+  const putB=(m,idx,lx,ly,lz,deep=1)=>{bl.position.set(lx,ly,lz);bl.rotation.set(0,0,0);bl.scale.set(1,1,deep);bl.updateMatrix();m.setMatrixAt(idx,bm.multiplyMatrices(bp.matrix,bl.matrix))};
+  for(let q=0;q<4;q++)putB(bSeats,i*4+q,0,.46,.19-q*.125);for(let q=0;q<3;q++)putB(bBacks,i*3+q,0,.60+q*.135,-.265-q*.02);
+  for(const [q,lx] of [-1,1].entries()){putB(bLegs,i*4+q,lx,.205,0);putB(bLegs,i*4+2+q,lx,.69,-.32,.1)}   // the upper pieces stand behind the back
  });
  bSeats.castShadow=bBacks.castShadow=true;visualGroup.add(bSeats,bBacks,bLegs);
 

@@ -1,4 +1,16 @@
 import * as THREE from 'three';
+import {getFoliageTexture} from './trees.js';
+import {snowOn,softCutout} from './season.js';
+
+/** Leaves of the shrub below; `snow` — options of snowOn. Instance colours carry the leaf colour itself. */
+export function shrubMaterial(snow){
+ const m=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.93,map:getFoliageTexture(true),alphaTest:.3,side:THREE.DoubleSide,vertexColors:true}),snow);
+ // The leaf cards carry the round normals of the shrub: do not flip them on back faces (as in js/trees.js), or half the leaves turn black.
+ const before=m.onBeforeCompile,key=m.customProgramCacheKey();
+ m.onBeforeCompile=(sh,r)=>{before.call(m,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);')};
+ m.customProgramCacheKey=()=>key+'|shrub';
+ return softCutout(m);
+}
 
 // One reusable 68-triangle shrub: a shaded core and 24 leaf clusters.
 // Local random sequence keeps the existing landscape placement unchanged.
