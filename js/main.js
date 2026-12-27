@@ -111,7 +111,7 @@ function setHour(hour){
 // windows light up; a few seconds later the clock returns to START_HOUR. Any touch or control ends it at once.
 const blueHour=()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55);
 let scrollTour=null,showIndoor=()=>{};
-let construction=null,buildLoading=null,hourBuild=16.5;const BUILD_HOUR=13;
+let construction=null,buildLoading=null,buildOpening=false,hourBuild=16.5;const BUILD_HOUR=13;
 const buildSign=document.createElement('div');buildSign.className='apt-loader';buildSign.setAttribute('role','status');buildSign.innerHTML='<b></b><i></i><span>Готовим стройку</span>';host.append(buildSign);
 let opening=null,home=null;   // home: the hour the clock is about to return to
 function endOpening(){
@@ -177,7 +177,7 @@ function prepareWalk(now=false){
 }
 for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-start'))preparing?.restore()},{capture:true,passive:true});
 setInterval(()=>{
- if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||construction?.starting)return;
+ if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening)return;
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
 },500);
@@ -339,7 +339,8 @@ loadBuilding(gltf=>{
  // «Стадии строительства»: a mode of its own, loaded by its button (js/construction.js). Nothing of it exists before that,
  // and leaving it gives back the building, the yard, the hour and the view.
  document.getElementById('build-start').addEventListener('click',async()=>{
-  if(construction?.on||construction?.starting||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
+  if(buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
+  buildOpening=true;buildSign.classList.add('is-on');   // from the press on: the walk must not get ready while the files load
   stopBuilding();preparing?.restore();const hour=home??currentHour;endOpening();if(timeAuto)timePlay.click();
   try{
    buildLoading??=import('./construction.js').then(({createConstruction})=>createConstruction({stage,views,camera,controls,host,building,visualGroup,quality,
@@ -351,8 +352,9 @@ loadBuilding(gltf=>{
     onStart:()=>{hourBuild=hour},
     onEnd:()=>{showBuildingShade(true);setHour(hourBuild);stage.forceLights(dayReady?null:true);views.select('front',false);stage.refreshShadows();lastMotion=performance.now()},
     onShadow:city=>stage.refreshShadows(city)}));
-   construction=await buildLoading;await construction.start();
+   construction=await buildLoading;if(!scrollTour?.touring&&!scrollTour?.starting&&explorer.state.state==='off'){preparing?.restore();await construction.start()}
   }catch(e){console.error('construction',e);buildLoading=null;showBuildingShade(true);setHour(hour);stage.forceLights(dayReady?null:true)}
+  finally{buildOpening=false;buildSign.classList.remove('is-on')}
  });
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!construction?.on&&!e.target.closest?.('input,select,textarea'))presentation.start()});

@@ -326,13 +326,13 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
  const styled=new Promise(r=>{css.onload=css.onerror=r});
  const panel=document.createElement('section');panel.className='build';panel.hidden=true;panel.setAttribute('aria-label','Стадии строительства');
  panel.innerHTML=`<button type="button" class="walk-exit build-exit">← Закрыть</button>
- <div class="build-card"><div class="build-head"><p class="build-count"></p><h2 class="build-name"></h2><p class="build-text"></p></div>
- <div class="build-stages" role="group" aria-label="Этапы">${STAGES.map((s,i)=>`<button type="button" data-stage="${i}"><i>${i+1}</i>${s.name}</button>`).join('')}</div>
- <div class="build-row"><button type="button" class="build-play" aria-label="Пуск"></button><input type="range" class="build-slider" min="0" max="1000" value="0" aria-label="Ход строительства"><span class="build-meta"></span></div>
- <div class="build-more"><label><input type="checkbox" class="build-auto" checked> Облёт камеры</label><label>Скорость <select class="build-speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><span class="build-note">Каркас, фундамент и котлован — по листам проекта. Техника, ограждение и темп работ показаны условно.</span></div></div>`;
+ <div class="build-card"><div class="build-head"><h2 class="build-name"></h2><p class="build-text"></p><p class="build-note">Каркас, фундамент и котлован — по листам проекта. Техника, ограждение и темп работ показаны условно.</p></div>
+ <div class="build-bar"><div class="build-row"><button type="button" class="build-play" aria-label="Пуск"></button><input type="range" class="build-slider" min="0" max="1000" value="0" aria-label="Ход строительства"><span class="build-meta"></span>
+ <div class="build-more"><label><input type="checkbox" class="build-auto" checked> Облёт</label><label><span>Скорость</span> <select class="build-speed" aria-label="Скорость"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div></div>
+ <div class="build-stages" role="group" aria-label="Этапы">${STAGES.map((s,i)=>`<button type="button" data-stage="${i}"><i>${i+1}</i>${s.name}</button>`).join('')}</div></div></div>`;
  host.append(panel);
- const $=s=>panel.querySelector(s),name=$('.build-name'),text=$('.build-text'),count=$('.build-count'),meta=$('.build-meta'),slider=$('.build-slider'),playButton=$('.build-play'),auto=$('.build-auto'),chips=[...panel.querySelectorAll('[data-stage]')];
- let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0;
+ const $=s=>panel.querySelector(s),name=$('.build-name'),text=$('.build-text'),meta=$('.build-meta'),slider=$('.build-slider'),playButton=$('.build-play'),auto=$('.build-auto'),chips=[...panel.querySelectorAll('[data-stage]')];
+ let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,touched=0;
 
  function build(){
   const root=new THREE.Group();root.name='construction';root.visible=false;
@@ -379,7 +379,7 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   }
   shadowDue=true;
   let i=STAGES.length-1;while(i&&t<STAGES[i].start-1e-6)i--;
-  if(i!==shown){shown=i;name.textContent=STAGES[i].name;text.textContent=STAGES[i].text;count.textContent=`Этап ${i+1} из ${STAGES.length}`;
+  if(i!==shown){shown=i;name.textContent=STAGES[i].name;text.textContent=STAGES[i].text;
    chips.forEach((c,j)=>{c.classList.toggle('is-on',j===i);c.classList.toggle('is-past',j<i);if(j===i)c.setAttribute('aria-current','step');else c.removeAttribute('aria-current')});
    const c=chips[i],box=c.parentElement;box.scrollTo({left:c.offsetLeft-(box.clientWidth-c.offsetWidth)/2,behavior:'smooth'})}
   const floors=LEVELS.findLastIndex(l=>l<=built+.01);
@@ -409,6 +409,7 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   if(!on)return;moving=false;const step=Math.min(dt,100);
   if(playing){t+=step/1000*speed/SECONDS;if(t>=1){t=1;setPlaying(false)}moving=true}
   else if(glide){glide.at+=step;const k=clamp(glide.at/glide.ms);t=lerp(glide.from,glide.to,smooth(0,1,k));if(k===1){t=glide.to;glide=null}moving=true}
+  panel.classList.toggle('is-quiet',playing&&now-touched>3000);
   apply();
   // Machines and the crane work on while the timeline stands; on phones they rest with it.
   if(t<1&&(moving||!quality.touch)){clock+=step/1000*(playing?speed:1);scene.crane(t,scene.built,clock);scene.machines(t,clock,depthAt(t),scene.built);if(t<.93)shadowDue=true}
@@ -425,7 +426,7 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
     if(!scene)build();views.cancel();t=.66;drawn=-1;scene.root.visible=true;apply();   // a moment when every material is on the site
     scene.root.traverse(o=>{if(o.isMesh)o.visible=true});scene.root.children.forEach(o=>{o.visible=true});
    });
-   on=true;onStart();document.body.classList.add('is-building');panel.hidden=false;
+   on=true;touched=performance.now();onStart();document.body.classList.add('is-building');panel.hidden=false;
    t=0;drawn=-1;shown=-1;auto.checked=true;apply();place(0,true);controls.update();
    setPlaying(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   }finally{starting=false}
@@ -434,6 +435,8 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   if(!on)return;on=false;setPlaying(false);glide=null;t=1;apply();
   scene.root.visible=false;panel.hidden=true;document.body.classList.remove('is-building');onEnd();
  }
+ // While it plays and nobody touches anything, the panel nearly dissolves.
+ for(const type of ['pointermove','pointerdown','keydown','wheel'])addEventListener(type,()=>{touched=performance.now()},{passive:true,capture:true});
  chips.forEach((c,i)=>c.addEventListener('click',()=>go(i)));
  playButton.addEventListener('click',()=>{glide=null;if(!playing&&t>=1){t=0}setPlaying(!playing)});
  slider.addEventListener('input',()=>{glide=null;setPlaying(false);t=slider.value/1000});
