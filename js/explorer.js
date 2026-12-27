@@ -13,6 +13,8 @@ import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {createFocus} from './focus.js';
 import {loadTwin,fmtM,fmtArea} from './apartment-twin.js';
 import {createInterior} from './interior.js';
+import {createBakedLight} from './baked-light.js';
+import {createRoomReflections} from './room-reflections.js';
 import {createCommonWalls} from './common-walls.js';
 import {createDissolve} from './transitions.js';
 import {glassInside} from './glass-shader.js';
@@ -186,7 +188,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  function showModel(a){
   if(kept){kept=null;commonWalls.visible=true}
   const request=++modelRequest;setLoading(!!a);   // first: its snapshot is the view as it was
-  setInside(false,false);focus.setEdges(null);if(!a){apartmentLimits(false);showGhosts(null);twin=null;interior.clear()}
+  setInside(false,false);focus.setEdges(null);bakedLight.show(false);if(!a){apartmentLimits(false);showGhosts(null);twin=null;interior.clear()}
   if(aptModel){group.remove(aptModel);aptModel.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.userData.finish||o.name==='finish-ceiling')return;[].concat(o.material).forEach(m=>{m.map?.dispose();m.dispose()})}});aptModel=null}
   if(!a)return;
   const mine=()=>request===modelRequest&&state==='apartment'&&apt===a;
@@ -202,7 +204,10 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    group.add(aptModel);
    floorFromContour(a);applyFinish(a);wallTops(a);aptModel.userData.inside=a.inside;apartmentLimits(true);
    setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));
-   furnished.then(()=>{if(mine()&&quiet)place(topPose());return mine()&&prepare(focus.target())}).then(()=>{if(mine())hold(false);return painted()}).then(()=>{if(!mine())return;if(quiet){onBuilt?.(true);return}setLoading(false);if(!inside)views.flyTo(topPose())});
+   furnished.then(()=>{if(mine()&&quiet)place(topPose());if(!mine())return;const furniture=group.getObjectByName('interior'),light=interior.finish?.baked;
+    return bakedLight.load(light?.id||null).catch(err=>{console.error('baked light',err)}).then(()=>{if(!mine())return;
+     if(interior.finish?.reflections){room.patch(aptModel);room.patch(furniture)}
+     if(light){bakedLight.patch(aptModel);bakedLight.patch(furniture);bakedLight.patchBuilding([...buildingMaterials].filter(m=>ROOM_SIDE.test(m.name||'')))}setBaked();return prepare(focus.target())})}).then(()=>{if(mine())hold(false);return painted()}).then(()=>{if(!mine())return;if(quiet){onBuilt?.(true);return}setLoading(false);if(!inside)views.flyTo(topPose())});
   },undefined,err=>{console.error('apartment model',err);if(mine()){setLoading(false);onBuilt?.(false)}});
   });
  }
@@ -672,6 +677,12 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   entrancePanel(within,rings);
   walker.build({meshes,box,floorY:floorTop(floor),openings,inside:(x,z)=>tiled.some(l=>within(x,z,l))||rings.some(l=>within(x,z,l))&&!holes.some(l=>within(x,z,l))});
  }
+ // Light computed ahead (js/baked-light.js): lamps with the evening, sky with the day.
+ // The building's own surfaces seen from the rooms take it too: paint, doors, frames, sanitary ware.
+ const ROOM_SIDE=/^(KRASKA|POVERH|METALL-(HROM|ALUMINIJ|MED)|DEREVO)/;
+ const bakedLight=createBakedLight({renderer}),SKY_DAY=new THREE.Color(1,.97,.93),SKY_NIGHT=new THREE.Color(.5,.68,1),skyNow=new THREE.Color();
+ function setBaked(){const b=interior.finish?.baked;bakedLight.show(!!b,inside,floorTop(floor??1));if(!b)return;
+  skyNow.lerpColors(SKY_DAY,SKY_NIGHT,night).multiplyScalar(THREE.MathUtils.lerp(b.sky,b.sky*.04,night));bakedLight.level(Math.max(interior.evening,b.day??.3),skyNow,b.lamps)}
  const lampPower=()=>26+54*(1-night);   // by day it also stands in for the daylight bounced around the rooms
  daylight?.onNight(k=>{night=k;if(lamp)lamp.intensity=lampPower()});
  function objToScene(x,y,h){   // source OBJ metres (x east, y north) at height h above this floor -> scene
@@ -704,8 +715,19 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  bar.innerHTML='<button type="button" class="apt-enter" data-inside>Войти в квартиру</button><button type="button" class="apt-exit" data-inside aria-label="Выйти из квартиры">← Выйти</button><button type="button" class="apt-menu" aria-label="Показать или скрыть меню"><i></i></button>';
  for(const type of ['pointerdown','pointerup'])bar.addEventListener(type,e=>e.stopPropagation());   // not a tap on the scene
  bar.querySelector('.apt-menu').addEventListener('click',()=>hideUI(!document.body.classList.contains('ui-hidden')));host.append(bar);
+ // Reflections of the room itself (js/room-reflections.js); drawn again when the clock has stood still for a moment.
+ const room=createRoomReflections({renderer,scene:group.parent}),roomLight=()=>[Math.round((daylight?.hour??0)*6),Math.round((daylight?.sun?.elevation??0)/2)].join();let roomKey='',roomSince=0;
+ function setRoom(on){
+  const f=on&&interior.finish?.reflections;if(!f){room.set(null);return}
+  const y=floorTop(floor),[x0,y0,x1,y1]=f.box.map(v=>v/1000),box=new THREE.Box3().setFromPoints([objToScene(x0,y0,0),objToScene(x1,y1,0)]);
+  box.min.y=y;box.max.y=y+(interior.finish.ceilingHeight||3000)/1000;const at=objToScene(f.at[0]/1000,f.at[1]/1000,0);at.y=y+1.4;room.set({at,box});roomKey='';
+ }
+ function followRoom(){
+  const k=roomLight(),now=performance.now();if(k!==roomKey){if(roomKey&&room.on){roomKey=k;roomSince=now;return}roomKey=k;roomSince=0}
+  if(now-roomSince>400)room.update(k);
+ }
  function setInside(on,fly=true){   // `fly` as a number: how long the crossfade on the way out takes, ms
-  if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);
+  if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);setBaked();setRoom(on);
   const cove=aptModel?.getObjectByName('finish-cove');if(cove)cove.visible=on;tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
   clearTimeout(tighten);if(!quiet){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on)}if(on)walkMap();else walkKey='';
@@ -722,7 +744,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    // The first step inside needs shaders of its own (nothing is cut there): same sign, only when it takes a while.
    if(fly){loader.classList.add('is-brief');hold(true);
     painted().then(()=>{if(!inside||!saved)return;enter();views.update(performance.now());camera.updateMatrixWorld();   // from the new place: what is seen there is what gets ready
-     return prepare(focus.target()).then(()=>{if(inside)setLoading(false)})})}
+     return prepare(focus.target()).then(()=>{if(inside){followRoom();setLoading(false)}})})}
    else enter();
   }else{
    const leave=()=>{
@@ -766,7 +788,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   dissolve.run(()=>views.flyTo(eyePose(eye,controls.target.clone().sub(camera.position)),{view:'explorer',duration:0,guard:false}));
  }
  const typeName=t=>(touch()?t.replace(/\.?\s*КВ\./i,''):t).replace(/"([^"]+)"/,'«$1»');
- let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight});   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
+ let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight});daylight?.onNight(setBaked);   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
  function pickApartment(i){
   const a=floorData?.apartments[i];if(state!=='floor'&&state!=='apartment'||!a)return;
   if(!a.model){note=`3D-модель квартиры ${a.type.replace(/"([^"]+)"/,'«$1»')} готовится — пока доступен план этажа.`;
@@ -982,5 +1004,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();walker.update(dt)},walker,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;walkMap();walker.update(dt);followRoom()},walker,room,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

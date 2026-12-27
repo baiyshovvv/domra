@@ -137,6 +137,40 @@ function tulleTexture(){
 }
 const TULLE_FOLDS=6;
 
+// Light marble with grey-gold veins: panels of the kitchen and the bathrooms (accent_panel, style 'calacatta').
+function calacattaTexture(){
+ const W=1024,H=512,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),rnd=mulberry(307);
+ g.fillStyle='#ece7df';g.fillRect(0,0,W,H);
+ for(let i=0;i<70;i++){const x=rnd()*W,y=rnd()*H,r=60+rnd()*170,q=g.createRadialGradient(x,y,0,x,y,r),k=rnd()<.5?'214,206,195':'250,247,242';
+  q.addColorStop(0,`rgba(${k},.30)`);q.addColorStop(1,`rgba(${k},0)`);g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r)}
+ const vein=(x,y,a,len,w,col,al)=>{for(let i=0;i<len;i++){const nx=x+Math.cos(a)*9,ny=y+Math.sin(a)*9;a+=(rnd()-.5)*.55;a+=(-.62-a)*.03;
+   g.strokeStyle=`rgba(${col},${al*(.35+.65*Math.abs(Math.sin(i*.09+w)))})`;g.lineWidth=w*(.5+rnd()*.8);g.beginPath();g.moveTo(x,y);g.lineTo(nx,ny);g.stroke();
+   if(w>1.6&&w<9&&rnd()<.05)vein(nx,ny,a+(rnd()<.5?.7:-.7),14+rnd()*26,w*.4,col,al*.8);x=nx;y=ny}};
+ g.lineCap='round';
+ for(let i=0;i<7;i++){const x=-60+i*170+rnd()*60,y=H+20;for(const [w,al] of [[34,.035],[20,.05],[9,.07]])vein(x,y,-.8,80,w,'150,142,132',al);vein(x+rnd()*14,y,-.8,84,2.6,i%3?'128,120,111':'176,136,88',.55)}
+ for(let i=0;i<16;i++)vein(rnd()*W,rnd()*H,-.6+rnd()*.5,18+rnd()*30,.9,'140,132,122',.35);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
+}
+// A second picture, upright: an arch, a stem with leaves and a sun in the same colours (wall_art, style 'stem').
+function stemTexture(){
+ const W=384,H=512,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),rnd=mulberry(401);
+ g.fillStyle='#ece3d4';g.fillRect(0,0,W,H);
+ g.fillStyle='#d9c6aa';g.beginPath();g.arc(W*.5,H*.46,W*.33,Math.PI,0);g.lineTo(W*.83,H*.88);g.lineTo(W*.17,H*.88);g.fill();
+ g.fillStyle='#b4633d';g.beginPath();g.arc(W*.63,H*.33,W*.13,0,7);g.fill();
+ g.strokeStyle='#2b2a22';g.lineWidth=3;g.beginPath();g.moveTo(W*.5,H*.86);g.bezierCurveTo(W*.44,H*.66,W*.56,H*.48,W*.46,H*.2);g.stroke();
+ for(let i=0;i<9;i++){const t=.1+i*.095,y=H*(.86-.66*t),x=W*(.5-.05*Math.sin(t*5)),d=i%2?1:-1;g.save();g.translate(x,y);g.rotate(d*(.95-.35*t)+(d<0?Math.PI:0));
+  g.fillStyle=i%3?'#24483b':'#3c6250';g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(38,-24,82-30*t,-4);g.quadraticCurveTo(38,16,0,0);g.fill();g.restore()}
+ for(let i=0;i<2600;i++){g.fillStyle=rnd()<.5?'rgba(255,252,244,.07)':'rgba(60,44,30,.05)';g.fillRect(rnd()*W,rnd()*H,2,1)}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+// Low-pile wool, almost plain (rug, style 'wool').
+function woolTexture(){
+ const S=512,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),rnd=mulberry(503);
+ g.fillStyle='#dcd2c2';g.fillRect(0,0,S,S);
+ for(let i=0;i<9000;i++){const l=3+rnd()*5,a=rnd()*6.3,x=rnd()*S,y=rnd()*S;g.strokeStyle=rnd()<.5?'rgba(255,250,240,.10)':'rgba(120,102,80,.10)';g.lineWidth=1.2;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,1.4);t.anisotropy=8;return t;
+}
+
 function shadowTexture(){
  const S=256,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
  g.clearRect(0,0,S,S);
@@ -245,6 +279,11 @@ function materials(){
   screen:m('#0a0c0f',.10,.32),    // deep OLED glass
   rug:m('#ffffff',.98,0,{map:rugT.map,bumpMap:rugT.bump,bumpScale:.016}),
   rugEdge:m('#a79884',.98),
+  calacatta:m('#ffffff',.24,0,{map:calacattaTexture(),envMapIntensity:.8}),
+  artStem:m('#ffffff',.88,0,{map:stemTexture(),envMapIntensity:.35}),
+  rugWool:m('#ffffff',.97,0,{map:woolTexture()}),
+  spotLens:m('#fff6e6',.4,0,{emissive:new THREE.Color('#ffd9a0'),emissiveIntensity:0,userData:{glowBase:.3,glow:3.2}}),
+  paper:m('#e9e1d3',.85),
   leaf:m('#36522f',.72),          // deep natural botanical foliage
   ceramic:m('#f6f3ec',.22),       // fine glazed ceramic
   floorTile:m('#ffffff',.42,0,{map:floorTileTexture(),envMapIntensity:.6,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4}),   // bathroom floors (layout.tiles)
@@ -252,7 +291,7 @@ function materials(){
   curtainDrape:m('#ffffff',.92,0,{map:drapeTexture(),side:THREE.DoubleSide}),
   curtainTulle:m('#ffffff',.95,0,{map:tulleTexture(),transparent:true,depthWrite:false,side:THREE.DoubleSide}),
   shade:m('#f7efe0',.86,0,{emissive:new THREE.Color('#ffb868'),emissiveIntensity:0,userData:{glowBase:.06,glow:1.35}}),
-  sconceGlow:new THREE.MeshBasicMaterial({map:sconceGlowTexture(),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-8,userData:{glowBase:.04,glow:.58}}),
+  sconceGlow:new THREE.MeshBasicMaterial({map:sconceGlowTexture(),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-8,userData:{glowBase:.04,glow:.58,real:.8}}),
   tvLed:m('#fff4e0',.35,0,{emissive:new THREE.Color('#ffbe70'),emissiveIntensity:0,userData:{glowBase:.28,glow:1.65}}),
   tvGlow:new THREE.MeshBasicMaterial({map:tvGlowTexture(),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6,userData:{glowBase:.08,glow:.38}}),
   shadowAO:new THREE.MeshBasicMaterial({map:shadowTexture(),transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-10}),
@@ -451,11 +490,11 @@ const W={
    [pleatedCurtainGeo(tulleW,h-.02,d*.36,TULLE_FOLDS,tulleX,-d*.16),'curtainTulle'],
   ];
  },
- rug(w,h,d){
+ rug(w,h,d,it){
   return [
    aoQuad(w+.14,d+.14,.002),
    [rb(w,.006,d,0,0,0,.003),'rugEdge'],
-   [rb(w-.09,.009,d-.09,0,0,0,.003),'rug'],
+   [rb(w-.09,.009,d-.09,0,0,0,.003),it?.style==='wool'?'rugWool':'rug'],
   ];
  },
  floor_lamp(w,h,d){
@@ -501,7 +540,7 @@ const W={
  },
  plant_large(w,h,d){return plant(w,h,d,.34,true)},
  plant_small(w,h,d){return plant(w,h,d,.38,false)},
- wall_art(w,h,d){
+ wall_art(w,h,d,it){
   // Gallery framed canvas artwork: slim dark-walnut frame, brushed-copper inner liner, linen passe-partout, DOMRA abstract art
   const fw=.026, matW=.055, zBack=-d/2+.006, zMat=d*.10, zArt=d*.22;
   const artW=w-2*(fw+matW), artH=h-2*(fw+matW);
@@ -518,7 +557,7 @@ const W={
    [rb(.007,h-2*fw,d*.65,-w/2+fw+.0035,fw,zMat,.002),'copper'],
    [rb(.007,h-2*fw,d*.65,w/2-fw-.0035,fw,zMat,.002),'copper'],
    [rb(w-2*fw-.012,h-2*fw-.012,.010,0,fw+.006,zMat-.002,.002),'linen'],   // museum passe-partout
-   [canvas,'artCanvas'],
+   [canvas,it?.style==='stem'?'artStem':'artCanvas'],
   ];
  },
  wall_sconce(w,h,d,it){
@@ -575,9 +614,38 @@ const W={
  },
  accent_panel(w,h,d,it){
   // Flat architectural stone or walnut accent wall slab (kitchen backsplash, bathroom feature wall)
-  const mat=it?.style==='walnut'?'walnut':'slateStone';
+  const mat=it?.style==='walnut'?'walnut':it?.style==='calacatta'?'calacatta':'slateStone';
   const back=(it?.back||0)/1000;
   return [[rb(w,h,d+back,0,0,-back/2,.003),mat]];
+ },
+ spotlight(){   // recessed downlight, hangs from h0 = the ceiling height
+  return [[cyl(.046,.046,.012,0,-.027,0,20),'copper'],[cyl(.034,.034,.004,0,-.029,0,18),'spotLens']];
+ },
+ wall_shelf(w,h,d){
+  // Three walnut shelves on copper rails with a light under each: books, vases, a bowl
+  const out=[],step=h/3,rnd=mulberry(Math.round(w*1000));
+  for(const s of [-1,1])out.push([rb(.014,h,.014,s*(w/2-.12),0,-d/2+.008,.003),'copper']);
+  for(let i=0;i<3;i++){const y=i*step;
+   out.push([rb(w,.032,d,0,y,0,.006),'walnut'],[rb(w-.10,.006,.010,0,y-.007,-d/2+.045,.002),'tvLed']);
+   let x=-w/2+.09+(i%2?w*.42:0);const n=i===2?4:6;
+   for(let k=0;k<n;k++){const t=.018+rnd()*.022,bh=.17+rnd()*.07;out.push([rb(t,bh,.14,x+t/2,y+.032,-.01,.002),['paper','pillowGreen','oakDark','pillowCopper','fabric2'][Math.floor(rnd()*5)]]);x+=t+.002}
+   const vx=i%2?-w*.28:w*.26;
+   if(i===0)out.push([cyl(.085,.045,.07,vx,y+.032,0,22),'ceramic']);
+   else if(i===1)out.push([cyl(.03,.055,.20,vx,y+.032,0,20),'ceramic'],[cyl(.045,.045,.09,vx+.15,y+.032,.01,20),'copper']);
+   else out.push([cyl(.05,.035,.12,vx,y+.032,0,20),'pot'],...plant(.26,.34,.26,.36,false).slice(1).map(([g,m])=>[g.translate(vx,y+.05,0),m]));
+  }
+  return out;
+ },
+ table_decor(w,h,d){   // a bowl with fruit and a vase with branches
+  const out=[[cyl(.15,.07,.07,-w*.2,0,0,28),'ceramic'],[cyl(.032,.055,h*.45,w*.26,0,0,20),'pot']],rnd=mulberry(77);
+  for(const [x,z,m] of [[-.05,.02,'pillowCopper'],[.045,.035,'pillowCopper'],[0,-.05,'leaf'],[.06,-.03,'pillowCopper']]){const g=new THREE.SphereGeometry(.036,14,10);g.translate(-w*.2+x,.085,z);out.push([g,m])}
+  for(let i=0;i<4;i++){const a=i*1.7+.4,t=.16+rnd()*.12,len=h*.58,b=cyl(.003,.004,len,0,0,0,6);b.rotateZ(t);b.rotateY(a);b.translate(w*.26,h*.42,0);out.push([b,'oakDark']);
+   for(let k=0;k<5;k++){const q=.4+k*.15,l=new THREE.IcosahedronGeometry(.026,0);l.scale(1.5,.35,.9);l.rotateY(a+k);l.translate(w*.26-Math.sin(t)*Math.cos(a)*len*q,h*.42+Math.cos(t)*len*q,Math.sin(t)*Math.sin(a)*len*q);out.push([l,'leaf'])}}
+  return out;
+ },
+ counter_decor(w,h,d){   // boards against the wall, jars
+  const b=rb(.24,.34,.02,-w*.3,0,0,.008);b.rotateX(-.10);b.translate(0,0,-d*.28);const c=rb(.17,.25,.018,-w*.12,0,0,.008);c.rotateX(-.10);c.translate(0,0,-d*.16);
+  return [[b,'walnut'],[c,'oak'],[cyl(.045,.045,.15,w*.16,0,-d*.1,20),'ceramic'],[cyl(.046,.046,.015,w*.16,.15,-d*.1,20),'copper'],[cyl(.04,.04,.11,w*.31,0,-d*.05,20),'ceramic'],[cyl(.041,.041,.014,w*.31,.11,-d*.05,20),'copper']];
  },
  kitchen_base(w,h,d){
   // Dark-walnut lower kitchen cabinet with veined dark-slate worktop & slim brushed-copper pull

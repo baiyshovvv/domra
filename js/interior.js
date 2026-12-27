@@ -17,7 +17,7 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 
 export function createInterior({group,modelOffset,renderer,daylight}){
  const root=new THREE.Group();root.name='interior';root.visible=false;group.add(root);
- let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null;
+ let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null,evening=0;
  const loader=new GLTFLoader(),manifests=new Map(),kitMats=new Map();
  const toScene=([X,Y],y)=>new THREE.Vector3(modelOffset.x-X/1000,y,modelOffset.z+Y/1000);
  // Facing: OBJ north (+Y) is scene +z, OBJ east (+X) is scene −x; the item's front is its local +Z.
@@ -34,17 +34,23 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   const lightDoc=layout.lightsFile?await fetch(layout.lightsFile).then(r=>r.json()):{lights:layout.lights||[]},lightList=lightDoc.lights;
   if(my!==token)return;
   removed=layout.remove||[];cleared=layout.clear||[];tiles=[...(layout.tiles||[]),...(layout.outdoor?.floor||[])];outdoor=layout.outdoor;   // boxes of the flat's model to leave out (the explorer does it)
-  finish=lightDoc.finish||null;   // walls, ceiling and floor of the reference apartment (applied by the explorer)
+  finish=lightDoc.finish||null;if(finish?.baked?.low&&clearMm<finish.ceilingHeight)finish.baked.id=finish.baked.low;   // floors with a low ceiling have light of their own
+     // walls, ceiling and floor of the reference apartment (applied by the explorer)
   const manifest=dir?manifests.get(dir):{};
   if(!kitMats.has(kit))kitMats.set(kit,kit.materials());mats=kitMats.get(kit);
   glow=Object.values(mats).filter(m=>m.userData?.glow!=null||m===mats.shade);   // lamp shades: emissive, lit at night
   const buckets=new Map(),models=[];
   for(const it of layout.items){
    const [w,h0,d]=(it.size||types.types[it.type]).map(v=>v/1000),h=Math.min(h0,(Math.min(finish?.ceilingHeight??Infinity,clearMm-40)-40-(it.h0||0))/1000);   // tall panels and curtains stop at a low ceiling
-   const p=toScene(it.at,floorY+(it.h0||0)/1000);
+   const p=toScene(it.at,floorY+(it.type==='spotlight'?Math.min(it.h0,clearMm-40):it.h0||0)/1000);
    const m=new THREE.Matrix4().compose(p,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),FACE[it.face]||0),new THREE.Vector3(1,1,1));
    if(manifest[it.type]){models.push({it,m,w,h,d});continue}
    for(const [g,key] of (kit.builders[it.type]?.(w,h,d,it)||[])){g.applyMatrix4(m);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(g.index?g.toNonIndexed():g)}
+  }
+  if(finish?.baked){   // a soft glow around the lamps, as an eye or a camera sees them
+   const at=[];for(const it of layout.items){const h=(it.size||types.types[it.type])[1],up={table_lamp:h*.78,floor_lamp:h-150,wall_sconce:h/2,pendant:-560}[it.type];if(up!=null){const p=toScene(it.at,floorY+((it.h0||0)+up)/1000);at.push(p.x,p.y,p.z)}}
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(at,3));
+   const o=new THREE.Points(g,haloMat??=haloMaterial());o.name='interior-halo';o.renderOrder=5;o.raycast=()=>{};root.add(o);glow.push(haloMat);
   }
   for(const [key,list] of buckets){
    const geo=mergeGeometries(list.map(g=>{for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);return g}),false);
@@ -74,6 +80,13 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   // so moving between apartments does not rebuild them. The spare ones give no light.
   for(let n=lightList.length;n<(lightList.length>9?14:9);n++){const l=new THREE.PointLight(0xffffff,1e-6,.01,2);l.position.copy(toScene([0,0],floorY-50));root.add(l)}
   current=id;root.visible=true;setNight(night,curHour);if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true;
+ }
+ let haloMat=null;
+ function haloMaterial(){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),q=g.createRadialGradient(64,64,0,64,64,64);
+  q.addColorStop(0,'rgba(255,214,160,1)');q.addColorStop(.25,'rgba(255,204,142,.42)');q.addColorStop(.6,'rgba(255,196,130,.09)');q.addColorStop(1,'rgba(255,190,120,0)');g.fillStyle=q;g.fillRect(0,0,128,128);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.PointsMaterial({map:t,size:1.1,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,userData:{glowBase:0,glow:.2}});
  }
  function loadModel(dir,e,m,w,h,d,my,done){
   loader.load(dir+e.file,gltf=>{
@@ -202,27 +215,30 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   // Interior evening lighting turns on at sunset/twilight (k) AND smoothly after 18:00 so sunset views glow warmly.
   const byClock=curHour!=null?THREE.MathUtils.smoothstep(curHour,17.75,19.25):0;
   const ev=finish?.ambientScale?Math.max(k,byClock):k;
+  const baked=finish?.baked?1:0;   // light computed ahead (js/baked-light.js): the stand-ins for soft light and shadow go
+  evening=ev;if(mats?.shadowAO)mats.shadowAO.opacity=baked?0:.42;if(baked)wallAO.strength.value=0;
   for(const l of lights){
-   l.intensity=(finish?.lampPower??7)*(finish?Math.max(ev,finish.dayFill??0):k)*l.userData.power;
+   l.intensity=(baked?.4:1)*(finish?.lampPower??7)*(finish?Math.max(ev,finish.dayFill??0):k)*l.userData.power;
    if(finish?.wallFinish)l.color.lerpColors(DAY_LIGHT,EVE_LIGHT,ev);
   }
   if(finishMats){
    const amb=finish?.ambientScale??1;
    finishMats.walls.envMapIntensity=(.5-.3*ev)*amb;finishMats.ceiling.envMapIntensity=(.5-.3*ev)*amb*.85;
-   finishMats.walls.emissiveIntensity=(.07-.04*ev)*amb;finishMats.ceiling.emissiveIntensity=(.2-.12*ev)*amb*.75;
+   finishMats.walls.emissiveIntensity=baked?0:(.07-.04*ev)*amb;finishMats.ceiling.emissiveIntensity=baked?0:(.2-.12*ev)*amb*.75;
    finishMats.molding.envMapIntensity=(.42-.22*ev)*amb;
    finishMats.coveLed.emissiveIntensity=finish?.cove?(.12+1.45*ev):0;
-   finishMats.coveWash.opacity=finish?.cove?(.05+.38*ev):0;
+   finishMats.coveWash.opacity=finish?.cove&&!baked?(.05+.38*ev):0;
   }
   for(const g of glow){
    const base=g.userData?.glowBase??0,amp=g.userData?.glow??.5;
-   if(g.isMeshBasicMaterial)g.opacity=base+amp*ev;
+   if(g.isPointsMaterial)g.opacity=amp*ev;
+   else if(g.isMeshBasicMaterial)g.opacity=(base+amp*ev)*(baked?g.userData.real??.25:1);
    else g.emissiveIntensity=base+amp*ev;
   }
  }
  function clear(){
   token++;current=null;lights=[];finish=null;
-  root.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(![...kitMats.values()].some(ms=>Object.values(ms).includes(o.material)))[].concat(o.material).forEach(x=>{x.map?.dispose();x.dispose()})}});
+  root.traverse(o=>{if(o.isPoints)o.geometry.dispose();if(o.isMesh){o.geometry.dispose();if(![...kitMats.values()].some(ms=>Object.values(ms).includes(o.material)))[].concat(o.material).forEach(x=>{x.map?.dispose();x.dispose()})}});
   root.clear();root.visible=false;
  }
  daylight?.onNight(setNight);
@@ -311,5 +327,5 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   return new THREE.MeshStandardMaterial({map:t,roughness:.5});
  }
  return {show,clear,setNight,floorMaterial,finishMaterials,/** What stands in the flat, for walking around it (js/walk.js); rugs, shadows and curtains are walked through. */
-  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
+  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get evening(){return evening},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
 }

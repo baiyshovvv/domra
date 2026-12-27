@@ -16,6 +16,7 @@
   ],
   "ceiling": "#faf9f7",
   "ceilingHeight": 3000,
+  "reflections": {"at": [-2000, -625600], "box": [-5760, -627240, 1440, -623290]},
   "floor": "walnut-herringbone",
   "baseboard": "#2c2019",
   "doors": "#2c2019",
@@ -59,6 +60,7 @@
    [-860, -617140, -860, -615390],
    [2140, -619540, 4940, -619540]
   ],
+  "baked": {"id": "A-06-3kA", "lamps": 2.4, "sky": 20, "day": 0.65},
   "ambientScale": 1,
   "lampPower": 9.8,
   "dayFill": 0.35
