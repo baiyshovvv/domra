@@ -8,6 +8,7 @@
   "bath4_sink": [37152, -575405, 37962, -574965, 765, 900],
   "bath4_unit": [35502, -576825, 36102, -576225, 0, 800]
  },
+ "people": {"child": [42362, -577655, 7]},
  "items": [
   {"room": 2, "type": "kitchen_tall", "at": [39900, -581640], "face": "N"},
   {"room": 2, "type": "kitchen_sink", "at": [40600, -581650], "face": "N"},
@@ -20,10 +21,10 @@
   {"room": 2, "type": "kitchen_wall", "at": [42500, -581775], "face": "N", "h0": 1450},
   {"room": 2, "type": "plant_small", "at": [42600, -581650], "face": "N", "h0": 940, "size": [220, 300, 220]},
   {"room": 2, "type": "dining_table", "at": [42312, -579500], "face": "E", "size": [1400, 750, 810]},
-  {"room": 2, "type": "dining_chair", "at": [41960, -579800], "face": "E"},
-  {"room": 2, "type": "dining_chair", "at": [41960, -579200], "face": "E"},
-  {"room": 2, "type": "dining_chair", "at": [42664, -579800], "face": "W"},
-  {"room": 2, "type": "dining_chair", "at": [42664, -579200], "face": "W"},
+  {"room": 2, "type": "dining_chair", "at": [41717, -579800], "face": "E"},
+  {"room": 2, "type": "dining_chair", "at": [41717, -579200], "face": "E"},
+  {"room": 2, "type": "dining_chair", "at": [42907, -579800], "face": "W"},
+  {"room": 2, "type": "dining_chair", "at": [42907, -579200], "face": "W"},
   {"room": 2, "type": "sofa", "at": [44600, -581475], "face": "N", "size": [2000, 800, 950]},
   {"room": 2, "type": "rug", "at": [44600, -580500], "face": "N", "size": [2000, 12, 1600]},
   {"room": 2, "type": "coffee_table", "at": [44600, -580450], "face": "N", "size": [1000, 380, 600]},

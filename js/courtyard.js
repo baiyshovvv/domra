@@ -259,7 +259,7 @@ export function createCourtyard(group,box){
  for(let i=0;i<4;i++){
   const a=Math.PI/4+i*Math.PI/2;benchPivot.position.set(cx+Math.cos(a)*benchR,0,cz+Math.sin(a)*benchR);benchPivot.rotation.y=-a-Math.PI/2;benchPivot.updateMatrix();
   const setPart=(target,index,x,y,z)=>{benchPart.position.set(x,y,z);benchPart.rotation.set(0,0,0);benchPart.scale.set(1,1,1);benchPart.updateMatrix();target.setMatrixAt(index,new THREE.Matrix4().multiplyMatrices(benchPivot.matrix,benchPart.matrix))};
-  setPart(benchSeats,i,0,.48,0);setPart(benchBacks,i,0,.8,.28);
+  setPart(benchSeats,i,0,.48,0);setPart(benchBacks,i,0,.8,-.28);
   setPart(benchLegs,i*2,-.75,.24,0);setPart(benchLegs,i*2+1,.75,.24,0);
  }
  add(benchSeats);add(benchBacks);add(benchLegs);

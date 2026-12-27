@@ -13,6 +13,11 @@ const FACADE_LAYERS=[['METALL-MED',-1],['METALL-ALUMINIJ',-2]];
 // white paint: the courtyard and street walls of the podium lost their copper bands. Copper triangles below 9 m
 // (model millimetres; the podium roof band starts at 8.9 m) go to a twin mesh whose copper is pulled forward instead.
 const PODIUM_COPPER_TOP=9000;
+// The source model has square holes cut through the copper belts of the lower storeys (the light inside of the wall showed
+// through them). The belts repeat every STOREY, so the damaged ones are drawn from a whole one above:
+// [foot of the damaged belt, foot of the whole belt], model millimetres.
+const STOREY=3600,BELT=1000,BELT_FOOT=12500;
+const MENDED=[[0,4],[1,4],[2,5],[3,4]].map(([bad,good])=>[BELT_FOOT+bad*STOREY,BELT_FOOT+good*STOREY]);
 
 export function createMaterials(nightWindows){
  const updatedMaterials=[];const materialCache=new Map();let enhanced=true;
@@ -34,7 +39,26 @@ export function createMaterials(nightWindows){
    obj.material=enhanced?(Array.isArray(old)?upgraded:upgraded[0]):old;
    if(!Array.isArray(old)&&(old.name||'').toUpperCase().includes('METALL-MED'))copperMeshes.push(obj);
   });
+  copperMeshes.forEach(mendBelts);
   copperMeshes.forEach(splitPodiumCopper);
+ }
+
+ function mendBelts(mesh){
+  const g=mesh.geometry,index=g.index,pos=g.attributes.position;if(!index)return;
+  const feet=[...new Set(MENDED.flat())],parts=new Map(feet.map(y=>[y,[]])),bad=new Set(MENDED.map(([y])=>y)),keep=[];
+  for(let i=0;i<index.count;i+=3){const t=[index.getX(i),index.getX(i+1),index.getX(i+2)],ys=t.map(v=>pos.getY(v));
+   const lo=Math.min(...ys),hi=Math.max(...ys),foot=feet.find(y=>lo>y-20&&hi<y+BELT+20);
+   if(foot!==undefined)parts.get(foot).push(...t);
+   if(!bad.has(foot))keep.push(...t);}
+  if(MENDED.some(([,good])=>!parts.get(good).length))return;   // another model: leave it as it is
+  const from=[],lift=[];   // the new vertices: which one is copied, and how far down
+  for(const [to,good] of MENDED){const at=new Map();
+   for(const v of parts.get(good)){if(!at.has(v)){at.set(v,pos.count+from.length);from.push(v);lift.push(to-good)}keep.push(at.get(v))}}
+  for(const key in g.attributes){const a=g.attributes[key],n=a.itemSize,out=new a.array.constructor((a.count+from.length)*n);
+   out.set(a.array.subarray(0,a.count*n));
+   from.forEach((v,i)=>{for(let k=0;k<n;k++)out[(a.count+i)*n+k]=a.array[v*n+k]+(key==='position'&&k===1?lift[i]:0)});
+   g.setAttribute(key,new THREE.BufferAttribute(out,n,a.normalized));}
+  g.setIndex(keep);
  }
 
  function splitPodiumCopper(mesh){

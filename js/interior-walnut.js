@@ -261,11 +261,16 @@ function sconceGlowTexture(){
 
 function materials(){
  const m=(color,rough=.8,metal=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,...extra});
- const wal=walnutTexture(),slat=slatWallTexture(),slate=slateTexture(),bouc=boucleTexture(),rugT=rugTexture(),artT=artCanvasTexture();
+ const wal=walnutTexture(),slat=slatWallTexture(),slate=slateTexture(),bouc=boucleTexture(),rugT=rugTexture(),artT=artCanvasTexture(),knit=knitTexture(),crease=creaseTexture();
  return {...kits.premium.materials(),
   fabric:m('#ffffff',.94,0,{map:bouc.map,bumpMap:bouc.bump,bumpScale:.007}),
   fabric2:m('#e3d8c9',.94,0,{bumpMap:bouc.bump,bumpScale:.006}),
   linen:m('#f6f2ea',.90),
+  bedLinen:m('#ddd5c7',.93,0,{map:crease.map,bumpMap:crease.bump,bumpScale:.05}),
+  bedSheet:m('#ebe6dc',.93,0,{map:crease.map,bumpMap:crease.bump,bumpScale:.03}),
+  bedThrow:m('#ffffff',.97,0,{map:knit.map,bumpMap:knit.bump,bumpScale:.05}),
+  velvetCopper:m('#8f5338',.8,0,{bumpMap:bouc.bump,bumpScale:.003}),
+  velvet:m('#24483b',.78,0,{bumpMap:bouc.bump,bumpScale:.003}),
   cushion:m('#a85635',.88,0,{bumpMap:bouc.bump,bumpScale:.006}),       // warm DOMRA copper-terracotta accent
   pillowGreen:m('#1e493c',.90,0,{bumpMap:bouc.bump,bumpScale:.006}),   // deep DOMRA forest-emerald accent
   pillowCopper:m('#ad5734',.88,0,{bumpMap:bouc.bump,bumpScale:.006}),  // warm DOMRA copper-terracotta pillow
@@ -336,6 +341,105 @@ function pillowGeo(w,h,d,x,y,z,rx=0,ry=0,rz=0){
  g.scale(1,1,.78);
  if(rx)g.rotateX(rx);if(ry)g.rotateY(ry);if(rz)g.rotateZ(rz);
  g.translate(x,y+h/2,z);return g;
+}
+
+// Bed textiles. Cotton: broad soft creases, height and a faint shade of the same creases (the baked light alone shows none).
+let creases=null;
+function creaseTexture(){
+ if(creases)return creases;
+ const S=512,rnd=mulberry(911),cv=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=S;return c}),[g,h]=cv.map(c=>c.getContext('2d'));
+ g.fillStyle='#ffffff';g.fillRect(0,0,S,S);h.fillStyle='#808080';h.fillRect(0,0,S,S);
+ const line=(k,col,w,x,y,a,l,b)=>{for(const ox of [-S,0,S])for(const oy of [-S,0,S]){k.strokeStyle=col;k.lineWidth=w;k.lineCap='round';k.beginPath();k.moveTo(x+ox,y+oy);
+  k.quadraticCurveTo(x+ox+Math.cos(a)*l/2-Math.sin(a)*b,y+oy+Math.sin(a)*l/2+Math.cos(a)*b,x+ox+Math.cos(a)*l,y+oy+Math.sin(a)*l);k.stroke()}};
+ for(let i=0;i<60;i++){
+  const x=rnd()*S,y=rnd()*S,a=rnd()*Math.PI,l=30+rnd()*110,b=(rnd()-.5)*60,w=26+rnd()*46;
+  for(let q=8;q>0;q--){line(h,'rgba(225,225,225,.04)',w*q/8,x,y,a,l,b);line(g,'rgba(108,102,94,.007)',w*q/8,x+w*.3,y+w*.3,a,l,b)}
+ }
+ const [map,bump]=cv.map(c=>{const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t});map.colorSpace=THREE.SRGBColorSpace;
+ return creases={map,bump};
+}
+// Chunky knit: rows of small V stitches (UVs in metres, one tile = 20 cm).
+function knitTexture(){
+ const S=256,n=12,q=S/n,c=document.createElement('canvas'),b=document.createElement('canvas');c.width=c.height=b.width=b.height=S;
+ const g=c.getContext('2d'),h=b.getContext('2d'),rnd=mulberry(37);
+ g.fillStyle='#87583f';g.fillRect(0,0,S,S);h.fillStyle='#303030';h.fillRect(0,0,S,S);
+ for(let y=-1;y<=n;y++)for(let x=0;x<n;x++)for(const s of [-1,1]){
+  const cx=(x+.5+s*.23)*q,cy=(y+.5)*q,t=rnd();
+  for(const [k,f] of [[g,`rgb(${156+t*12|0},${104+t*10|0},${76+t*8|0})`],[h,'#8c8c8c']]){k.save();k.translate(cx,cy);k.rotate(s*.5);k.fillStyle=f;k.beginPath();k.ellipse(0,0,q*.21,q*.6,0,0,7);k.fill();
+   k.fillStyle=k===g?'rgba(255,226,200,.12)':'rgba(235,235,235,.6)';k.beginPath();k.ellipse(0,0,q*.09,q*.42,0,0,7);k.fill();k.restore()}
+ }
+ const tex=(k,col)=>{const t=new THREE.CanvasTexture(k);if(col)t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);t.anisotropy=8;return t};
+ return {map:tex(c,true),bump:tex(b)};
+}
+function sheetGeo(nu,nv,at,uv){   // a cloth grid: at(u,v) -> [x,y,z], u and v from 0 to 1
+ const pos=[],tx=[],ix=[];
+ for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const u=i/nu,v=j/nv;pos.push(...at(u,v));tx.push(...uv(u,v))}
+ for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=j*(nu+1)+i,b=a+nu+1;ix.push(a,b,a+1,a+1,b,b+1)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(tx,2));g.setIndex(ix);g.computeVertexNormals();return g;
+}
+// Cloth over the mattress: flat on top, round over the edge, then hanging in folds that open toward the hem.
+// hw — half width, top — height of the top, drop — how far it hangs, z0..z1 — along the bed; foot — it also hangs at the foot.
+function drapeGeo(hw,top,drop,z0,z1,{lift=0,foot=0,quilt=0,nu=64,nv=56}={}){
+ const R=.055+lift,arc=R*Math.PI/2,half=hw-R+arc+drop,len=z1-z0,s=3.4,f=premiumLite?.5:1;
+ const fold=p=>.55*Math.sin(p*17+s)+.3*Math.sin(p*29+s*2.3)+.25*Math.sin(p*7.3+s*.7);
+ const bend=(t,h,R)=>t<h-R?[t,0]:t<h-R+arc?[h-R+R*Math.sin((t-h+R)/R),R*(1-Math.cos((t-h+R)/R))]:[h,R+(t-h+R-arc)];   // [outward, down]
+ return sheetGeo(Math.round(nu*f),Math.round(nv*f),(u,v)=>{
+  const a=(u*2-1)*half,sg=a<0?-1:1,l=v*(len+(foot?arc-R+foot:0));
+  const [ox,dx]=bend(Math.abs(a),hw,R),[oz,dz]=foot?bend(l,len,R):[l,0];
+  let x=sg*ox,z=z0+oz,down=Math.max(dx,dz);const hx=Math.max(0,dx-R)/.24,hz=foot?Math.max(0,dz-R)/foot:0;
+  x+=sg*hx*(.026+.024*fold(z+(sg>0?3:0)));z+=hz*(.026+.022*fold(x*1.1+9));
+  down+=hx*.016*Math.sin(z*9+s)+hz*.012*Math.sin(x*8+s);
+  // on top: the filling bulges, long soft waves run across
+  const flat=Math.max(0,1-down/R),e=Math.min(1,(hw-Math.abs(x))/.22);
+  const y=top+lift-down+flat*(e*.018+.007*Math.sin(x*5.1+z*3.7)+.006*Math.sin(x*9.7-z*6.1+2)+.004*Math.sin(z*17+x*5)
+   -(quilt?quilt*Math.pow(Math.max(Math.abs(Math.cos(x*Math.PI/.42)),Math.abs(Math.cos((z-z0)*Math.PI/.42))),14):0));
+  return [x,y,z];
+ },(u,v)=>[(u*2-1)*half,v*len]);
+}
+// A stuffed pillow: full in the middle, thin at the seam, corners drawn out. Stands on its lower edge at y, leans back by rx.
+function cushionGeo(w,h,d,x,y,z,rx=0,ry=0,rz=0,seed=1){
+ const n=premiumLite?8:18,sides=[];
+ for(const s of [1,-1]){
+  const g=sheetGeo(n,n,(u,v)=>{
+   const a=u*2-1,b=v*2-1,pinch=1-.07*(1-a*a)*b*b,pinchX=1-.07*(1-b*b)*a*a;
+   const full=Math.pow(Math.max(0,(1-a**4)*(1-b**4)),.52),dent=.10*Math.exp(-((a*a)/.05+((b-.75)**2)/.10)),wr=.05*Math.sin(a*8+b*5+seed*3)*Math.sin(b*7-a*3+seed);
+   return [a*w/2*pinchX,b*h/2*pinch-dent*h*.25*(1-Math.abs(b)*.2),s*d/2*full*(1-dent+wr)];
+  },(u,v)=>[u*w,v*h]);
+  if(s>0){const i=g.index.array;for(let k=0;k<i.length;k+=3){const t=i[k];i[k]=i[k+1];i[k+1]=t}g.computeVertexNormals()}
+  sides.push(g);
+ }
+ for(const g of sides){g.rotateZ(rz);g.translate(0,h/2,0);g.rotateX(rx);g.rotateY(ry);g.translate(x,y,z)}
+ return sides;
+}
+function bed(w,h,d,double){
+ const headD=.13,headH=Math.max(double?1.16:1.05,h),zb=-d/2+headD,top=.56,hw=w/2-.02,out=[];
+ out.push(aoQuad(w+.28,d+.26,.0115),
+  [rb(w-.16,.09,d-.20,0,.01,0,.008),'walnut'],
+  [rb(w-.09,.20,d-headD-.09,0,.10,headD/2-.045,.035),'fabric2'],
+  [rb(w-.07,.255,d-headD-.08,0,.30,headD/2-.04,.055),'bedSheet'],
+  [rb(w+.05,headH-.04,.045,0,.04,-d/2+.0225,.012),'walnut']);
+ // headboard: soft upright channels in a thin walnut frame
+ const nc=double?Math.round(w/.2):5,cw=(w+.01)/nc;
+ for(let i=0;i<nc;i++)out.push([rb(cw-.002,headH-.30,.10,-(w+.01)/2+cw*(i+.5),.24,-d/2+.08,.045),'fabric']);
+ // duvet, turned back below the pillows, and the throw across the foot
+ const z0=zb+(double?.94:.80),z1=d/2-.03;
+ out.push([drapeGeo(hw,top,.24,z0,z1,{foot:.22,quilt:.010}),'bedLinen'],
+  [drapeGeo(hw+.014,top,.20,z0-.03,z0+.27,{lift:.022,nv:12}),'bedSheet'],
+  [drapeGeo(hw+.022,top,.27,z1-.60,z1-.16,{lift:.022,nv:22}),'bedThrow']);
+ const put=(list,m)=>{for(const g of list)out.push([g,m])};
+ if(double){
+  const pw=Math.min(.68,w/2-.08),px=w/4-.02;
+  for(const s of [-1,1]){
+   put(cushionGeo(pw,.48,.19,s*px,top-.02,zb+.24,-.24,0,s*.02,s+2),'bedSheet');
+   put(cushionGeo(pw*.94,.42,.18,s*px*1.01,top-.02,zb+.43,-.34,s*-.05,s*-.03,s+5),'bedLinen');
+  }
+  for(const s of [-1,1])put(cushionGeo(.44,.42,.17,s*px*.72,top-.01,zb+.67,-.36,s*-.10,s*.05,s+8),'velvet');
+  put(cushionGeo(.54,.28,.17,0,top,zb+.86,-.36,.05,0,11),'velvetCopper');
+ }else{
+  put(cushionGeo(w*.74,.44,.19,0,top-.02,zb+.24,-.26,0,.02,3),'bedSheet');
+  put(cushionGeo(.42,.36,.15,.04,top-.01,zb+.48,-.38,-.08,.04,6),'velvet');
+ }
+ return out;
 }
 
 function pleatedCurtainGeo(w,h,d,waves,x0,z0){
@@ -738,43 +842,8 @@ const W={
    ...legs(w-.04,d-.04,seatH-.03,.05,.018,'walnut'),
   ];
  },
- bed_double(w,h,d){
-  // Luxury cream-boucle padded bed on dark-walnut plinth with DOMRA forest-green & copper-terracotta pillows + knit throw
-  const frameH=.30, matH=.24, headD=.13, headH=Math.max(1.06,h);
-  const out=[
-   aoQuad(w+.28,d+.26,.0115),
-   [rb(w-.04,.07,d-.06,0,.01,0,.010),'walnut'],
-   [rb(w,frameH-.06,d-.02,0,.07,0,.045),'fabric2'],
-   [rb(w+.04,headH,headD,0,.04,-d/2+headD/2,.065),'fabric'],
-   [rb(w-.08,matH,d-headD-.08,0,frameH-.02,headD/2,.055),'linen'],
-   [rb(w-.04,matH*.65,(d-headD)*.76,0,frameH+matH*.36,headD/2+.16,.065),'linen'],
-   // Folded copper-terracotta knit bed throw across foot of bed
-   [rb(w+.01,.055,.46,0,frameH+matH*.96,d/2-.34,.024),'pillowCopper'],
-   [rb(w+.02,.28,.045,0,frameH+matH*.40,d/2-.12,.020),'pillowCopper'],
-  ];
-  const pw=Math.min(.56,(w-.32)/2);
-  for(const s of [-1,1]){
-   const px=s*(w/4-.03);
-   out.push([pillowGeo(pw,.34,.15,px,frameH+matH-.02,-d/2+headD+.16,-.22,0,0),'linen']);
-   out.push([pillowGeo(pw*.80,.28,.12,px,frameH+matH-.01,-d/2+headD+.30,-.26,s*-.08,0),'pillowGreen']);
-   out.push([pillowGeo(pw*.68,.18,.11,px,frameH+matH-.01,-d/2+headD+.42,-.18,0,0),'pillowCopper']);
-  }
-  return out;
- },
- bed_single(w,h,d){
-  const frameH=.30, matH=.22, headD=.12, headH=Math.max(1.00,h);
-  return [
-   aoQuad(w+.22,d+.22,.0115),
-   [rb(w-.04,.07,d-.06,0,.01,0,.010),'walnut'],
-   [rb(w,frameH-.06,d-.02,0,.07,0,.040),'fabric2'],
-   [rb(w,headH,headD,0,.04,-d/2+headD/2,.055),'fabric'],
-   [rb(w-.06,matH,d-headD-.08,0,frameH-.02,headD/2,.050),'linen'],
-   [rb(w-.03,matH*.64,(d-headD)*.76,0,frameH+matH*.36,headD/2+.14,.055),'linen'],
-   [rb(w+.01,.050,.40,0,frameH+matH*.94,d/2-.30,.022),'pillowCopper'],
-   [pillowGeo(w*.66,.32,.14,0,frameH+matH-.02,-d/2+headD+.16,-.22,0,0),'linen'],
-   [pillowGeo(w*.52,.24,.11,0,frameH+matH-.01,-d/2+headD+.30,-.24,0,0),'pillowGreen'],
-  ];
- },
+ bed_double:(w,h,d)=>bed(w,h,d,true),
+ bed_single:(w,h,d)=>bed(w,h,d,false),
  nightstand(w,h,d){
   // Dark-walnut architectural bedside table with recessed plinth & brushed-copper drawer pulls
   return [

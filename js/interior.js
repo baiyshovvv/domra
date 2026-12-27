@@ -10,12 +10,13 @@ import {kits} from './interior-furniture.js';
 import './interior-walnut.js';   // registers kits.walnut
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {peopleInFlat} from './people.js';
 
 // Which layout an apartment uses is named by its `interior` field in data/floors/<T-FF>.json (identical apartments share one).
 
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
-export function createInterior({group,modelOffset,renderer,daylight}){
+export function createInterior({group,modelOffset,renderer,daylight,smallPictures=()=>false}){
  const root=new THREE.Group();root.name='interior';root.visible=false;group.add(root);
  let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null,evening=0;
  const loader=new GLTFLoader(),manifests=new Map(),kitMats=new Map();
@@ -73,6 +74,8 @@ export function createInterior({group,modelOffset,renderer,daylight}){
    const mesh=new THREE.Mesh(geo,mats.floorTile);mesh.name='interior-floorTile';mesh.receiveShadow=true;mesh.raycast=()=>{};root.add(mesh);   // a click goes through to the floor
   }
   loaded=Promise.all(models.map(({it,m,w,h,d})=>new Promise(done=>loadModel(dir,manifest[it.type],m,w,h,d,my,done))));
+  const people=peopleInFlat({layout,seed:id+Math.round(floorY),floorY,half:smallPictures(),place:it=>({p:toScene(it.at,floorY),turn:FACE[it.face]||0})}).then(list=>{if(my===token)root.add(...list)}).catch(e=>console.error('people',e));
+  loaded=Promise.all([loaded,people]);
   // Evening light: warm point lights, no shadows (cheap); intensity follows twilight and evening hours (after 18:00).
   const lightColor=finish?.ambientScale?0xffcf94:0xffd9a8,lightDist=finish?.ambientScale?8.5:7.5,lightDecay=finish?.ambientScale?1.8:2;
   for(const L of lightList){const l=new THREE.PointLight(lightColor,0,lightDist,lightDecay);l.position.copy(toScene(L.at,floorY+Math.min(L.h,clearMm-250)/1000));l.userData.power=L.power;root.add(l);lights.push(l)}
@@ -327,5 +330,5 @@ export function createInterior({group,modelOffset,renderer,daylight}){
   return new THREE.MeshStandardMaterial({map:t,roughness:.5});
  }
  return {show,clear,setNight,floorMaterial,finishMaterials,/** What stands in the flat, for walking around it (js/walk.js); rugs, shadows and curtains are walked through. */
-  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get evening(){return evening},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
+  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/^person|rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get evening(){return evening},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
 }

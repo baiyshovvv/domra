@@ -41,7 +41,7 @@ function gridFrame(tower){
 }
 export function planToScene(tower,u,v){const g=gridFrame(tower);return [g.x1+g.sx*u,g.zA+g.sz*v]}
 
-export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},hold:holdPicture=()=>{},onState=()=>{}}){
+export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},smallPictures,hold:holdPicture=()=>{},onState=()=>{}}){
  // `quiet`: a flat is being built ahead of time (stock), without the panel, the sign and the flights; `kept`: such a flat, put away.
  let quiet=false,kept=null,onBuilt=null;const hold=on=>{if(!quiet)holdPicture(on)};
  let state='off',tower=null,floor=null,apt=null,inside=false,hoverTower=null,hoverFloor=null;
@@ -788,7 +788,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   dissolve.run(()=>views.flyTo(eyePose(eye,controls.target.clone().sub(camera.position)),{view:'explorer',duration:0,guard:false}));
  }
  const typeName=t=>(touch()?t.replace(/\.?\s*КВ\./i,''):t).replace(/"([^"]+)"/,'«$1»');
- let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight});daylight?.onNight(setBaked);   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
+ let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight,smallPictures});daylight?.onNight(setBaked);   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
  function pickApartment(i){
   const a=floorData?.apartments[i];if(state!=='floor'&&state!=='apartment'||!a)return;
   if(!a.model){note=`3D-модель квартиры ${a.type.replace(/"([^"]+)"/,'«$1»')} готовится — пока доступен план этажа.`;

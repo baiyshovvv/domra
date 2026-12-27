@@ -12,6 +12,7 @@ import {createMountains} from './mountains.js';
 import {createOutskirts} from './outskirts.js';
 import {createStreetscape} from './streetscape.js';
 import {createCourtyard} from './courtyard.js';
+import {createPeople} from './people.js';
 import {createFacadeLights} from './facade-lights.js';
 import {createPodiumRoof} from './podium-roof.js';
 import {createMaterials} from './materials.js';
@@ -274,6 +275,8 @@ function loadBuilding(ready,progress,failed){
   ready(gltf);
  },progress,original);
 }
+// People outside (js/people.js) come with the building; on a slow line the site opens without waiting for them.
+const people=startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
 loadBuilding(gltf=>{
  const building=gltf.scene;building.name='domra-building';dequantize(building);
  const bbox=new THREE.Box3().setFromObject(building);const center=bbox.getCenter(new THREE.Vector3());const size=bbox.getSize(new THREE.Vector3());
@@ -308,7 +311,7 @@ loadBuilding(gltf=>{
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
- explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
+ explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
   onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
@@ -343,7 +346,7 @@ loadBuilding(gltf=>{
  };
  views.select('front',false);
  if(quality.name==='lite')show();
- else{loadingText.textContent='Готовим вид…';prepareLights(true).then(()=>{playOpening();show()})}
+ else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,4000))]).then(()=>prepareLights(true)).then(()=>{playOpening();show()})}
 },xhr=>{
  if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}
