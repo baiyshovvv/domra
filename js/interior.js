@@ -78,10 +78,10 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
   loaded=Promise.all([loaded,people]);
   // Evening light: warm point lights, no shadows (cheap); intensity follows twilight and evening hours (after 18:00).
   const lightColor=finish?.ambientScale?0xffcf94:0xffd9a8,lightDist=finish?.ambientScale?8.5:7.5,lightDecay=finish?.ambientScale?1.8:2;
-  for(const L of lightList){const l=new THREE.PointLight(lightColor,0,lightDist,lightDecay);l.position.copy(toScene(L.at,floorY+Math.min(L.h,clearMm-250)/1000));l.userData.power=L.power;root.add(l);lights.push(l)}
+  for(const L of lightList){const l=new THREE.PointLight(lightColor,0,lightDist,lightDecay);l.position.copy(toScene(L.at,floorY+Math.min(L.h,clearMm-250)/1000));l.userData.power=L.power;l.userData.room=true;root.add(l);lights.push(l)}
   // The number of lamps is part of every shader in the scene: two sizes for all apartments (9 and 14), not one per layout,
   // so moving between apartments does not rebuild them. The spare ones give no light.
-  for(let n=lightList.length;n<(lightList.length>9?14:9);n++){const l=new THREE.PointLight(0xffffff,1e-6,.01,2);l.position.copy(toScene([0,0],floorY-50));root.add(l)}
+  for(let n=lightList.length;n<(lightList.length>9?14:9);n++){const l=new THREE.PointLight(0xffffff,1e-6,.01,2);l.userData.room=true;l.position.copy(toScene([0,0],floorY-50));root.add(l)}
   current=id;root.visible=true;setNight(night,curHour);if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true;
  }
  let haloMat=null;

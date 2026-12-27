@@ -734,7 +734,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   if(on){
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
-   if(!interior.finish){lamp=new THREE.PointLight(0xffe7c8,lampPower(),16,2);lamp.position.set(c.x,floorTop(floor)+3,c.z);group.add(lamp)}   // a finished flat has its own lamps per room
+   if(!interior.finish){lamp=new THREE.PointLight(0xffe7c8,lampPower(),16,2);lamp.userData.room=true;lamp.position.set(c.x,floorTop(floor)+3,c.z);group.add(lamp)}   // a finished flat has its own lamps per room
    const {eye,look,down}=aptModel.userData.inside,e=objToScene(eye[0],eye[1],EYE),l=objToScene(look[0],look[1],EYE);
    const enter=()=>{
     camera.near=.1;insideLens();   // stops keep 15 cm from furniture; every centimetre here costs depth precision outside

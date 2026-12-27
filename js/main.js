@@ -212,7 +212,18 @@ dateInput.addEventListener('change',()=>{const d=parseDate(dateInput.value);if(d
 // Back to the visitor's current day, the one the page opens on.
 document.getElementById('date-today').addEventListener('click',()=>setDate(parseDate(isoDate(new Date()))));
 const playText=on=>(on?'Ⅱ':'▶\uFE0E')+(document.documentElement.classList.contains('is-touch')?'':on?' Стоп':' Авто');timePlay.textContent=playText(false);
-function chooseTime(hour){timeAuto=false;timePlay.textContent=playText(false);timePlay.setAttribute('aria-pressed','false');setHour(hour)}
+function chooseTime(hour){timeAuto=false;timePlay.textContent=playText(false);timePlay.setAttribute('aria-pressed','false');inFlat()?slideHour(hour):setHour(hour)}
+// The clock moving inside a flat: the shadows of the whole district and the sky in the reflections were drawn anew at every step
+// of the slider, and the picture stuttered. The shadows wait until the clock stands still («Авто» — once a second).
+const inFlat=()=>(document.body.dataset.explorer||'off')!=='off'&&!scrollTour?.touring;
+stage.setPlace(()=>{if(!inFlat()||!explorer)return '';const s=explorer.state;return s.state==='apartment'?JSON.stringify([s.tower,s.floor,s.apartment,s.inside]):''});
+let slideTimer=0,shadowsAt=0;
+function slideHour(hour){
+ const now=performance.now();if(!slideTimer)shadowsAt=now;
+ endOpening();home=null;daylight.cancelTween();showHour(hour);daylight.apply(currentHour,currentDate,{skyEvery:120});
+ if(timeAuto&&now-shadowsAt>1000)shadowsAt=now;else stage.holdShadows(true);
+ clearTimeout(slideTimer);slideTimer=setTimeout(()=>{slideTimer=0;stage.holdShadows(false);if(!opening&&home===null)daylight.apply(currentHour,currentDate)},200);
+}
 timeSlider.addEventListener('input',()=>chooseTime(timeSlider.value));
 timePlay.addEventListener('click',()=>{timeAuto=!timeAuto;timePlay.textContent=playText(timeAuto);timePlay.setAttribute('aria-pressed',String(timeAuto));});
 
@@ -428,7 +439,7 @@ function tick(now){
  if(!still&&!wasStill){watchFrameTime(now,dt);if(loaded&&now>introEnd)quality.watch(now,dt)}
  else if(still&&wasStill&&pause<40&&dt<1000)stillMs=stillMs*.8+dt*.2;   // a slow card redraws the sharp still picture less often
  wasStill=still;lastFrame=now;
- if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;setHour(h);lastSunUpdate=now}
+ if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;inFlat()?slideHour(h):setHour(h);lastSunUpdate=now}
  else if(!timeAuto)lastSunUpdate=now;
  if(courtyard)courtyard.update(now/1000);
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
@@ -444,6 +455,7 @@ function tick(now){
  }
  const calm=loaded&&!timeAuto&&now-lastMotion>(held?1500:250);
  if(calm!==still){still=calm;stillMs=0;resize()}
+ if(still&&now-lastActive>300)stage.warmStreet();
  stage.render();
 }
 // Haze starts beyond the towers however far the camera stands: from high over the city they must not fade to grey.

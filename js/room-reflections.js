@@ -26,7 +26,7 @@ export function createRoomReflections({renderer,scene}){
    return seen*mix(envMapIntensity,1.,.5)*gloss.x;
   }
   ${LOOKUP}`);
- let cube=null,pmrem=null,target=null,room=null,key='';
+ let cube=null,pmrem=null,target=null,room=null,key='',side=6;
 
  /** Materials of the flat that can mirror something. Before their shaders are built. */
  function patch(root){
@@ -40,10 +40,12 @@ export function createRoomReflections({renderer,scene}){
   }});
  }
  /** The room: point and box in the scene, or null. */
- function set(r){room=able?r:null;on.value=0;key='';if(room){at.value.copy(room.at);lo.value.copy(room.box.min);hi.value.copy(room.box.max)}}
- /** Draws the room again if the light is another one (`light` — any key of it). */
+ function set(r){room=able?r:null;on.value=0;key='';side=6;if(room){at.value.copy(room.at);lo.value.copy(room.box.min);hi.value.copy(room.box.max)}}
+ /** Draws the room again if the light is another one (`light` — any key of it): the first time at once, later one side of the
+  *  cube a frame with the old reflections still in place — all six together stopped the picture for 0.3 s. */
  function update(light){
-  if(!room||light===key)return;key=light;on.value=0;
+  if(!room||light===key&&side>5)return;if(light!==key){key=light;side=0}
+  const shown=on.value;on.value=0;
   // Six views are drawn on the canvas and copied into the cube: drawn into the cube itself they need other shaders (linear
   // colour, no film curve) — a second set for the whole scene, which stopped the page for 9 seconds on a first visit.
   if(!cube){cube=new THREE.CubeCamera(.1,3000,new THREE.WebGLCubeRenderTarget(SIZE));cube.coordinateSystem=renderer.coordinateSystem;cube.updateCoordinateSystem();pmrem=new THREE.PMREMGenerator(renderer)}
@@ -51,10 +53,11 @@ export function createRoomReflections({renderer,scene}){
   const auto=renderer.shadowMap.needsUpdate,box=cube.renderTarget,gl=renderer.getContext(),px=renderer.getPixelRatio(),view=renderer.getViewport(new THREE.Vector4());
   renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(box,0);renderer.setRenderTarget(null);   // the first call creates the cube
   renderer.setViewport(0,0,SIZE/px,SIZE/px);
-  cube.children.forEach((eye,i)=>{renderer.render(scene,eye);
+  do{const i=side;renderer.render(scene,cube.children[i]);
    renderer.state.activeTexture(gl.TEXTURE0);renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP,renderer.properties.get(box.texture).__webglTexture);
-   gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,0,0,0,0,0,SIZE,SIZE)});
+   gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,0,0,0,0,0,SIZE,SIZE)}while(++side<6&&!shown);
   renderer.setViewport(view);renderer.shadowMap.needsUpdate=auto;
+  if(side<6){on.value=shown;return}
   target=pmrem.fromCubemap(cube.renderTarget.texture,target);map.value=target.texture;on.value=1;
  }
  return {patch,set,update,show(v){on.value=v&&room&&key?1:0},get on(){return on.value>0},get light(){return key}};

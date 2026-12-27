@@ -29,7 +29,7 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
  const {scene,renderer,sun,hemi,fill}=stage;
  const nightListeners=[];
  let last=null,lastShadow=-Infinity,tween=null,shownHour=17;
- function apply(hour,date,{throttleShadow=false}={}){
+ function apply(hour,date,{throttleShadow=false,skyEvery=0}={}){
   shownHour=hour;setSeason(date);
   stage.setShadowThrottle(throttleShadow?150:0);
   const {elevation,azimuth}=solarPosition(date,hour);
@@ -58,7 +58,7 @@ export function createDaylight({stage,landscape,mountains,nightWindows,sky,host}
   scene.background=null;
   const dateKey=date.toDateString();
   sky.render(dateKey,hour,elevation,skyColor,fogColor);
-  stage.updateEnvironment(dateKey,hour,sunDirection(elevation,azimuth),skyColor,fogColor,sunColor);
+  stage.updateEnvironment(dateKey,hour,sunDirection(elevation,azimuth),skyColor,fogColor,sunColor,skyEvery);
   const now=performance.now();
   if(!throttleShadow||now-lastShadow>=150){renderer.shadowMap.needsUpdate=true;lastShadow=now}
   last={elevation,azimuth};

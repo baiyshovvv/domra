@@ -32,9 +32,11 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  // sunDir is the real sun direction in scene axes; its glow is placed at the matching
  // equirectangular position so glass reflections show the sun where it really is.
  const pmrem=new THREE.PMREMGenerator(renderer);let environmentTarget=null,lastEnvironmentBucket='';
- function updateEnvironment(dateKey,hour,sunDir,skyColor,horizonColor,sunColor){
+ let environmentAt=0;
+ function updateEnvironment(dateKey,hour,sunDir,skyColor,horizonColor,sunColor,every=0){   // every — at most once in so many ms
   skyDome.update(sunDir,skyColor,horizonColor,sunColor);   // cheap: uniforms only
-  const bucket=dateKey+'|'+Math.floor(hour*30);if(bucket===lastEnvironmentBucket)return;lastEnvironmentBucket=bucket;
+  const bucket=dateKey+'|'+Math.floor(hour*30);if(bucket===lastEnvironmentBucket)return;
+  const now=performance.now();if(now-environmentAt<every)return;environmentAt=now;lastEnvironmentBucket=bucket;
   // Sky-like and bright: the upper half is a light version of the sky (glass reflects a pale
   // blue-white sky as on the renders), soft cloud patches break it up, and the ground half
   // is a darker, warmer copy of the horizon colour so it follows the time of day.
@@ -149,7 +151,34 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  function cullLights(all=false){
   const now=performance.now();
   if(now-lightsAt>1000){localLights.length=0;scene.traverse(o=>{if(o.isPointLight||o.isSpotLight)localLights.push(o)});lightsAt=now}
-  for(const l of localLights)l.visible=all||(forceLights??l.intensity>0);
+  const at=!all&&forceLights===null&&place(),lit=streetLit(),wait=at&&ready.has(at+!lit)&&!ready.has(at+lit);   // the street lamps wait for warmStreet
+  for(const l of localLights)l.visible=all||(wait&&!l.userData.room?!lit:forceLights??l.intensity>0);
+ }
+ // In an open flat the clock passes dusk: the street lamps make other shaders of everything in sight, and the picture stopped
+ // for 2 s under the moving slider. So the state that is not on yet is drawn ahead, a few materials at a time into one pixel,
+ // while the picture stands still (js/main.js calls this before such a frame); until then the lamps keep the state they have.
+ // `place` — which flat, from inside or from above ('' — none open); `ready` — places with the state of the street lamps (true,
+ // false) that have their shaders. Lamps of the rooms (userData.room) burn at any hour.
+ let place=()=>'',readyTarget=null,queue=null,queueAt='';const ready=new Set(),streetLit=()=>localLights.some(l=>!l.userData.room&&l.intensity>0);
+ function warmStreet(){
+  const at=place();if(!at||held||forceLights!==null||ready.has(at+true)===ready.has(at+false))return;
+  if(queueAt!==at){queue=null;queueAt=at}
+  const next=!ready.has(at+true),sm=renderer.shadowMap,due=sm.needsUpdate,was=localLights.map(l=>l.visible),t=performance.now();
+  if(!queue){queue=new Map();scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material))if(m.visible){if(!queue.has(m))queue.set(m,[]);queue.get(m).push(o)}})}
+  const all=[];scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material))if(m.visible)all.push(m)});
+  const target=readyTarget,clip=on=>{if(target){target.scissorTest=on;on?target.scissor.set(0,0,1,1):target.scissor.set(0,0,target.width,target.height)}else{renderer.setScissorTest(on);if(on)renderer.setScissor(0,0,1,1)}};
+  for(const l of localLights)if(!l.userData.room)l.visible=next;
+  for(const m of all)m.visible=false;
+  try{
+   clip(true);renderer.setRenderTarget(target);
+   for(const [m,objects] of queue){
+    queue.delete(m);sm.needsUpdate=false;const culled=objects.filter(o=>o.frustumCulled);
+    for(const o of culled)o.frustumCulled=false;m.visible=true;   // also what stands behind the viewer
+    try{renderer.render(scene,camera)}finally{m.visible=false;for(const o of culled)o.frustumCulled=true}
+    if(performance.now()-t>12)break;
+   }
+  }finally{renderer.setRenderTarget(null);clip(false);for(const m of all)m.visible=true;localLights.forEach((l,i)=>l.visible=was[i]);sm.needsUpdate=due}
+  if(!queue.size){queue=null;ready.add(at+next)}
  }
  async function warmLights(){
   lightsAt=-1e9;cullLights(true);
@@ -189,7 +218,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  async function prepare(target=null){
   try{
-   lightsAt=-1e9;cullLights();
+   lightsAt=-1e9;readyTarget=target;queue=null;const at=place();ready.delete(at+true);ready.delete(at+false);cullLights();const lit=forceLights??streetLit();
    // compile() does not know a material's clipping planes: it takes the count left by the last drawn object, and built the
    // wrong shaders for the whole building. So: one group per kind of clipping, each after a one-triangle draw that sets it.
    const groups=new Map();
@@ -203,7 +232,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
    }
    renderer.setRenderTarget(null);
    await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,15000))]);
-   await firstDraws(target);
+   await firstDraws(target);if(at)ready.add(at+lit);
   }catch(e){renderer.setRenderTarget(null);console.warn('shader warm-up',e)}
  }
  function setShadowMapSize(n,city=n){
@@ -233,5 +262,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,warmStreet,setPlace(f){place=f},get streetReady(){const at=place();return ready.has(at+true)&&ready.has(at+false)},forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }
