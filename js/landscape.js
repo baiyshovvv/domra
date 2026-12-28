@@ -184,5 +184,5 @@ export function createLandscape(visualGroup){
   }
  }
 
- return {groundMaterial,roadMat,lampBulbs,eveningLights,facadeLights,createFacadeLights};
+ return {lamps:lampZ.map(z=>[37.31,5.38,z,1]),groundMaterial,roadMat,lampBulbs,eveningLights,facadeLights,createFacadeLights};
 }

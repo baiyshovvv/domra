@@ -7,6 +7,8 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {createSkyDome} from './sky.js';
 import {createCityShadow} from './city-light.js';
+import {createLamps} from './lamps.js';
+import {createGlow} from './glow.js';
 import './lite-shaders.js';
 
 export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js and no MSAA, for the whole visit
@@ -143,47 +145,10 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  let override=null;   // a pass that draws the frame itself (the Explorer's focus mode, js/focus.js); returns false when off
  function setRenderOverride(f){override=f;}
- // Local lights (street, facade, courtyard, apartment lamps) are 0 by day, yet every pixel of every lit material still
- // loops over them: hiding the ones that are off took the facade view from 79 to 51 ms per frame (docs/PERF-AUDIT.md).
- // Hiding changes the light count, so the shaders for both states are compiled ahead (`warmLights`).
- // `forceLights`: true or false holds one of the two states whatever the hour (the opening flight, js/main.js), null — by intensity.
- const localLights=[];let lightsAt=-1e9,forceLights=null;
- function cullLights(all=false){
-  const now=performance.now();
-  if(now-lightsAt>1000){localLights.length=0;scene.traverse(o=>{if(o.isPointLight||o.isSpotLight)localLights.push(o)});lightsAt=now}
-  const at=!all&&forceLights===null&&place(),lit=streetLit(),wait=at&&ready.has(at+!lit)&&!ready.has(at+lit);   // the street lamps wait for warmStreet
-  for(const l of localLights)l.visible=all||(wait&&!l.userData.room?!lit:forceLights??l.intensity>0);
- }
- // In an open flat the clock passes dusk: the street lamps make other shaders of everything in sight, and the picture stopped
- // for 2 s under the moving slider. So the state that is not on yet is drawn ahead, a few materials at a time into one pixel,
- // while the picture stands still (js/main.js calls this before such a frame); until then the lamps keep the state they have.
- // `place` — which flat, from inside or from above ('' — none open); `ready` — places with the state of the street lamps (true,
- // false) that have their shaders. Lamps of the rooms (userData.room) burn at any hour.
- let place=()=>'',readyTarget=null,queue=null,queueAt='';const ready=new Set(),streetLit=()=>localLights.some(l=>!l.userData.room&&l.intensity>0);
- function warmStreet(){
-  const at=place();if(!at||held||forceLights!==null||ready.has(at+true)===ready.has(at+false))return;
-  if(queueAt!==at){queue=null;queueAt=at}
-  const next=!ready.has(at+true),sm=renderer.shadowMap,due=sm.needsUpdate,was=localLights.map(l=>l.visible),t=performance.now();
-  if(!queue){queue=new Map();scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material))if(m.visible){if(!queue.has(m))queue.set(m,[]);queue.get(m).push(o)}})}
-  const all=[];scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material))if(m.visible)all.push(m)});
-  const target=readyTarget,clip=on=>{if(target){target.scissorTest=on;on?target.scissor.set(0,0,1,1):target.scissor.set(0,0,target.width,target.height)}else{renderer.setScissorTest(on);if(on)renderer.setScissor(0,0,1,1)}};
-  for(const l of localLights)if(!l.userData.room)l.visible=next;
-  for(const m of all)m.visible=false;
-  try{
-   clip(true);renderer.setRenderTarget(target);
-   for(const [m,objects] of queue){
-    queue.delete(m);sm.needsUpdate=false;const culled=objects.filter(o=>o.frustumCulled);
-    for(const o of culled)o.frustumCulled=false;m.visible=true;   // also what stands behind the viewer
-    try{renderer.render(scene,camera)}finally{m.visible=false;for(const o of culled)o.frustumCulled=true}
-    if(performance.now()-t>12)break;
-   }
-  }finally{renderer.setRenderTarget(null);clip(false);for(const m of all)m.visible=true;localLights.forEach((l,i)=>l.visible=was[i]);sm.needsUpdate=due}
-  if(!queue.size){queue=null;ready.add(at+next)}
- }
+ const glow=createGlow(renderer);
+ const fillLamps=createLamps(scene);   // the same number of lamps at any hour and in any flat (js/lamps.js)
  async function warmLights(){
-  lightsAt=-1e9;cullLights(true);
-  try{await renderer.compileAsync(scene,camera)}catch{}
-  cullLights();
+  fillLamps();try{await renderer.compileAsync(scene,camera)}catch{}
  }
  // The graphics card finishes a material only at its first draw (≈0.1 s each on a first visit, seconds for the scene). A few
  // materials at a time, waiting for the card in between, so the page and the loading sign keep moving. It draws one pixel
@@ -218,7 +183,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  async function prepare(target=null){
   try{
-   lightsAt=-1e9;readyTarget=target;queue=null;const at=place();ready.delete(at+true);ready.delete(at+false);cullLights();const lit=forceLights??streetLit();
+   fillLamps();
    // compile() does not know a material's clipping planes: it takes the count left by the last drawn object, and built the
    // wrong shaders for the whole building. So: one group per kind of clipping, each after a one-triangle draw that sets it.
    const groups=new Map();
@@ -232,7 +197,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
    }
    renderer.setRenderTarget(null);
    await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,15000))]);
-   await firstDraws(target);if(at)ready.add(at+lit);
+   await firstDraws(target);
   }catch(e){renderer.setRenderTarget(null);console.warn('shader warm-up',e)}
  }
  function setShadowMapSize(n,city=n){
@@ -245,8 +210,8 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  function render(){
   if(held)return;
-  updateShadows();cullLights();
-  if(!aoEnabled){if(!override?.(scene,camera))renderer.render(scene,camera);closeAlpha();return;}
+  updateShadows();fillLamps();
+  if(!aoEnabled){if(!override?.(scene,camera))renderer.render(scene,camera);glow.draw();closeAlpha();return;}
   if(!post){post=createPost();const s=renderer.getSize(new THREE.Vector2());setSize(s.x,s.y);if(!shadowBox.isEmpty())setAOClipBox(shadowBox);}
   const depth=post.composer.readBuffer.depthTexture;
   post.gtao.gtaoMaterial.uniforms.tDepth.value=depth;post.gtao.pdMaterial.uniforms.tDepth.value=depth;
@@ -262,5 +227,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,warmStreet,setPlace(f){place=f},get streetReady(){const at=place();return ready.has(at+true)&&ready.has(at+false)},forceLights(on){forceLights=on;lightsAt=-1e9},hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }

@@ -12,6 +12,7 @@ import {createTrees} from './trees.js';
 import {groundLayer,asphaltTextures} from './detail-noise.js';
 import {onSeason,snowOn} from './season.js';
 import {createCars} from './cars.js';
+import {wetGround} from './evening.js';
 import {onSteps,PLANTERS} from './building-base.js';
 
 // u runs along the facade, v away from it. Cross-section (m from the facade line).
@@ -80,7 +81,7 @@ export function createStreetscape(group,landscape){
  }
  const asp=asphaltTextures();
  const mats={
-  asphalt:groundLayer(new THREE.MeshStandardMaterial({map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92}),4),
+  asphalt:groundLayer(wetGround(new THREE.MeshStandardMaterial({map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92})),4),
   kerb:new THREE.MeshStandardMaterial({color:0xcfc8bc,roughness:.85}),
   soil:snowOn(new THREE.MeshStandardMaterial({color:0x4a4a3c,roughness:1}),{cover:.95,scale:3}),
   paint:groundLayer(new THREE.MeshStandardMaterial({color:0xcac5bb,roughness:.88}),5)
@@ -118,5 +119,5 @@ export function createStreetscape(group,landscape){
  pole.castShadow=head.castShadow=true;root.add(pole,head,lens);
  createTrees(root,trees);
  createCars(root,cars,8080);
- return {root,cars,stats:{cars:cars.length,lamps:lamps.length,hedge:hedge.length}};
+ return {root,cars,lamps:lamps.map(([x,z,dx,dz])=>{const d=Math.hypot(dx,dz)||1;return [x+dx/d*.62,6.85,z+dz/d*.62,1]}),stats:{cars:cars.length,lamps:lamps.length,hedge:hedge.length}};
 }

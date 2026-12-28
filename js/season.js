@@ -10,12 +10,12 @@ const AUTUMN=[0,0,0,0,0,0,0,0,.15,.85,1,1];
 const SPRING=[0,0,.6,1,.2,0,0,0,0,0,0,0];   // fresh light green, every third tree in blossom
 const SNOW  =[1,.85,.1,0,0,0,0,0,0,0,.15,.8];
 
-export const season={leaf:{value:1},autumn:{value:0},spring:{value:0},snow:{value:0}};
+export const season={leaf:{value:1},autumn:{value:0},spring:{value:0},snow:{value:0},date:null};
 const listeners=[];let shown='';
 /** fn(season) runs now and whenever the date changes the season. */
 export function onSeason(fn){listeners.push(fn);fn(season)}
 export function setSeason(date){
- const key=date.toDateString();if(key===shown)return;shown=key;
+ const key=date.toDateString();if(key===shown)return;shown=key;season.date=date;
  const m=date.getMonth(),t=(date.getDate()-15)/30,n=t<0?(m+11)%12:(m+1)%12,w=Math.abs(t),at=table=>table[m]*(1-w)+table[n]*w;
  season.leaf.value=at(LEAF);season.autumn.value=at(AUTUMN);season.spring.value=at(SPRING);season.snow.value=at(SNOW);
  for(const fn of listeners)fn(season);

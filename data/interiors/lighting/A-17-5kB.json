@@ -1,6 +1,7 @@
 {
  "_note": "Вечерний свет A-17-5kB по образцу B-17-5kA. Файл ведущего (Claude).",
  "finish": {
+  "reflections": {"at": [12550, -601450], "box": [9350, -604650, 15850, -598250]},
   "walls": "#f6f5f2",
   "wallFinish": "silk-plaster",
   "ceiling": "#faf9f7",

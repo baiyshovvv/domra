@@ -15,13 +15,13 @@ export function createRoomReflections({renderer,scene}){
  const chunk=THREE.ShaderChunk.envmap_physical_pars_fragment,able=chunk.includes(LOOKUP);
  // Inside the box the mirrored ray is followed to the wall it meets, so a window shows where it stands (box projection).
  const patched='uniform float roomOn;uniform sampler2D roomMap;uniform vec3 roomAt,roomLo,roomHi;uniform vec2 roomGloss;\n'+chunk.replace(LOOKUP,`if(roomOn>.5){
-   vec2 gloss=vec2(1.);
+   vec2 gloss=vec2(1.);float soft=0.;
    vec3 rp=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
    if(all(greaterThan(rp,roomLo-.05))&&all(lessThan(rp,roomHi+.05))){
     vec3 far=max((roomHi-rp)/reflectVec,(roomLo-rp)/reflectVec);
     reflectVec=normalize(rp+reflectVec*max(min(far.x,min(far.y,far.z)),.05)-roomAt);gloss=roomGloss;
-   }
-   vec3 seen=pow(textureCubeUV(roomMap,reflectVec,roughness*gloss.y).rgb,vec3(2.2));   // drawn as for the screen: back to light
+   }else if(roughness<.12)soft=.34;   // a mirror in another room: only the light, not the living room
+   vec3 seen=pow(textureCubeUV(roomMap,reflectVec,max(roughness*gloss.y,soft)).rgb,vec3(2.2));   // drawn as for the screen: back to light
    seen*=1.25/(1.12-min(seen,vec3(.96)))*.8;
    return seen*mix(envMapIntensity,1.,.5)*gloss.x;
   }
@@ -50,13 +50,14 @@ export function createRoomReflections({renderer,scene}){
   // colour, no film curve) — a second set for the whole scene, which stopped the page for 9 seconds on a first visit.
   if(!cube){cube=new THREE.CubeCamera(.1,3000,new THREE.WebGLCubeRenderTarget(SIZE));cube.coordinateSystem=renderer.coordinateSystem;cube.updateCoordinateSystem();pmrem=new THREE.PMREMGenerator(renderer)}
   cube.position.copy(room.at);cube.updateMatrixWorld(true);
+  const people=[];scene.traverseVisible(o=>{if(o.name.startsWith('person'))people.push(o)});for(const p of people)p.visible=false;   // one of them may stand right at the point
   const auto=renderer.shadowMap.needsUpdate,box=cube.renderTarget,gl=renderer.getContext(),px=renderer.getPixelRatio(),view=renderer.getViewport(new THREE.Vector4());
   renderer.shadowMap.needsUpdate=false;renderer.setRenderTarget(box,0);renderer.setRenderTarget(null);   // the first call creates the cube
   renderer.setViewport(0,0,SIZE/px,SIZE/px);
   do{const i=side;renderer.render(scene,cube.children[i]);
    renderer.state.activeTexture(gl.TEXTURE0);renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP,renderer.properties.get(box.texture).__webglTexture);
    gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,0,0,0,0,0,SIZE,SIZE)}while(++side<6&&!shown);
-  renderer.setViewport(view);renderer.shadowMap.needsUpdate=auto;
+  renderer.setViewport(view);renderer.shadowMap.needsUpdate=auto;for(const p of people)p.visible=true;
   if(side<6){on.value=shown;return}
   target=pmrem.fromCubemap(cube.renderTarget.texture,target);map.value=target.texture;on.value=1;
  }

@@ -380,6 +380,7 @@ export function createPodiumRoof(group,modelBox){
  // Small leaf-card trees (same technique as the courtyard trees).
  const PER_TREE=110,GREEN=[0x56784a,0x6a8a55,0x4b6a43,0x7d9a62,0x88a066];
  const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.075,1,7),new THREE.MeshStandardMaterial({color:0x6b5a4d,roughness:1}),Math.max(1,trees.length*4));
+ wood.name='terrace-wood';
  const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),softCutout(seasonLeaves(new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),{twig:2.4})),Math.max(1,trees.length*PER_TREE));
  const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),Math.max(1,trees.length));
  const up=new THREE.Vector3(0,1,0),s0=new THREE.Vector3(),s1=new THREE.Vector3();let wi=0,li=0;

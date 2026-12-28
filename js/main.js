@@ -11,6 +11,8 @@ import {createSurroundings} from './surroundings.js';
 import {createMountains} from './mountains.js';
 import {createOutskirts} from './outskirts.js';
 import {createStreetscape} from './streetscape.js';
+import {createEveningLights} from './evening.js';
+import {createSnowfall,createNewYear} from './winter.js';
 import {createCourtyard} from './courtyard.js';
 import {createPeople} from './people.js';
 import {createFacadeLights} from './facade-lights.js';
@@ -58,6 +60,10 @@ const materials=createMaterials(nightWindows);
 const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host});
 // Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
 const surroundings=createSurroundings(visualGroup);outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
+// Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
+daylight.onNight(createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]).setNight);
+const snowfall=createSnowfall(scene,renderer,startTier()==='lite'?0:startTier()==='mobile'?1800:4600),newYear=createNewYear(visualGroup,renderer);
+let dusk=0;daylight.onNight(k=>{dusk=k});
 const setTreeCells=districtTreeCells(surroundings.meshes);
 // ── Title of the current view (left bottom). Facts come from data/apartment-types.json (sheets of ГП.АР.pdf).
 const caption=document.getElementById('caption'),captionTitle=document.getElementById('caption-title'),captionFacts=document.getElementById('caption-facts');
@@ -116,19 +122,12 @@ const buildSign=document.createElement('div');buildSign.className='apt-loader';b
 let opening=null,home=null;   // home: the hour the clock is about to return to
 function endOpening(){
  if(!opening)return false;
- clearTimeout(opening.timer);opening=null;stopBuilding();
- if(dayReady)stage.forceLights(null);else settleLights();
+ clearTimeout(opening.timer);opening=null;
  document.body.classList.remove('is-opening');introEnd=performance.now()+3000;return true;
 }
-// Both states of the local lights (js/scene.js) are different shaders: the flight keeps the lamps' one from its first frame,
-// the daytime one is built while the picture stands still. Otherwise the picture stopped for seconds on a first visit.
-// A touch puts the building off until the next quiet moment.
-let dayReady=false,building=null;
-async function prepareLights(on){
- const job=building={};if(!on)coverPicture();stage.forceLights(on);stage.hold(true);await stage.prepare();
- if(building!==job)return;
- building=null;stage.hold(false);uncoverPicture();if(!on)dayReady=true;
-}
+// The shaders of the first view, built behind the loading screen. The lamps need no others at dusk (js/lamps.js).
+let dayReady=false;
+async function prepareLights(){stage.hold(true);await stage.prepare();stage.hold(false);dayReady=true}
 // Building draws single pixels into the picture and leaves the rest of it empty: a copy of the last frame lies over it meanwhile
 // (z-index as the 3D canvas has: without it the copy lay underneath, and the page jumped between the stops of the walk).
 let cover=null;
@@ -142,42 +141,28 @@ function uncoverPicture(){
  const old=cover;cover=null;if(!old)return;
  stage.render();requestAnimationFrame(()=>requestAnimationFrame(()=>old.remove()));   // once the live picture is on the screen
 }
-function stopBuilding(){if(building){building=null;stage.hold(false);stage.forceLights(true);uncoverPicture()}}
-function settleLights(){
- stage.forceLights(true);
- const timer=setInterval(()=>{
-  const flat=(document.body.dataset.explorer||'off')!=='off';   // the Explorer builds its own shaders
-  if(preparing||scrollTour?.touring)return;
-  if(dayReady||flat){clearInterval(timer);stage.forceLights(null)}
-  else if(!building&&still&&performance.now()-lastActive>1500)prepareLights(false);
- },300);
-}
-addEventListener('pointerdown',stopBuilding,{capture:true});
 // ── The walk ahead of time (js/scroll-tour.js rehearse): once the page has stood still after the opening, its stops, the flat
 // and its evening are drawn behind a copy of the picture, so the walk itself never waits. A touch, the wheel or a key puts it
 // off until the next quiet moment. Asked for by the button (`now`), it starts at once.
-// The local lights of each step are held (js/scene.js forceLights): lamps lighting one by one would rebuild the shaders on the
-// way. From above the flat keeps its faint daytime lamps, as in the Explorer.
-const WALK_LIGHTS={none:false,above:null,inside:true};
 let preparing=null;
 function prepareWalk(now=false){
  if(preparing)return preparing.done;
- if(now){stopBuilding();setHour(home??currentHour);if(views.activeView==='front')views.select('front',false)}
+ if(now){setHour(home??currentHour);if(views.activeView==='front')views.select('front',false)}
  const job=preparing={done:null,restore:null},alive=()=>preparing===job,position=camera.position.clone(),target=controls.target.clone();
- coverPicture();stage.forceLights(WALK_LIGHTS.none);daylight.apply(START_HOUR,currentDate);stage.hold(true);
+ coverPicture();daylight.apply(START_HOUR,currentDate);stage.hold(true);
  job.restore=()=>{
-  preparing=null;explorer.unstock();daylight.apply(currentHour,currentDate);stage.forceLights(dayReady?null:true);
+  preparing=null;explorer.unstock();daylight.apply(currentHour,currentDate);
   camera.position.copy(position);controls.target.copy(target);controls.update();camera.updateMatrixWorld();showIndoor(false);
   lastSunUpdate=performance.now();stage.hold(false);uncoverPicture();
  };
- const frame=()=>{stage.hold(false);stage.render();stage.hold(true);dayReady=true};
+ const frame=()=>{stage.hold(false);stage.render();stage.hold(true)};
  return job.done=scrollTour.rehearse({alive,frame,prepare:()=>stage.prepare(),
-  light:step=>{stage.forceLights(WALK_LIGHTS[step]);daylight.apply(step==='inside'?blueHour():START_HOUR,currentDate)},indoor:()=>showIndoor(true)})
+  light:step=>{daylight.apply(step==='inside'?blueHour():START_HOUR,currentDate)},indoor:()=>showIndoor(true)})
   .catch(e=>{console.error('walk',e);return false}).then(ok=>{if(alive())job.restore();else ok=false;return ok});
 }
 for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-start'))preparing?.restore()},{capture:true,passive:true});
 setInterval(()=>{
- if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||building||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening)return;
+ if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening)return;
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
 },500);
@@ -193,8 +178,7 @@ function playOpening(){
   if(opening!==job)return;
   document.body.classList.remove('is-opening');
   if(status!=='end'||job.at!==1){back();return}
-  const wait=performance.now()+4000;
-  prepareLights(false).then(()=>{if(opening===job){stage.forceLights(true);job.timer=setTimeout(back,Math.max(0,wait-performance.now()))}});
+  job.timer=setTimeout(back,4000);
  });
 }
 renderer.domElement.addEventListener('pointerdown',()=>opening?.back());
@@ -216,7 +200,6 @@ function chooseTime(hour){timeAuto=false;timePlay.textContent=playText(false);ti
 // The clock moving inside a flat: the shadows of the whole district and the sky in the reflections were drawn anew at every step
 // of the slider, and the picture stuttered. The shadows wait until the clock stands still («Авто» — once a second).
 const inFlat=()=>(document.body.dataset.explorer||'off')!=='off'&&!scrollTour?.touring;
-stage.setPlace(()=>{if(!inFlat()||!explorer)return '';const s=explorer.state;return s.state==='apartment'?JSON.stringify([s.tower,s.floor,s.apartment,s.inside]):''});
 let slideTimer=0,shadowsAt=0;
 function slideHour(hour){
  const now=performance.now();if(!slideTimer)shadowsAt=now;
@@ -240,6 +223,7 @@ function applyQuality(){
  mountains.setMobile(quality.touch);
  setTreeShape(scene,false);setTreeCells(quality.touch);setTreeShape(scene,quality.name==='lite');   // the cells copy the full shape
  kits.premium.lite=quality.phone;   // lighter furniture geometry (Codex P4), applied to the next apartment shown
+stage.glow.setOn(quality.name!=='lite');
 stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity({lite:.2,mobile:.45,tablet:.7}[quality.name]||1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
 }
 function resize(){
@@ -318,9 +302,9 @@ loadBuilding(gltf=>{
   renderer.shadowMap.needsUpdate=true;
  };
  landscape.createFacadeLights(modelBox);
- courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
+ const before=visualGroup.children.length;courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
  daylight.onNight(createFacadeLights().setNight);
- daylight.onNight(createPodiumRoof(visualGroup,modelBox).setNight);
+ daylight.onNight(createPodiumRoof(visualGroup,modelBox).setNight);newYear.dress([street.root,...visualGroup.children.slice(before)]);
  setHour(currentHour);
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);
@@ -328,7 +312,7 @@ loadBuilding(gltf=>{
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
   onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
- showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();   // shaders for both light states (local lights off by day, on at night)
+ showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
   duskHour:blueHour,
   onTitle:(title,i,text='')=>{
@@ -340,31 +324,30 @@ loadBuilding(gltf=>{
  // The walk goes from START_HOUR to the blue hour in the flat, whatever the hour was, and gives that hour back.
  let hourBefore=START_HOUR;
  scrollTour=createScrollTour({views,camera,controls,explorer,quality,makeReady:()=>prepareWalk(true),
-  onStart:()=>{hourBefore=home??currentHour;if(timeAuto)timePlay.click();setHour(START_HOUR);stage.forceLights(WALK_LIGHTS.none)},
+  onStart:()=>{hourBefore=home??currentHour;if(timeAuto)timePlay.click();setHour(START_HOUR)},
   onFlat:step=>{
-   stage.forceLights(WALK_LIGHTS[step]);
    if(step==='inside')daylight.tweenTo(blueHour(),currentDate,h=>{showHour(h);lastMotion=performance.now()},2600);else setHour(START_HOUR);
   },
-  onEnd:()=>{setHour(hourBefore);stage.forceLights(null)},
-  onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore);stage.forceLights(null)}});   // back to the hour before the walk, unless another was chosen
+  onEnd:()=>{setHour(hourBefore)},
+  onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore)}});   // back to the hour before the walk, unless another was chosen
  // «Стадии строительства»: a mode of its own, loaded by its button (js/construction.js). Nothing of it exists before that,
  // and leaving it gives back the building, the yard, the hour and the view.
  document.getElementById('build-start').addEventListener('click',async()=>{
   if(buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
   buildOpening=true;buildSign.classList.add('is-on');   // from the press on: the walk must not get ready while the files load
-  stopBuilding();preparing?.restore();const hour=home??currentHour;endOpening();if(timeAuto)timePlay.click();
+  preparing?.restore();const hour=home??currentHour;endOpening();if(timeAuto)timePlay.click();
   try{
    buildLoading??=import('./construction.js').then(({createConstruction})=>createConstruction({stage,views,camera,controls,host,building,visualGroup,quality,
     makeReady:async show=>{
      coverPicture();stage.hold(true);buildSign.classList.add('is-on');await new Promise(r=>setTimeout(r,60));
-     try{setHour(BUILD_HOUR);stage.forceLights(false);showBuildingShade(false);show();await stage.prepare()}
+     try{setHour(BUILD_HOUR);showBuildingShade(false);show();await stage.prepare()}
      finally{buildSign.classList.remove('is-on');stage.hold(false);requestAnimationFrame(()=>uncoverPicture())}
     },
-    onStart:()=>{hourBuild=hour},
-    onEnd:()=>{showBuildingShade(true);setHour(hourBuild);stage.forceLights(dayReady?null:true);views.select('front',false);stage.refreshShadows();lastMotion=performance.now()},
+    onStart:()=>{hourBuild=hour;newYear.show(false)},
+    onEnd:()=>{newYear.show(true);showBuildingShade(true);setHour(hourBuild);views.select('front',false);stage.refreshShadows();lastMotion=performance.now()},
     onShadow:city=>stage.refreshShadows(city)}));
    construction=await buildLoading;if(!scrollTour?.touring&&!scrollTour?.starting&&explorer.state.state==='off'){preparing?.restore();await construction.start()}
-  }catch(e){console.error('construction',e);buildLoading=null;showBuildingShade(true);setHour(hour);stage.forceLights(dayReady?null:true)}
+  }catch(e){console.error('construction',e);buildLoading=null;showBuildingShade(true);setHour(hour)}
   finally{buildOpening=false;buildSign.classList.remove('is-on')}
  });
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
@@ -380,7 +363,7 @@ loadBuilding(gltf=>{
  };
  views.select('front',false);
  if(quality.name==='lite')show();
- else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,4000))]).then(()=>prepareLights(true)).then(()=>{playOpening();show()})}
+ else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,4000))]).then(()=>prepareLights()).then(()=>{playOpening();show()})}
 },xhr=>{
  if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}
@@ -428,7 +411,7 @@ for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=
 const EASE=controls.dampingFactor;
 function tick(now){
  requestAnimationFrame(tick);
- if(document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;
+ if(!loaded||document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;   // before the building is in, the loading screen covers all: drawing under it stopped the page for 2 s while shaders were built
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
  const touch=quality.touch,rest=now-lastActive;
  const long=rest>10000&&views.activeView!=='courtyard';
@@ -442,6 +425,7 @@ function tick(now){
  if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;inFlat()?slideHour(h):setHour(h);lastSunUpdate=now}
  else if(!timeAuto)lastSunUpdate=now;
  if(courtyard)courtyard.update(now/1000);
+ {const inside=!!explorer?.state.inside;stage.glow.set(inside?Math.max(dusk,explorer.evening):dusk,inside);snowfall.update(now/1000,inside)}
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
  scrollTour?.update(now,dt);if(scrollTour?.moving)lastMotion=now;   // full rate from the first step of the camera
  construction?.update(now,dt);if(construction?.moving)lastMotion=now;
@@ -455,7 +439,6 @@ function tick(now){
  }
  const calm=loaded&&!timeAuto&&now-lastMotion>(held?1500:250);
  if(calm!==still){still=calm;stillMs=0;resize()}
- if(still&&now-lastActive>300)stage.warmStreet();
  stage.render();
 }
 // Haze starts beyond the towers however far the camera stands: from high over the city they must not fade to grey.

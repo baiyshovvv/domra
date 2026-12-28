@@ -5,6 +5,7 @@ import data from './surroundings-data.js';
 import {createTrees} from './trees.js';
 import {createCars} from './cars.js';
 import {groundLayer} from './detail-noise.js';
+import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
@@ -165,7 +166,8 @@ export function createSurroundings(group){
  const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x54575a,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4]];
  for(const [buffer,color,name,layer] of roadSpecs){
   if(!buffer.position.length)continue;
-  const mesh=meshFrom(buffer,groundLayer(worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide})),layer));
+  const surface=worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide}));if(buffer===carriage)wetGround(surface);
+  const mesh=meshFrom(buffer,groundLayer(surface,layer));
   mesh.name=name;group.add(mesh);meshes.push(mesh);
  }
  // Trees from the map: scattered inside the OSM woods and Atatürk park (data.greens, tools/surroundings/build.py) and in
@@ -206,10 +208,25 @@ export function createSurroundings(group){
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;
   if(tr()<.6)plant({x,z,kind:'deciduous',height:6+tr()*6});
  }
+ // Street lamps every 32 m, on one side of small streets and in turn on both sides of the avenues (js/evening.js).
+ const lamps=[];
+ for(const road of data.roads){
+  const type=road.t.highway;if(!['primary','secondary','tertiary','residential'].includes(type))continue;
+  const half=(WIDTH[type]??7)/2,walk=type==='primary'||type==='secondary'?3:1.5;let left=10,n=0;
+  for(let i=1;i<road.p.length;i++){
+   const [ax,az]=road.p[i-1],[bx,bz]=road.p[i],L=Math.hypot(bx-ax,bz-az);if(L<1)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
+   for(;left<L;left+=32,n++){
+    const side=type!=='residential'&&n%2?-1:1,x=ax+ux*left-uz*(half+.8)*side,z=az+uz*left+ux*(half+.8)*side;
+    if(inSite(x,z,0)||streetEdgeClearance(x,z)<.8-walk-.2||nearHouse(x,z,.5)||lamps.some(l=>Math.hypot(l.x-x,l.z-z)<16))continue;
+    lamps.push({x,z,dx:uz*side,dz:-ux*side});
+   }
+   left-=L;
+  }
+ }
  const treeStats=createTrees(group,treeList);meshes.push(...treeStats.meshes);
  if(cars.length)meshes.push(...createCars(group,cars,4711));
  const triangles=meshes.reduce((n,m)=>n+m.geometry.getAttribute('position').count/3,0);
- const stats={meshes,farTrees,drawCalls:meshes.length,triangles,
+ const stats={meshes,farTrees,lamps,drawCalls:meshes.length,triangles,
   buildings:data.buildings.length-skippedForSite,skippedForSite,
   setNight(strength){cityNight.value=Math.max(0,Math.min(1,strength))}};
  stats.setNight(0);
