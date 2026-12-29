@@ -255,29 +255,24 @@ new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).ob
 
 // ── Model loading
 const collectInto=set=>o=>{if(o.isMesh)[].concat(o.material).forEach(m=>set.add(m))};
-// Local static servers may serve gzip as a file or decode Content-Encoding themselves.
+// The packed copy (an exact copy of the .opt.glb) is asked for by index.html, before this code arrives: it used to start 1–3 s
+// later. Local servers may serve gzip as a file or decode Content-Encoding themselves.
 function loadBuilding(built,progress,failed){
- const ready=gltf=>{arrived=true;people=callPeople();early.then(()=>built(gltf)).catch(failed)};   // not both at once
- const loader=createLoader();
+ const ready=gltf=>{arrived=true;callPeople();early.then(()=>built(gltf)).catch(failed)};   // not both at once
+ const loader=createLoader(),started=window.domraBuilding;
  const original=()=>loader.load(MODEL_URL,ready,progress,failed);
- if(!quality.phone||modelParam||!BUILDING_OPT||typeof DecompressionStream==='undefined'){
-  original();return;
- }
- new THREE.FileLoader().setResponseType('arraybuffer').load(MODEL_URL+'.gz',async bytes=>{
-  let gltf;
-  try{
-   if(new Uint8Array(bytes)[0]===0x1f){
-    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    bytes=await new Response(stream).arrayBuffer();
-   }
-   gltf=await loader.parseAsync(bytes,'./');
-  }catch{original();return}
-  ready(gltf);
- },progress,original);
+ if(!started){original();return}
+ (async()=>{
+  const r=await started;if(!r?.ok)throw 0;
+  const total=+r.headers.get('content-length')||0,parts=[],reader=r.body.getReader();
+  for(let loaded=0;;){const {done,value}=await reader.read();if(done)break;parts.push(value);loaded+=value.length;progress({loaded,total})}
+  const file=new Blob(parts),packed=new Uint8Array(await file.slice(0,1).arrayBuffer())[0]===0x1f;
+  const bytes=await (packed?new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))):file).arrayBuffer();
+  return loader.parseAsync(bytes,'./');
+ })().then(ready,original);
 }
 // People outside (js/people.js): 4 MB of figures and pictures. They start after the building, not beside it: on a slow line they took
-// nearly half of its speed. The site opens without waiting for them.
-let people=Promise.resolve();
+// nearly half of its speed. The site opens without waiting for them: whoever is late walks in after the picture is there.
 const callPeople=()=>startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch,()=>dayReady).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
 function shadeNear(){const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
 // Streets, houses, trees and mountains get their shaders while the building is on its way: on a usual line that costs no time
@@ -371,11 +366,11 @@ loadBuilding(gltf=>{
  const show=()=>{
   renderer.shadowMap.needsUpdate=true;viewButtons.forEach(b=>b.disabled=false);
   status.textContent=CAPTIONS.front[1];
-  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',450);
+  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',750);
  };
  views.select('front',false);
  if(quality.name==='lite')show();
- else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,800))]).then(()=>prepareLights()).then(()=>{playOpening();show()})}
+ else{loadingText.textContent='Готовим вид…';prepareLights().then(()=>{playOpening();show()})}
 },xhr=>{
  if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}

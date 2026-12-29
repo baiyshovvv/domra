@@ -192,7 +192,7 @@ export function createPodiumRoof(group,modelBox){
  add(new THREE.Mesh(strip,stripMat),false).renderOrder=2;
 
  // ── Instanced boxes: planters, furniture, pavilion coping and pergola frames share one mesh.
- const MAX_BOX=1050,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08}),MAX_BOX);
+ const MAX_BOX=1400,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08}),MAX_BOX);
  let bn=0;const frame=new THREE.Object3D(),part=new THREE.Object3D(),m4=new THREE.Matrix4();
  // Box in a local frame: centre (x,y,z) relative to frame, size, colour, optional tilt about x.
  const putBox=(x,y,z,sx,sy,sz,color,tilt=0)=>{if(bn>=MAX_BOX)return;
@@ -250,13 +250,13 @@ export function createPodiumRoof(group,modelBox){
  band(X0+off,Z0+off+4.2,X0+off,box.max.z,Math.PI/2);          // west parapet, along +z
 
  // ── Pergolas: architectural graphite frame, warm timber slat soffit, 4-sided warm LED perimeter (#ffcf87).
- const ALU=0x34383b,TIMBER=0xb27c44,COPPER=0xa86b49;
+ const ALU=0x34383b,FRAME=0xa3a7a9,TIMBER=0xa9794a,COPPER=0xa86b49;
  function pergola(cx,cz,lx,lz,h=2.8){
   if(!free(cx,cz,.6))return;
   setFrame(cx,DT,cz,0);const hx=lx/2,hz=lz/2,p=.14,bh=.24;
-  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])putBox(sx*(hx-p/2),h/2,sz*(hz-p/2),p,h,p,ALU);
-  putBox(0,h+bh/2,-hz+p/2,lx,bh,p,ALU);putBox(0,h+bh/2,hz-p/2,lx,bh,p,ALU);
-  putBox(-hx+p/2,h+bh/2,0,p,bh,lz-2*p,ALU);putBox(hx-p/2,h+bh/2,0,p,bh,lz-2*p,ALU);
+  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])putBox(sx*(hx-p/2),h/2,sz*(hz-p/2),p,h,p,FRAME);
+  putBox(0,h+bh/2,-hz+p/2,lx,bh,p,FRAME);putBox(0,h+bh/2,hz-p/2,lx,bh,p,FRAME);
+  putBox(-hx+p/2,h+bh/2,0,p,bh,lz-2*p,FRAME);putBox(hx-p/2,h+bh/2,0,p,bh,lz-2*p,FRAME);
   const n=Math.floor((lx-2*p)/.22);
   for(let i=0;i<n;i++)putBox(-hx+p+.1+i*(lx-2*p-.2)/(n-1),h+bh-.07,0,.13,.1,lz-2*p,TIMBER);
   // Warm LED strips tucked cleanly under all 4 perimeter beams.
@@ -304,14 +304,27 @@ export function createPodiumRoof(group,modelBox){
  }
  function coffeeTable(x,z,yaw,lx=1.4,lz=.8){setFrame(x,DT,z,yaw);putBox(0,.2,0,lx,.36,lz,TEAK);putBox(0,.43,0,lx*.42,.1,lz*.5,0x9b9890);putBox(0,.5,0,lx*.36,.06,lz*.4,0x55704a);putShadow(x,DT,z,lx+.32,lz+.32,yaw)}
  function diningSet(x,z,yaw,seats=3){setFrame(x,DT,z,yaw);const L=seats*.72;
-  putBox(0,.74,0,L,.05,.95,TEAK);putBox(-L/2+.25,.36,0,.08,.72,.8,TEAK);putBox(L/2-.25,.36,0,.08,.72,.8,TEAK);
-  for(let i=0;i<seats;i++)for(const s of [-1,1]){const cx=-L/2+.36+i*.72,cz=s*.78;
-   putBox(cx,.45,cz,.48,.05,.48,TEAK);putBox(cx,.74,cz+s*.22,.48,.5,.05,TEAK);putBox(cx-.2,.22,cz,.04,.44,.44,TEAK);putBox(cx+.2,.22,cz,.04,.44,.44,TEAK);}
-  for(const s of [-1,1]){putBox(s*(L/2+.55),.45,0,.48,.05,.48,TEAK);putBox(s*(L/2+.77),.74,0,.05,.5,.48,TEAK)}
+  // Light oak, chairs with armrests, slatted backs and dark cushions, a runner and greenery on the table (render-09).
+  const OAK=0xb98d5f,SEAT=0x3b4247;
+  for(let i=0;i<6;i++)putBox(0,.74,-.4+i*.16,L,.04,.15,OAK);
+  for(const a of [-1,1]){for(const b of [-1,1])putBox(a*(L/2-.12),.36,b*.38,.08,.72,.08,OAK);putBox(a*(L/2-.12),.68,0,.06,.08,.7,OAK)}
+  putBox(0,.765,0,L*.8,.008,.3,0xd9d2c4);putBox(0,.82,0,.34,.11,.2,0x8f8a80);putBox(0,.91,0,.3,.1,.17,0x55704a);
+  for(let i=0;i<seats;i++)for(const s of [-1,1])putBox(-L/2+.36+i*.72,.772,s*.33,.26,.012,.26,0xe9e5dc);
+  // A chair at (cx,cz) with its back towards (bx,bz).
+  const chair=(cx,cz,bx,bz)=>{const at=(a,b)=>[cx+bx*a+bz*b,cz+bz*a+bx*b],w=(a,b)=>[Math.abs(bx)*a+Math.abs(bz)*b,Math.abs(bz)*a+Math.abs(bx)*b];
+   const box=(a,b,y,da,h,db,c)=>{const [x,z]=at(a,b),[sx,sz]=w(da,db);putBox(x,y,z,sx,h,sz,c)};
+   for(const b of [-.23,.23]){box(-.21,b,.32,.04,.64,.04,OAK);box(.23,b,.43,.04,.86,.04,OAK);box(0,b,.65,.48,.035,.05,OAK)}
+   box(0,0,.42,.46,.04,.44,OAK);box(-.01,0,.465,.43,.06,.41,SEAT);for(const y of [.62,.72,.82])box(.23,0,y,.025,.06,.44,OAK)};
+  for(let i=0;i<seats;i++)for(const s of [-1,1])chair(-L/2+.36+i*.72,s*.72,0,s);
+  for(const s of [-1,1])chair(s*(L/2+.45),0,s,0);
   putShadow(x,DT,z,L+1.4,2.2,yaw);
  }
- function lounger(x,z,yaw,base=DT){setFrame(x,base,z,yaw);putBox(0,.17,.2,.7,.12,1.5,TEAK);putBox(0,.26,.2,.64,.06,1.44,CUSHION);putBox(0,.45,-.75,.64,.07,.7,CUSHION,-.75);
-  for(const s of [-1,1])putBox(s*.3,.06,.2,.05,.12,1.4,TEAK);putShadow(x,base,z,1.0,2.2,yaw)}
+ function lounger(x,z,yaw,base=DT){setFrame(x,base,z,yaw);
+  // Teak frame on legs, a thick mattress in three parts, a raised back and a small green pillow.
+  for(const s of [-1,1]){putBox(s*.33,.26,.1,.05,.09,1.9,TEAK);for(const l of [-.75,.95])putBox(s*.33,.11,l,.06,.22,.06,TEAK)}
+  putBox(0,.26,1.02,.66,.08,.05,TEAK);
+  for(const l of [.02,.51])putBox(0,.33,l+.16,.62,.1,.475,CUSHION);
+  putBox(0,.53,-.42,.62,.1,.78,CUSHION,.6);putBox(0,.47,-.47,.66,.035,.82,TEAK,.6);putBox(0,.76,-.6,.4,.1,.2,PILLOW_GREEN,.6);putShadow(x,base,z,1.0,2.2,yaw)}
 
  // Deck A: lounge under the larger pergola; Deck B: dining; Deck C: second lounge and sun loungers.
  const [dA,dB,dC]=decks;

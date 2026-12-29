@@ -117,7 +117,7 @@ export function createOutskirts(parent,groundMaterial){
   const dir=Math.round(a/(Math.PI/2))*Math.PI/2+Math.PI/2,n=1+Math.floor(rand()*5);
   for(let q=0;q<n;q++)trees.push([x+Math.cos(dir)*q*6.5+(rand()-.5)*3,z+Math.sin(dir)*q*6.5+(rand()-.5)*3,2.6+rand()*2.8]);
  }
- const leafMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
+ const leafMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,alphaToCoverage:true,blending:THREE.NoBlending});   // as softCutout in js/season.js
  // Leaves let light through: the shaded side of a crown is dark green, never black.
  leafMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mix(2.7,1.1,cityNight);')
    // Clumps of leaves: light and dark spots, so a crown is not one smooth ball
@@ -128,7 +128,14 @@ export function createOutskirts(parent,groundMaterial){
  float cl=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),ch=lH(floor(vTreeAt));
  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(2.3,1.45,.25),vec3(2.1,.75,.2),ch*ch)*cl,uAutumn*uLeaf*(.7+.3*ch));
  diffuseColor.rgb=mix(vec3(1.12,1.,.9)*cl*1.2,diffuseColor.rgb,uLeaf);
- if(lN(vLeaf*3.1)*.6+lN(vLeaf*8.7)*.4<.47*(1.-uLeaf))discard;`);
+ float gap=lN(vLeaf*3.1)*.6+lN(vLeaf*8.7)*.4,cut=.47*(1.-uLeaf);
+ #ifdef SHADOWMAP_TYPE_BASIC
+ if(gap<cut)discard;
+ #else
+ // Bare crowns: a soft haze, thinner at the edge and ever more even with the distance. Hard holes glittered as white dots.
+ if(cut>.001){float w=.07+lp*.9,hole=mix(smoothstep(cut-w,cut+w,gap),.62,smoothstep(.15,.8,lp));
+  diffuseColor.a=mix(1.,hole*smoothstep(.0,.62,abs(dot(normalize(vNormal),normalize(vViewPosition)))),min(1.,cut*4.));if(diffuseColor.a<.06)discard;}
+ #endif`);
   sh.uniforms.cityNight=cityNight;sh.uniforms.uLeaf=season.leaf;sh.uniforms.uAutumn=season.autumn;sh.fragmentShader=`varying vec3 vLeaf;varying vec3 vTreeAt;uniform float cityNight,uLeaf,uAutumn;
 float lH(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 float lN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);

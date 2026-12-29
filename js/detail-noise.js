@@ -67,14 +67,14 @@ export function asphaltTextures(){
  const S=512;let s=8191;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
  const mc=document.createElement('canvas');mc.width=mc.height=S;const mg=mc.getContext('2d');
  const rc=document.createElement('canvas');rc.width=rc.height=S;const rg=rc.getContext('2d');
- mg.fillStyle='#4a4e52';mg.fillRect(0,0,S,S);
+ mg.fillStyle='#575552';mg.fillRect(0,0,S,S);
  rg.fillStyle='#e2e2e2';rg.fillRect(0,0,S,S);
  for(let i=0;i<36;i++){
   const x=r()*S,y=r()*S,rad=30+r()*80,dark=r()<.5;
   // Soft-edged and wrapped round the tile: hard discs showed as a pattern of circles on the driveway.
   for(const dx of [-S,0,S])for(const dy of [-S,0,S]){
    const X=x+dx,Y=y+dy;if(X+rad<0||X-rad>S||Y+rad<0||Y-rad>S)continue;
-   const gr=mg.createRadialGradient(X,Y,0,X,Y,rad),c=dark?'32,35,38':'104,108,112';
+   const gr=mg.createRadialGradient(X,Y,0,X,Y,rad),c=dark?'36,35,33':'112,109,104';
    gr.addColorStop(0,`rgba(${c},.09)`);gr.addColorStop(1,`rgba(${c},0)`);mg.fillStyle=gr;mg.fillRect(X-rad,Y-rad,2*rad,2*rad);
   }
   rg.fillStyle=dark?'rgba(216,216,216,0.22)':'rgba(242,242,242,0.22)';
@@ -82,7 +82,7 @@ export function asphaltTextures(){
  }
  for(let i=0;i<7500;i++){
   const x=r()*S,y=r()*S,sz=1+r()*1.8,v=54+Math.floor(r()*46),rv=217+Math.floor(r()*26);
-  mg.fillStyle=`rgb(${v},${v+1},${v+3})`;mg.fillRect(x,y,sz,sz);
+  mg.fillStyle=`rgb(${v+2},${v+1},${v-1})`;mg.fillRect(x,y,sz,sz);
   rg.fillStyle=`rgb(${rv},${rv},${rv})`;rg.fillRect(x,y,sz,sz);
  }
  const map=new THREE.CanvasTexture(mc);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(.16,.16);map.anisotropy=4;

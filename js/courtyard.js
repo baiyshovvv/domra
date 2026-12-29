@@ -61,11 +61,7 @@ function epdmTextures(baseHex,speckleA,speckleB,seed=19){
  const rc=document.createElement('canvas');rc.width=rc.height=S;const rg=rc.getContext('2d');
  mg.fillStyle=baseHex;mg.fillRect(0,0,S,S);
  rg.fillStyle='#ececec';rg.fillRect(0,0,S,S);
- for(let i=0;i<24;i++){
-  mg.fillStyle=r()<.5?'rgba(255,244,232,0.04)':'rgba(40,26,18,0.05)';
-  mg.beginPath();mg.arc(r()*S,r()*S,25+r()*65,0,Math.PI*2);mg.fill();
- }
- for(let i=0;i<7000;i++){
+ for(let i=0;i<9000;i++){
   const x=r()*S,y=r()*S,sz=1.2+r()*1.8,rv=224+Math.floor(r()*24);
   mg.fillStyle=r()<.5?speckleA:speckleB;mg.fillRect(x,y,sz,sz);
   rg.fillStyle=`rgb(${rv},${rv},${rv})`;rg.fillRect(x,y,sz,sz);
@@ -252,31 +248,59 @@ export function createCourtyard(group,box){
  const wood=new THREE.MeshStandardMaterial({color:0xa9805d,roughness:.75});
  const darkMetal=new THREE.MeshStandardMaterial({color:0x353b3a,metalness:.6,roughness:.4});
  const benchR=3.7;
- const benchSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.12,.6),wood,4);
- const benchBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.5,.08),wood,4);
- const benchLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.08,.46,.5),darkMetal,8);
+ // Timber slats on a dark frame with armrests (render-15). Each part: [x, y, z, sx, sy, sz, tilt].
+ const SLATS=[...[-.23,-.115,0,.115,.23].map(z=>[0,.52,z,1.8,.04,.09,0]),...[0,1,2,3].map(i=>[0,.64+i*.115,-.29-i*.03,1.8,.09,.035,-.25])];
+ const FRAME=[-.78,.78].flatMap(x=>[[x,.25,.24,.05,.5,.05,0],[x,.25,-.24,.05,.5,.05,0],[x,.48,0,.05,.04,.56,0],[x,.8,-.345,.05,.62,.04,-.25],[x,.74,-.04,.05,.035,.56,0],[x,.62,.22,.05,.24,.04,0]]);
+ const unit=new THREE.BoxGeometry(1,1,1),benchWood=new THREE.InstancedMesh(unit,wood,4*SLATS.length),benchFrame=new THREE.InstancedMesh(unit,darkMetal,4*FRAME.length);
  const benchPivot=new THREE.Object3D(),benchPart=new THREE.Object3D();
  for(let i=0;i<4;i++){
   const a=Math.PI/4+i*Math.PI/2;benchPivot.position.set(cx+Math.cos(a)*benchR,0,cz+Math.sin(a)*benchR);benchPivot.rotation.y=-a-Math.PI/2;benchPivot.updateMatrix();
-  const setPart=(target,index,x,y,z)=>{benchPart.position.set(x,y,z);benchPart.rotation.set(0,0,0);benchPart.scale.set(1,1,1);benchPart.updateMatrix();target.setMatrixAt(index,new THREE.Matrix4().multiplyMatrices(benchPivot.matrix,benchPart.matrix))};
-  setPart(benchSeats,i,0,.48,0);setPart(benchBacks,i,0,.8,-.28);
-  setPart(benchLegs,i*2,-.75,.24,0);setPart(benchLegs,i*2+1,.75,.24,0);
+  for(const [mesh,parts] of [[benchWood,SLATS],[benchFrame,FRAME]])parts.forEach(([x,y,z,sx,sy,sz,tilt],j)=>{
+   benchPart.position.set(x,y,z);benchPart.rotation.set(tilt,0,0);benchPart.scale.set(sx,sy,sz);benchPart.updateMatrix();
+   mesh.setMatrixAt(i*parts.length+j,new THREE.Matrix4().multiplyMatrices(benchPivot.matrix,benchPart.matrix))});
  }
- add(benchSeats);add(benchBacks);add(benchLegs);
+ add(benchWood);add(benchFrame);
 
  // ── Playgrounds (ГП-5, item 4): EPDM rubber granule coating in warm sand with yellow-green fields (render-10).
  const epdmMain=epdmTextures('#c39468','rgba(222,188,162,0.34)','rgba(92,54,40,0.30)',19);
- const epdmSpot=epdmTextures('#a9aa62','rgba(176,196,158,0.30)','rgba(58,74,48,0.28)',37);
+ const epdmSpot=epdmTextures('#dcdad2','rgba(255,255,255,0.30)','rgba(70,66,56,0.24)',37);epdmSpot.map.repeat.set(1,1);epdmSpot.roughnessMap.repeat.set(1,1);
  const rubber=new THREE.MeshStandardMaterial({map:epdmMain.map,roughnessMap:epdmMain.roughnessMap,roughness:.95});
- const rubber2=new THREE.MeshStandardMaterial({map:epdmSpot.map,roughnessMap:epdmSpot.roughnessMap,roughness:.95});
+ const rubber2=groundLayer(new THREE.MeshStandardMaterial({vertexColors:true,map:epdmSpot.map,roughnessMap:epdmSpot.roughnessMap,roughness:.95}),6);
  const pads=[[4.6,17.1,15.2,34.5],[15.5,4.5,31.8,12.8]].map(([w0,n0,w1,n1])=>{const [x,z]=at(w0,n0);return [x,z,dw(w1-w0),dn(n1-n0)]});
  const rubberPads=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.08,1),rubber,pads.length);
  pads.forEach(([x,z,w,d],i)=>{dummy.rotation.set(0,0,0);dummy.position.set(x+w/2,.06,z+d/2);dummy.scale.set(w,1,d);dummy.updateMatrix();rubberPads.setMatrixAt(i,dummy.matrix)});
  add(rubberPads,false);
  const [px,pz]=at(9.9,26.5);
- const softSpots=new THREE.InstancedMesh(new THREE.CircleGeometry(1,40),rubber2,3);
- [[px+2.2,pz+3.6,2.2],[px-2.2,pz-5.4,1.6],[...at(22.8,7.8),2.3]].forEach(([x,z,r],i)=>{dummy.position.set(x,.105,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(r,r,1);dummy.updateMatrix();softSpots.setMatrixAt(i,dummy.matrix)});
- add(softSpots,false);
+ // Flowing fields of yellow-green, pale sand and terracotta in the rubber, cut by the edges of the pads (render-10).
+ {
+  const FIELD={green:0xa2a35c,pale:0xe2cf9a,terra:0xb0603f},[p0,p1]=pads,[sx,sz]=at(22.8,7.8);
+  const fields=[   // [pad, colour, points of a closed curve, x and z as shares of the pad]
+   [p0,'pale',[[-.1,.02],[.45,.06],[.62,.24],[.42,.40],[.16,.46],[-.1,.38]]],
+   [p0,'green',[[-.1,.06],[.36,.09],[.50,.24],[.33,.35],[.10,.40],[-.1,.33]]],
+   [p0,'pale',[[1.1,.44],[.72,.47],[.44,.60],[.50,.80],[.78,.93],[1.1,.92]]],
+   [p0,'green',[[1.1,.49],[.77,.52],[.55,.63],[.60,.77],[.82,.87],[1.1,.86]]],
+   [p0,'terra',[[-.1,.70],[.14,.68],[.27,.80],[.20,.95],[.08,1.1],[-.1,1.1]]],
+   [p1,'pale',[[-.1,.52],[.10,.50],[.22,.66],[.24,.86],[.14,1.1],[-.1,1.1]]],
+   [p1,'pale',[[.30,.12],[.46,-.1],[.66,.06],[.68,.52],[.55,.86],[.36,.72]]],
+   [p1,'green',[[.34,.18],[.47,.02],[.62,.12],[.63,.50],[.53,.75],[.39,.64]]],
+   [p1,'terra',[[.80,-.1],[.78,.16],[.88,.32],[1.1,.34],[1.1,-.1]]]
+  ];
+  const position=[],color=[],uv=[],tone=new THREE.Color();
+  for(const [[x,z,w,d],name,curve] of fields){
+   const line=new THREE.CatmullRomCurve3(curve.map(([u,v])=>new THREE.Vector3(u*w,0,v*d)),true).getPoints(72);
+   const edge=line.map(p=>new THREE.Vector2(THREE.MathUtils.clamp(p.x,0,w),-THREE.MathUtils.clamp(p.z,0,d)));
+   const g=new THREE.ShapeGeometry(new THREE.Shape(edge)).toNonIndexed(),P=g.attributes.position;tone.set(FIELD[name]);
+   const y=name==='green'?.108:.104;
+   for(let i=0;i<P.count;i++){const X=x+P.getX(i),Z=z-P.getY(i);position.push(X,y,Z);color.push(tone.r,tone.g,tone.b);uv.push(X/2,Z/2)}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(position.map((_,i)=>i%3===1?1:0),3));
+  add(new THREE.Mesh(g,rubber2),false);
+  // Red rubber domes to climb and jump over (render-10).
+  const domes=[[px-1.5,pz+5.6,.62],[px+.3,pz+6.6,.45],[px+3.4,pz-6.6,.5],[sx-5.9,sz+2.6,.5]];
+  const dome=new THREE.InstancedMesh(new THREE.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0xa04a42,roughness:.85}),domes.length);
+  domes.forEach(([x,z,r],i)=>{dummy.position.set(x,.09,z);dummy.rotation.set(0,0,0);dummy.scale.set(r,r*.62,r);dummy.updateMatrix();dome.setMatrixAt(i,dummy.matrix)});add(dome);
+ }
  // Timber parts of both play towers and the bridge share one instanced box.
  const playWood=new THREE.MeshStandardMaterial({color:0xcbb09c,roughness:.8});
  const boxes=[];
@@ -343,7 +367,8 @@ export function createCourtyard(group,box){
   [[x1-6.5,z0+1.6,KIT.copper],[x1-4.6,z0+1.6,KIT.wood],[x1-2.7,z0+1.6,KIT.green]].forEach(([x,z,c])=>{kbox(x,.25,z,.08,.5,.08,KIT.graphite);kbox(x,.6,z,.75,.3,.28,c)});
   // Benches facing the pad from its south edge.
   for(const x of [x0+9.4,x0+12.4]){
-   kbox(x,.46,z0+.55,1.6,.08,.42,KIT.wood);kbox(x,.75,z0+.33,1.6,.36,.05,KIT.wood);
+   for(const d of [-.165,-.055,.055,.165])kbox(x,.48,z0+.55+d,1.6,.04,.085,KIT.wood);
+   for(const i of [0,1,2])kbox(x,.62+i*.115,z0+.32-i*.03,1.6,.09,.035,KIT.wood,-.25);
    for(const d of [-.7,.7])kbox(x+d,.23,z0+.5,.06,.46,.36,KIT.graphite);
    shadowQuads.push([x,z0+.55,2.0,.85,0]);
   }
@@ -422,10 +447,17 @@ export function createCourtyard(group,box){
   piers.forEach(([x,z],i)=>{dummy.position.set(x,1.49,z);dummy.updateMatrix();caps.setMatrixAt(i,dummy.matrix)});
   const rail=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x26282a,roughness:.45,metalness:.6}),bars.length);
   bars.forEach(([x,y,z,sx,sy,sz],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();rail.setMatrixAt(i,dummy.matrix)});
-  const hedges=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),snowOn(new THREE.MeshStandardMaterial({color:0x2f4a2a,roughness:1})),hedge.length);
-  hedge.forEach(([x,z,sx,sz],i)=>{dummy.position.set(x,.5,z);dummy.scale.set(sx,1,sz);dummy.updateMatrix();hedges.setMatrixAt(i,dummy.matrix)});
-  dummy.scale.set(1,1,1);
-  add(pier);add(caps);add(rail);add(hedges);
+  // A dense clipped hedge: leaves in two rows round a dark core (it was a plain green box).
+  const core=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x1c2b1a,roughness:1}),hedge.length),rows=[];
+  hedge.forEach(([x,z,sx,sz],i)=>{
+   dummy.position.set(x,.42,z);dummy.scale.set(Math.max(.3,sx-.4),.76,Math.max(.3,sz-.4));dummy.updateMatrix();core.setMatrixAt(i,dummy.matrix);
+   const along=sx>sz,L=along?sx:sz,n=Math.max(2,Math.round(L/.42));
+   for(let k=0;k<n;k++)for(const y of [.34,.78]){const t=((k+.5)/n-.5)*(L-.3);rows.push([x+(along?t:0),y,z+(along?0:t)])}
+  });
+  const hedges=new THREE.InstancedMesh(bushGeometry(26,.78),shrubs.material,rows.length);
+  rows.forEach(([x,y,z],i)=>{const k=.94+rand()*.14;dummy.position.set(x,y,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(.36*k,.34*k,.36*k);dummy.updateMatrix();hedges.setMatrixAt(i,dummy.matrix);hedges.setColorAt(i,new THREE.Color(greens[i%5]).multiplyScalar(1.75+rand()*.3))});
+  dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+  add(pier);add(caps);add(rail);add(core);add(hedges,false);
  }
 
  // ── ТП and ПНС (ГП-5, items 6-7): small stone-clad service pavilions in the west corner.

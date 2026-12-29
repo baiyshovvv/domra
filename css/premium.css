@@ -23,7 +23,10 @@ body{background:#0e1a20}
 .caption>*{transition:opacity .3s ease,transform .3s cubic-bezier(.22,.61,.36,1)}
 
 .gallery h2,.load-copy strong{font-family:var(--serif);font-weight:400}
-.load-overlay{background:radial-gradient(ellipse at 50% 40%,#1d343d,#0e1a20 75%)}
+/* The complex is on the screen at once; the 3D takes over from the same picture (index.html, assets/opening). */
+.load-overlay{z-index:60;background:linear-gradient(#0e1a2000 50%,#0e1a20e0),var(--opening,none) center/cover,radial-gradient(ellipse at 50% 40%,#1d343d,#0e1a20 75%);place-items:end start;transition:opacity .7s}
+.load-overlay .load-copy{text-align:left;padding:0 28px max(5vh,34px);text-shadow:0 1px 12px #0009;transition:opacity .15s}
+.load-overlay.hidden .load-copy{opacity:0}
 .load-copy strong{font-size:52px;letter-spacing:.22em;margin:0 -.22em 18px 0;line-height:1}
 .material-toggle.active{background:rgba(255,255,255,.05);color:#e4e9e5}
 

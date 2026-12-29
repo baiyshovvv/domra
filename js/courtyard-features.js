@@ -5,6 +5,7 @@
 // The general plan shows none of these, so their places are assumed: the fountain sits in the central
 // bed of ГП-5, the pergola on the bed south of it; lamp spots come from courtyard.js (docs/LANDSCAPE.md §8).
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const time={value:0};
 
@@ -74,6 +75,24 @@ function waterRippleTexture(){
  const tex=new THREE.CanvasTexture(c);tex.anisotropy=4;return tex;
 }
 
+// One block of the basin's stone, with its joint; and the mosaic seen through the water.
+function basinTexture(){
+ const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');let s=77;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
+ g.fillStyle='#dcd5c9';g.fillRect(0,0,128,128);
+ for(let i=0;i<1500;i++){g.fillStyle=r()<.5?'rgba(120,110,98,.20)':'rgba(255,252,245,.25)';g.fillRect(r()*128,r()*128,1+r()*2,1+r()*2)}
+ g.fillStyle='rgba(74,66,56,.75)';g.fillRect(0,0,2,128);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(24,1);t.anisotropy=4;return t;
+}
+function mosaicTexture(){
+ const S=512,N=48,k=S/N,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');let s=411;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
+ g.fillStyle='#3f7f86';g.fillRect(0,0,S,S);
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+  const d=Math.hypot(i+.5-N/2,j+.5-N/2)/(N/2),t=r()*26-13,deep=1-.34*Math.min(1,d*d);   // the shade of the rim
+  g.fillStyle=`rgb(${(44+t)*deep|0},${(126+t)*deep|0},${(136+t)*deep|0})`;g.fillRect(i*k+.8,j*k+.8,k-1.4,k-1.4);
+ }
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+
 export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,lamps}){
  const dummy=new THREE.Object3D();
  const add=(mesh,shadow=true,parent=group)=>{mesh.castShadow=shadow;mesh.receiveShadow=true;parent.add(mesh);return mesh};
@@ -87,10 +106,14 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
  const fountain=new THREE.Group();fountain.position.set(cx,0,cz);fountain.scale.set(.7,.95,.7);group.add(fountain);
  const addF=(mesh,shadow=true)=>add(mesh,shadow,fountain);
  const rippleTex=waterRippleTexture();
- const water=new THREE.MeshStandardMaterial({color:0x3b7186,bumpMap:rippleTex,bumpScale:.035,roughness:.07,metalness:.14,envMapIntensity:1.75,transparent:true,opacity:.92,emissive:0x6bc2d6,emissiveIntensity:0});
- const rim=new THREE.Mesh(new THREE.TorusGeometry(3.3,.3,10,72),stone);rim.rotation.x=Math.PI/2;rim.position.set(0,.45,0);addF(rim);
- const wall=new THREE.Mesh(new THREE.CylinderGeometry(3.32,3.4,.5,72,1,true),stone);wall.position.set(0,.25,0);addF(wall);
- const pool=new THREE.Mesh(new THREE.CircleGeometry(3.25,72),water);pool.rotation.x=-Math.PI/2;pool.position.set(0,.38,0);addF(pool,false);
+ const water=new THREE.MeshStandardMaterial({map:mosaicTexture(),bumpMap:rippleTex,bumpScale:.035,roughness:.07,metalness:.14,envMapIntensity:1.75,transparent:true,opacity:.92,emissive:0x6bc2d6,emissiveIntensity:0});
+ const rim=new THREE.Mesh(mergeGeometries([   // straight walls of cut blocks under a flat coping (render-15)
+  new THREE.CylinderGeometry(3.42,3.42,.62,96,1,true).translate(0,.31,0),
+  new THREE.CylinderGeometry(3.52,3.52,.13,96,1,true).translate(0,.685,0),
+  (g=>{const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,(i%97)/96,p.getY(i)>0?.5:.4);return g.rotateX(-Math.PI/2).translate(0,.75,0)})(new THREE.RingGeometry(3.02,3.52,96,1)),
+  (g=>{g.scale(-1,1,1);const q=g.attributes.normal;for(let i=0;i<q.count;i++)q.setXYZ(i,-q.getX(i),-q.getY(i),-q.getZ(i));return g.translate(0,.55,0)})(new THREE.CylinderGeometry(3.02,3.02,.4,96,1,true))
+ ]),new THREE.MeshStandardMaterial({map:basinTexture(),roughness:.78}));addF(rim);
+ const pool=new THREE.Mesh(new THREE.CircleGeometry(3.1,72),water);pool.rotation.x=-Math.PI/2;pool.position.set(0,.38,0);addF(pool,false);
  const drum=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.42,40),stone);drum.position.set(0,.5,0);addF(drum);
  const drumWater=new THREE.Mesh(new THREE.CircleGeometry(.66,32),water);drumWater.rotation.x=-Math.PI/2;drumWater.position.set(0,.72,0);addF(drumWater,false);
  // Warm evening basin glow ring (emissive/additive, 0 extra PointLights).
