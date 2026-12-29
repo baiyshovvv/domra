@@ -16,10 +16,67 @@ import {peopleInFlat} from './people.js';
 
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
+// Materials with drawn textures, one set for the page. Drawing them takes a third of a second: done while the building is on its way.
+const kitMats=new Map();let walnutMat=null;
+export function drawMaterials(){if(!kitMats.has(kits.walnut))kitMats.set(kits.walnut,kits.walnut.materials());walnutMat??=walnutHerringbone()}
+
+function walnutHerringbone(){
+ const SZ=1024,N=16,S=SZ/N,L=4,rnd=mulberry(31);
+ const c=document.createElement('canvas');c.width=c.height=SZ;const g=c.getContext('2d');
+ const b=document.createElement('canvas');b.width=b.height=SZ;const bg=b.getContext('2d');
+ const r=document.createElement('canvas');r.width=r.height=512;const rg=r.getContext('2d');
+ g.fillStyle='#3b271a';g.fillRect(0,0,SZ,SZ);
+ bg.fillStyle='#404040';bg.fillRect(0,0,SZ,SZ);
+ rg.fillStyle='#e8e8e8';rg.fillRect(0,0,512,512);
+ const drawPlank=(cx,cy,horiz)=>{
+  const w=horiz?L*S:S,h=horiz?S:L*S,tone=.78+rnd()*.34,warm=rnd()*12-4;
+  const cr=Math.round(Math.min(144,Math.max(58,100*tone+warm)));
+  const cg=Math.round(Math.min(104,Math.max(38,68*tone+warm*.45)));
+  const cb=Math.round(Math.min(74,Math.max(24,46*tone)));
+  const roughVal=Math.round(202+rnd()*38);   // × 0.54 → 0.43–0.51 silky satin sheen
+  const bumpVal=Math.round(172+rnd()*24);
+  const strokes=[];
+  for(let i=0;i<16;i++)strokes.push([rnd(),rnd()*.16+.06,1+rnd()*2.2,rnd()*10-5,rnd()*10-5,rnd()<.45]);
+  const stamp=(x0,y0)=>{
+   const grad=horiz?g.createLinearGradient(x0,y0,x0+w,y0+h*.3):g.createLinearGradient(x0,y0,x0+w*.3,y0+h);
+   grad.addColorStop(0,`rgb(${cr},${cg},${cb})`);
+   grad.addColorStop(.5,`rgb(${Math.min(255,cr+8)},${Math.min(255,cg+6)},${Math.min(255,cb+4)})`);
+   grad.addColorStop(1,`rgb(${Math.max(0,cr-7)},${Math.max(0,cg-5)},${Math.max(0,cb-4)})`);
+   g.fillStyle=grad;g.fillRect(x0+2,y0+2,w-4,h-4);
+   bg.fillStyle=`rgb(${bumpVal},${bumpVal},${bumpVal})`;bg.fillRect(x0+2,y0+2,w-4,h-4);
+   rg.fillStyle=`rgb(${roughVal},${roughVal},${roughVal})`;rg.fillRect((x0+2)/2,(y0+2)/2,(w-4)/2,(h-4)/2);
+   for(const [pos,alpha,lw,d1,d2,dark] of strokes){
+    g.strokeStyle=dark?`rgba(32,18,10,${alpha})`:`rgba(155,112,76,${alpha*.75})`;g.lineWidth=lw;
+    bg.strokeStyle=dark?'rgba(120,120,120,0.35)':'rgba(210,210,210,0.22)';bg.lineWidth=lw;
+    g.beginPath();bg.beginPath();
+    if(horiz){const y=y0+3+pos*(h-6);g.moveTo(x0+2,y);g.bezierCurveTo(x0+w*.33,y+d1,x0+w*.66,y+d2,x0+w-2,y);
+     bg.moveTo(x0+2,y);bg.bezierCurveTo(x0+w*.33,y+d1,x0+w*.66,y+d2,x0+w-2,y)}
+    else{const x=x0+3+pos*(w-6);g.moveTo(x,y0+2);g.bezierCurveTo(x+d1,y0+h*.33,x+d2,y0+h*.66,x,y0+h-2);
+     bg.moveTo(x,y0+2);bg.bezierCurveTo(x+d1,y0+h*.33,x+d2,y0+h*.66,x,y0+h-2)}
+    g.stroke();bg.stroke();
+   }
+   g.strokeStyle='rgba(24,14,8,0.68)';g.lineWidth=3;g.strokeRect(x0+1,y0+1,w-2,h-2);
+   bg.strokeStyle='rgb(48,48,48)';bg.lineWidth=4;bg.strokeRect(x0+1,y0+1,w-2,h-2);
+  };
+  const x=cx*S,y=cy*S;
+  for(const ox of [0,-SZ,SZ])for(const oy of [0,-SZ,SZ])if(x+ox+w>0&&x+ox<SZ&&y+oy+h>0&&y+oy<SZ)stamp(x+ox,y+oy);
+ };
+ for(let u=0;u<N;u++)for(let v=0;v<2;v++){
+  const ox=(u+L*v)%N,oy=(u-L*v+N*2)%N;
+  drawPlank(ox,oy,true);
+  drawPlank(ox,(oy+1)%N,false);
+ }
+ const setup=(canvas,srgb)=>{const t=new THREE.CanvasTexture(canvas);if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.repeat.set(.62,.62);t.rotation=Math.PI/4;return t};
+ return new THREE.MeshStandardMaterial({
+  map:setup(c,true),bumpMap:setup(b,false),bumpScale:.014,roughnessMap:setup(r,false),roughness:.54,metalness:.03,envMapIntensity:.55
+ });
+}
+
 export function createInterior({group,modelOffset,renderer,daylight,smallPictures=()=>false}){
  const root=new THREE.Group();root.name='interior';root.visible=false;group.add(root);
- let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null,evening=0;
- const loader=new GLTFLoader(),manifests=new Map(),kitMats=new Map();
+ let mats=null,lights=[],glow=[],removed=[],cleared=[],tiles=[],rugs=[],outdoor=null,current=null,token=0,night=0,curHour=null,finish=null,evening=0;
+ const loader=new GLTFLoader(),manifests=new Map();
  const toScene=([X,Y],y)=>new THREE.Vector3(modelOffset.x-X/1000,y,modelOffset.z+Y/1000);
  // Facing: OBJ north (+Y) is scene +z, OBJ east (+X) is scene −x; the item's front is its local +Z.
  const FACE={N:0,S:Math.PI,E:-Math.PI/2,W:Math.PI/2};
@@ -34,6 +91,7 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
   // Lighting is the lead's: a separate file when the layout names one (the reference apartment), else the layout's own.
   const lightDoc=layout.lightsFile?await fetch(layout.lightsFile).then(r=>r.json()):{lights:layout.lights||[]},lightList=lightDoc.lights;
   if(my!==token)return;
+  rugs=layout.items.filter(i=>i.type==='rug').map(({at:[x,y],face,size:[w,,d]})=>{const [a,b]=/[EW]/.test(face)?[d/2,w/2]:[w/2,d/2];return [x-a,y-b,x+a,y+b]});
   removed=layout.remove||[];cleared=layout.clear||[];tiles=[...(layout.tiles||[]),...(layout.outdoor?.floor||[])];outdoor=layout.outdoor;   // boxes of the flat's model to leave out (the explorer does it)
   finish=lightDoc.finish||null;if(finish?.baked?.low&&clearMm<finish.ceilingHeight)finish.baked.id=finish.baked.low;   // floors with a low ceiling have light of their own
      // walls, ceiling and floor of the reference apartment (applied by the explorer)
@@ -243,8 +301,20 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
  }
  daylight?.onNight(setNight);
  {const e=daylight?.sun?.elevation;if(e!=null)night=1-THREE.MathUtils.smoothstep(e,-6,2);if(daylight?.hour!=null)curHour=daylight.hour}   // until the clock moves
+ // The same parquet and tiles for a whole open floor (js/explorer.js), in materials of their own: the flat's take its computed light.
+ // In the evening they glow a little, as floors under lit lamps.
+ let bare=null;
+ function bareFloors(){
+  if(!bare){
+   drawMaterials();
+   const own=(map,bright)=>new THREE.MeshStandardMaterial({map,color:new THREE.Color(bright,bright,bright),roughness:.6,envMapIntensity:.6,emissive:0xffc58a,emissiveMap:map,emissiveIntensity:0});
+   bare={wood:own(walnutMat.map,1.75),tile:own(kitMats.get(kits.walnut).floorTile.map,1.1)};   // lighter than in the rooms: seen from far above, dark walnut turned black
+   daylight?.onNight(k=>{bare.wood.emissiveIntensity=.38*k;bare.tile.emissiveIntensity=.3*k});
+  }
+  return bare;
+ }
  // Floor of a furnished apartment: light oak planks 1.2 × 0.15 m (UVs are metres / 1.2, set by the explorer).
- let floorMat=null,plankMat=null,walnutMat=null;
+ let floorMat=null,plankMat=null;
  function floorMaterial(a){
   if(!a.interior)return null;
   if(finish?.floor==='walnut-herringbone'&&a.interior===current)return walnutMat??=walnutHerringbone();
@@ -260,58 +330,7 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
   floorMat=new THREE.MeshStandardMaterial({map:t,roughness:.62});return floorMat;
  }
  // Seamless dark walnut / smoked oak herringbone parquet (1024² map + bump + 512² roughness, silky satin roughness ~0.48).
- function walnutHerringbone(){
-  const SZ=1024,N=16,S=SZ/N,L=4,rnd=mulberry(31);
-  const c=document.createElement('canvas');c.width=c.height=SZ;const g=c.getContext('2d');
-  const b=document.createElement('canvas');b.width=b.height=SZ;const bg=b.getContext('2d');
-  const r=document.createElement('canvas');r.width=r.height=512;const rg=r.getContext('2d');
-  g.fillStyle='#3b271a';g.fillRect(0,0,SZ,SZ);
-  bg.fillStyle='#404040';bg.fillRect(0,0,SZ,SZ);
-  rg.fillStyle='#e8e8e8';rg.fillRect(0,0,512,512);
-  const drawPlank=(cx,cy,horiz)=>{
-   const w=horiz?L*S:S,h=horiz?S:L*S,tone=.78+rnd()*.34,warm=rnd()*12-4;
-   const cr=Math.round(Math.min(144,Math.max(58,100*tone+warm)));
-   const cg=Math.round(Math.min(104,Math.max(38,68*tone+warm*.45)));
-   const cb=Math.round(Math.min(74,Math.max(24,46*tone)));
-   const roughVal=Math.round(202+rnd()*38);   // × 0.54 → 0.43–0.51 silky satin sheen
-   const bumpVal=Math.round(172+rnd()*24);
-   const strokes=[];
-   for(let i=0;i<16;i++)strokes.push([rnd(),rnd()*.16+.06,1+rnd()*2.2,rnd()*10-5,rnd()*10-5,rnd()<.45]);
-   const stamp=(x0,y0)=>{
-    const grad=horiz?g.createLinearGradient(x0,y0,x0+w,y0+h*.3):g.createLinearGradient(x0,y0,x0+w*.3,y0+h);
-    grad.addColorStop(0,`rgb(${cr},${cg},${cb})`);
-    grad.addColorStop(.5,`rgb(${Math.min(255,cr+8)},${Math.min(255,cg+6)},${Math.min(255,cb+4)})`);
-    grad.addColorStop(1,`rgb(${Math.max(0,cr-7)},${Math.max(0,cg-5)},${Math.max(0,cb-4)})`);
-    g.fillStyle=grad;g.fillRect(x0+2,y0+2,w-4,h-4);
-    bg.fillStyle=`rgb(${bumpVal},${bumpVal},${bumpVal})`;bg.fillRect(x0+2,y0+2,w-4,h-4);
-    rg.fillStyle=`rgb(${roughVal},${roughVal},${roughVal})`;rg.fillRect((x0+2)/2,(y0+2)/2,(w-4)/2,(h-4)/2);
-    for(const [pos,alpha,lw,d1,d2,dark] of strokes){
-     g.strokeStyle=dark?`rgba(32,18,10,${alpha})`:`rgba(155,112,76,${alpha*.75})`;g.lineWidth=lw;
-     bg.strokeStyle=dark?'rgba(120,120,120,0.35)':'rgba(210,210,210,0.22)';bg.lineWidth=lw;
-     g.beginPath();bg.beginPath();
-     if(horiz){const y=y0+3+pos*(h-6);g.moveTo(x0+2,y);g.bezierCurveTo(x0+w*.33,y+d1,x0+w*.66,y+d2,x0+w-2,y);
-      bg.moveTo(x0+2,y);bg.bezierCurveTo(x0+w*.33,y+d1,x0+w*.66,y+d2,x0+w-2,y)}
-     else{const x=x0+3+pos*(w-6);g.moveTo(x,y0+2);g.bezierCurveTo(x+d1,y0+h*.33,x+d2,y0+h*.66,x,y0+h-2);
-      bg.moveTo(x,y0+2);bg.bezierCurveTo(x+d1,y0+h*.33,x+d2,y0+h*.66,x,y0+h-2)}
-     g.stroke();bg.stroke();
-    }
-    g.strokeStyle='rgba(24,14,8,0.68)';g.lineWidth=3;g.strokeRect(x0+1,y0+1,w-2,h-2);
-    bg.strokeStyle='rgb(48,48,48)';bg.lineWidth=4;bg.strokeRect(x0+1,y0+1,w-2,h-2);
-   };
-   const x=cx*S,y=cy*S;
-   for(const ox of [0,-SZ,SZ])for(const oy of [0,-SZ,SZ])if(x+ox+w>0&&x+ox<SZ&&y+oy+h>0&&y+oy<SZ)stamp(x+ox,y+oy);
-  };
-  for(let u=0;u<N;u++)for(let v=0;v<2;v++){
-   const ox=(u+L*v)%N,oy=(u-L*v+N*2)%N;
-   drawPlank(ox,oy,true);
-   drawPlank(ox,(oy+1)%N,false);
-  }
-  const setup=(canvas,srgb)=>{const t=new THREE.CanvasTexture(canvas);if(srgb)t.colorSpace=THREE.SRGBColorSpace;
-   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.repeat.set(.62,.62);t.rotation=Math.PI/4;return t};
-  return new THREE.MeshStandardMaterial({
-   map:setup(c,true),bumpMap:setup(b,false),bumpScale:.014,roughnessMap:setup(r,false),roughness:.54,metalness:.03,envMapIntensity:.55
-  });
- }
+
  // Wide light-oak boards, 200 mm × 2.4 / 1.2 m, staggered, soft bevels; the texture covers 2.4 m (UVs are metres / 1.2).
  function widePlank(){
   const c=document.createElement('canvas');c.width=c.height=2048;const g=c.getContext('2d'),rnd=mulberry(11),rows=12,ph=2048/rows;
@@ -326,6 +345,6 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.repeat.set(.5,.5);
   return new THREE.MeshStandardMaterial({map:t,roughness:.5});
  }
- return {show,clear,setNight,floorMaterial,finishMaterials,/** What stands in the flat, for walking around it (js/walk.js); rugs, shadows and curtains are walked through. */
-  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/^person|rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get evening(){return evening},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
+ return {show,clear,setNight,floorMaterial,bareFloors,finishMaterials,/** What stands in the flat, for walking around it (js/walk.js); rugs, shadows and curtains are walked through. */
+  meshes(){const l=[];if(current)root.traverse(o=>{if(o.isMesh&&!/^person|rug|shadowAO|curtain|tvLed|tvGlow|sconceGlow|coveWash|floorTile/.test(o.name))l.push(o)});return l},get parts(){return current?root.children.length:0},get loaded(){return loaded},get finish(){return finish},get evening(){return evening},get removed(){return removed},get cleared(){return cleared},get tiles(){return current?outdoor?.walk?[...tiles.slice(0,tiles.length-outdoor.floor.length),...outdoor.walk]:tiles:[]},get rugs(){return current?rugs:[]},get outdoor(){return current&&outdoor||null},get current(){return current},get visible(){return root.visible},set visible(v){root.visible=v&&!!current}};
 }

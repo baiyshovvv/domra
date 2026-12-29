@@ -20,6 +20,8 @@ import {createDissolve} from './transitions.js';
 import {glassInside} from './glass-shader.js';
 import {BASE_DROP} from './building-base.js';
 import {createWalker,doorShader,doors} from './walk.js';
+import {createFootsteps} from './footsteps.js';
+import {peopleAhead} from './people.js';
 
 // Measured in the scene (docs/EXPLORER.md): scene height = drawing level + 1.05 m, less the drop of the model onto the ground.
 const FLOOR_MIN=4,FLOOR_MAX=17,STOREY=3.6,FLOOR4_TOP=14.55-BASE_DROP;
@@ -48,7 +50,11 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  // Inside, a wall seen exactly edge-on has an endless slope: its depth offset drew it as a thin line over the whole room.
  // Browsers with this extension limit the offset (about 1 cm at 2.5 m); the others keep the faint line.
  const gl=renderer.getContext(),clampExt=gl.getExtension('EXT_polygon_offset_clamp'),plainOffset=gl.polygonOffset.bind(gl);
- if(clampExt)gl.polygonOffset=(f,u)=>inside?clampExt.polygonOffsetClampEXT(f,u,f<0||u<0?-2e-4:2e-4):plainOffset(f,u);
+ // Outside, a layer pushed back (copper behind the paint, js/materials.js) sank behind the window frames where a wall is seen at a
+ // sharp angle, and the belts of every storey flickered at the edge of the tower: never more than 6 cm at the distance of the view. Nor does one
+ // pulled forward (window frames) come through the glass in front of it (an open floor needs the full offsets: walls in one plane).
+ const sunk=u=>Math.max(Math.abs(u)*1.2e-7,.06*camera.near/Math.max(100,camera.position.distanceToSquared(controls.target)));
+ if(clampExt)gl.polygonOffset=(f,u)=>inside?clampExt.polygonOffsetClampEXT(f,u,f<0||u<0?-2e-4:2e-4):f>0?clampExt.polygonOffsetClampEXT(f,u,sunk(u)):floor==null?clampExt.polygonOffsetClampEXT(f,u,-sunk(u)):plainOffset(f,u);
  const ui=document.getElementById('explorer');
  const dissolve=createDissolve(host,renderer.domElement,renderFrame);
 
@@ -132,24 +138,23 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  let aptGroup=null,floorData=null,ghostFloor=null;
  function showApartments(t,n){
   commonWalls.show(t,n);
-  if(aptGroup){group.remove(aptGroup);aptGroup.traverse(o=>{o.geometry?.dispose();[].concat(o.material??[]).forEach(m=>{m.map?.dispose();m.dispose()})});aptGroup=null}
+  if(aptGroup){group.remove(aptGroup);aptGroup.traverse(o=>{o.geometry?.dispose();if(o.userData.bare){o.material.dispose();return}[].concat(o.material??[]).forEach(m=>{m.map?.dispose();m.dispose()})});aptGroup=null}
   floorData=null;
   const id=n==null?null:`${t}-${String(n).padStart(2,'0')}`;if(id!==ghostFloor){dropGhosts();ghostFloor=id}
   if(n==null)return;if(!FLOOR_DATA.has(id))return;
   fetch(`data/floors/${id}.json`).then(r=>r.ok?r.json():null).then(d=>{
    if(!d||state!=='floor'||tower!==t||floor!==n)return;
-   floorData=d;aptGroup=new THREE.Group();const y=floorTop(n)+ZONE_LIFT;
+   ahead(d,()=>state==='floor'&&tower===t&&floor===n);floorData=d;aptGroup=new THREE.Group();const y=floorTop(n)+ZONE_LIFT;
    d.apartments.forEach((a,i)=>{
     // Outline measured on the model walls (source OBJ mm) when present, else digitised from the scan.
     const pts=a.outlineObj?a.outlineObj.map(([X,Y])=>new THREE.Vector2(modelOffset.x-X/1000,-(modelOffset.z+Y/1000)))
      :a.outline.map(([u,v])=>{const [x,z]=planToScene(t,u,v);return new THREE.Vector2(x,-z)});
-    const fill=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(-Math.PI/2),
-     new THREE.MeshBasicMaterial({color:APT_COLORS[i%4],transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide}));
-    fill.position.y=y;fill.renderOrder=6;fill.userData.apt=i;
-    const line=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p.x,y+.02,-p.y))),
-     new THREE.LineBasicMaterial({color:APT_COLORS[i%4]}));
-    line.renderOrder=7;aptGroup.add(fill,line);
+    // The whole outline answers the pointer, unseen; the floors themselves light up (layFloors).
+    const area=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({side:THREE.DoubleSide,colorWrite:false,depthWrite:false}));
+    area.position.y=y;area.userData.area=i;
+    aptGroup.add(area);
    });
+   if(!quiet)layFloors(d,aptGroup,n);
    if(d.modelFloor&&!quiet)showReconstruction(d,aptGroup);
    group.add(aptGroup);setZoneHover(null);setInfo(t,n,plans?.find(p=>p.block===t&&p.floors.includes(n)));
   }).catch(()=>{});
@@ -161,11 +166,12 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   if(!aptGroup?.visible)return null;
   const r=host.getBoundingClientRect();camera.updateMatrixWorld();
   zoneRay.setFromCamera(new THREE.Vector2((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1),camera);
-  const h=zoneRay.intersectObjects(aptGroup.children.filter(o=>o.isMesh),false)[0];return h?h.object.userData.apt:null;
+  const h=zoneRay.intersectObjects(aptGroup.children.filter(o=>o.userData.area!=null),false)[0];return h?h.object.userData.area:null;
  }
  function setZoneHover(i){
   zoneHover=i;
-  aptGroup?.children.forEach(o=>{if(o.isMesh)o.material.opacity=o.userData.apt===i?.62:.32});
+  aptGroup?.children.forEach(o=>{const {bare,apt}=o.userData;if(!bare)return;const lit=apt===i,m=o.material;
+   m.emissive.copy(bare.emissive);m.emissiveIntensity=bare.emissiveIntensity+(lit?1.1:0)});
   document.querySelectorAll('.explorer-apt-item[data-apt]').forEach(r=>r.classList.toggle('is-hover',+r.dataset.apt===i));
  }
 
@@ -184,6 +190,21 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   else bytes=fetch(url).then(r=>{if(!r.ok)throw new Error(`${r.status} ${url}`);return r.arrayBuffer()});
   glbCache.set(url,bytes);if(glbCache.size>12)glbCache.delete(glbCache.keys().next().value);
   bytes.then(b=>gltfLoader.parse(b,url.replace(/[^/]*$/,''),g=>{dequantize(g.scene);onLoad(g)},onError),e=>{glbCache.delete(url);onError?.(e)});
+ }
+ // While one looks at an open floor, what its flats need comes into the browser's own store, so that a flat opens without waiting
+ // for the line: descriptions and people always, the light maps (1.2 MB a flat) not on phones.
+ function ahead(d,here){
+  if(quiet||navigator.connection?.saveData)return;
+  const get=async u=>{const r=await fetch(u,{priority:'low'});return r.ok?r:null},heavy=!touch();
+  setTimeout(async()=>{try{
+   const maps=[];
+   for(const id of d.apartments.map(a=>a.interior).filter(Boolean)){
+    if(!here())return;const layout=await (await get(`data/interiors/${id}.json`)).json(),b=layout.lightsFile&&(await (await get(layout.lightsFile)).json()).finish;
+    if(b?.baked){const light=b.baked.low&&d.clearHeight<b.ceilingHeight?b.baked.low:b.baked.id;await (await get(`assets/interiors/light/${light}.json`))?.blob();maps.push(light)}
+   }
+   if(here())await peopleAhead();
+   if(heavy)for(const id of maps)for(const part of ['rooms','floor']){if(!here())return;await (await get(`assets/interiors/light/${id}-${part}.webp`))?.blob()}
+  }catch{}},900);
  }
  function showModel(a){
   if(kept){kept=null;commonWalls.visible=true}
@@ -228,15 +249,32 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  // «Стены оболочки» in their GLB is the rooms' side of the facade: never drawn itself, applyFinish paints with it.
  const doorColour=m=>{const own=m.name==='Двери'&&[...buildingMaterials].find(b=>/SOSNA_GORIZONTAL/.test(b.name||''));if(own)m.color.copy(own.color)};   // doors as on the modelled floors
  const modelLift=()=>floorData?.modelFloor?floorTop(floor)-floorTop(floorData.modelFloor):0;
+ // The flats of an open floor lie on their parquet, bathrooms and loggias on tiles, instead of bare white slabs. Every flat has
+ // a shade of its own; under the pointer its floor lights up.
+ function layFloors(d,g,n){
+  const base=interior.bareFloors(),y=floorTop(n),at=([X,Y])=>new THREE.Vector2(modelOffset.x-X/1000,-(modelOffset.z+Y/1000));
+  const lay=(shapes,kind,h,i)=>{
+   const geo=new THREE.ShapeGeometry(shapes).rotateX(-Math.PI/2),p=geo.attributes.position,uv=geo.attributes.uv;for(let k=0;k<p.count;k++)uv.setXY(k,p.getX(k)/1.2,-p.getZ(k)/1.2);
+   const tint=new THREE.Color(APT_COLORS[i%4]),m=new THREE.Mesh(geo,base[kind].clone());m.material.color.multiply(new THREE.Color(1,1,1).lerp(tint,.22));
+   m.position.y=y+h;m.receiveShadow=true;m.userData={bare:base[kind],apt:i};m.raycast=()=>{};g.add(m)};
+  d.apartments.forEach((a,i)=>{
+   const own=[...(a.ceilObj?.outer||[]),...(a.floorObj?.outer||[])];if(own.length)lay(own.map(l=>new THREE.Shape(l.map(at))),'wood',.014,i);
+   if(a.interior)fetch(`data/interiors/${a.interior}.json`).then(r=>r.json()).then(l=>{
+    const rects=[...(l.tiles||[]),...(l.outdoor?.floor||[])];if(aptGroup!==g||!rects.length)return;
+    lay(rects.map(([a,b,c,e])=>new THREE.Shape([[a,b],[c,b],[c,e],[a,e]].map(at))),'tile',.02,i);setZoneHover(zoneHover)}).catch(()=>{});
+  });
+ }
+ daylight?.onNight(()=>setZoneHover(zoneHover));
  function showReconstruction(d,g){
-  for(const a of d.apartments)if(a.model)loadGLB(a.model,gltf=>{
+  // Their walls lie in the very planes of the building's and the common walls and of each other: without an order they flicker.
+  d.apartments.forEach((a,i)=>{if(a.model)loadGLB(a.model,gltf=>{
    if(aptGroup!==g)return;   // the floor was left meanwhile
    const m=gltf.scene;m.position.copy(modelOffset);m.position.y+=.01+modelLift();
    m.traverse(o=>{if(!o.isMesh)return;if(isCeiling(o)||/Паркет|оболочки/.test(o.material.name)){o.visible=false;return}
     doorColour(o.material);
-    Object.assign(o.material,{clippingPlanes:planes,clipIntersection:true,clipShadows:true,side:o.material.transparent?o.material.side:THREE.FrontSide});o.castShadow=o.receiveShadow=true});
+    Object.assign(o.material,{clippingPlanes:planes,clipIntersection:true,clipShadows:true,side:o.material.transparent?o.material.side:THREE.FrontSide},o.material.transparent?null:{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-10-10*i});o.castShadow=o.receiveShadow=true});
    g.add(m);
-  },undefined,err=>console.error('apartment reconstruction',err));
+  },undefined,err=>console.error('apartment reconstruction',err))});
  }
  // The floor is drawn from the interior contour traced from the apartment's walls (`floorObj`,
  // tools/explorer/apartment-floors.js, 2–4 cm in from the wall faces), not from the GLB's own floor, which follows the
@@ -646,7 +684,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  // The orbit target sits 5 cm in front of the eye, so orbiting is looking around; the camera limits are
  // loosened while inside and restored on the way out. One warm lamp under the ceiling lights the rooms.
  const EYE=1.6,LOOK=.05;let saved=null,lamp=null,tighten=0,night=0;
- const walker=createWalker({camera,controls,host}),coarse=matchMedia('(pointer:coarse)');let walkKey='';
+ const walker=createWalker({camera,controls,host}),coarse=matchMedia('(pointer:coarse)'),steps=createFootsteps();let walkKey='',underfoot=()=>'parquet';
+ for(const type of ['pointerdown','pointerup','keydown'])addEventListener(type,()=>{if(inside)steps.wake()},true);
  // The entrance is a solid door on the drawings (ДГ-1), but its leaf in the model has a glass pane (744 × 1772 mm, 24–70 mm
  // outside the twin's door line) and the empty storey showed through it: a solid panel in the leaf's colour covers the pane.
  function entrancePanel(within,rings){
@@ -675,6 +714,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   [...rings,...tiled].flat().forEach(([x,z])=>box.expandByPoint(new THREE.Vector3(x,0,z)));box.expandByScalar(.3);
   const within=(x,z,l)=>{let h=false;for(let i=0,j=l.length-1;i<l.length;j=i++){const [ax,az]=l[i],[bx,bz]=l[j];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)h=!h}return h};
   entrancePanel(within,rings);
+  const lie=l=>l.map(([x0,y0,x1,y1])=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(objToXZ)),stone=[...tiled,...lie(interior.outdoor?.floor||[])],wool=lie(interior.rugs);
+  underfoot=()=>{const {x,z}=camera.position,on=l=>l.some(r=>within(x,z,r));return on(wool)?'rug':on(stone)?'tile':'parquet'};
   walker.build({meshes,box,floorY:floorTop(floor),openings,inside:(x,z)=>tiled.some(l=>within(x,z,l))||rings.some(l=>within(x,z,l))&&!holes.some(l=>within(x,z,l))});
  }
  // Light computed ahead (js/baked-light.js): lamps with the evening, sky with the day.
@@ -711,10 +752,11 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
  const touch=()=>document.documentElement.classList.contains('is-touch'),hideUI=on=>document.body.classList.toggle('ui-hidden',on&&inside&&touch());
  // Phones and tablets (css/touch.css): the way in and out of the flat, and a button that brings the hidden panels back.
+ const NOTE='<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="waves" d="M13 7.5a3.6 3.6 0 0 1 0 5M15.4 5.2a7 7 0 0 1 0 9.6"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/></svg>';
  const bar=document.createElement('div');bar.className='apt-bar';
- bar.innerHTML='<button type="button" class="apt-enter" data-inside>Войти в квартиру</button><button type="button" class="apt-exit" data-inside aria-label="Выйти из квартиры">← Выйти</button><button type="button" class="apt-menu" aria-label="Показать или скрыть меню"><i></i></button>';
+ bar.innerHTML=`<button type="button" class="apt-enter" data-inside>Войти в квартиру</button><button type="button" class="apt-exit" data-inside aria-label="Выйти из квартиры">← Выйти</button><button type="button" class="apt-sound" data-steps>${NOTE}</button><button type="button" class="apt-menu" aria-label="Показать или скрыть меню"><i></i></button>`;
  for(const type of ['pointerdown','pointerup'])bar.addEventListener(type,e=>e.stopPropagation());   // not a tap on the scene
- bar.querySelector('.apt-menu').addEventListener('click',()=>hideUI(!document.body.classList.contains('ui-hidden')));host.append(bar);
+ bar.querySelector('.apt-menu').addEventListener('click',()=>hideUI(!document.body.classList.contains('ui-hidden')));host.append(bar);steps.show();
  // Reflections of the room itself (js/room-reflections.js); drawn again when the clock has stood still for a moment.
  const room=createRoomReflections({renderer,scene:group.parent}),roomLight=()=>[Math.round((daylight?.hour??0)*6),Math.round((daylight?.sun?.elevation??0)/2)].join();let roomKey='',roomSince=0;
  function setRoom(on){
@@ -730,7 +772,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   if(on===inside||on&&!aptModel?.userData.inside)return;if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);setBaked();setRoom(on);
   const cove=aptModel?.getObjectByName('finish-cove');if(cove)cove.visible=on;tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
-  clearTimeout(tighten);if(!quiet){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on)}if(on)walkMap();else walkKey='';
+  clearTimeout(tighten);if(!quiet){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on);on?steps.wake():steps.rest()}if(on)walkMap();else walkKey='';
   if(on){
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
@@ -832,7 +874,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    if(note)info.append(el('div','explorer-info-note',touch()&&apt?.reconstructed?'Перегородки — реконструкция по листу.':note));
    if(state==='floor'&&!apt)info.append(el('div','explorer-info-hint','Выберите квартиру — в списке или на плане'));
    if(apt?.inside&&aptModel){const b=el('button','explorer-back-btn explorer-inside-btn',inside?'Вид сверху':'Вид изнутри');b.type='button';b.dataset.inside='';
-    info.append(b);if(inside)info.append(el('div','explorer-info-hint',coarse.matches?'Ведите пальцем — осмотреться · кружок внизу — идти · касание пола — дойти':'W A S D или стрелки — идти, Shift — быстрее · тяните мышью — осмотреться · клик по полу — дойти'))}
+    if(inside){const line=el('div','explorer-inside-line'),s=el('button','explorer-back-btn explorer-sound-btn');s.type='button';s.dataset.steps='';s.innerHTML=NOTE;line.append(b,s);info.append(line);steps.show()}else info.append(b);if(inside)info.append(el('div','explorer-info-hint',coarse.matches?'Ведите пальцем — осмотреться · кружок внизу — идти · касание пола — дойти':'W A S D или стрелки — идти, Shift — быстрее · тяните мышью — осмотреться · клик по полу — дойти'))}
    if(apt&&twin)info.append(twinCard(el));
    else if(apt?.tour?.length&&inside)info.append(tourButtons(el,apt.tour));
    else if(apt?.rooms&&!inside)info.append(roomsCard(el,apt));}
@@ -1011,5 +1053,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();walker.update(dt);followRoom()},walker,room,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get evening(){return interior.evening},get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;walkMap();const {x,z}=camera.position,went=walker.update(dt);steps.walked(went?Math.hypot(camera.position.x-x,camera.position.z-z):0,dt,underfoot);followRoom()},walker,steps,room,open,close,refit,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get evening(){return interior.evening},get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

@@ -153,11 +153,11 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  // The graphics card finishes a material only at its first draw (≈0.1 s each on a first visit, seconds for the scene). A few
  // materials at a time, waiting for the card in between, so the page and the loading sign keep moving. It draws one pixel
  // of the real frame, which is why the Explorer covers the view with a snapshot meanwhile.
- async function firstDraws(target){
+ async function firstDraws(target,wanted){
   const mats=new Set();scene.traverseVisible(o=>{if(o.material)[].concat(o.material).forEach(m=>m.visible&&mats.add(m))});
   const list=[...mats],gl=renderer.getContext(),sm=renderer.shadowMap,auto=sm.autoUpdate,due=sm.needsUpdate,pause=ms=>new Promise(r=>setTimeout(r,ms));
   const clip=on=>{if(target){target.scissorTest=on;on?target.scissor.set(0,0,1,1):target.scissor.set(0,0,target.width,target.height)}else{renderer.setScissorTest(on);if(on)renderer.setScissor(0,0,1,1)}};
-  for(let i=0,n=1;i<list.length&&held;){
+  for(let i=0,n=1;i<list.length&&held&&wanted();){
    const t=performance.now(),part=new Set(list.slice(i,i+=n));
    sm.autoUpdate=sm.needsUpdate=false;for(const m of list)m.visible=part.has(m);
    try{clip(true);renderer.setRenderTarget(target);renderer.render(scene,camera)}
@@ -174,14 +174,15 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  const dot=new THREE.WebGLRenderTarget(1,1),probe=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial()),probeScene=new THREE.Scene();
  probe.frustumCulled=false;probeScene.add(probe);
  // Like three's compileAsync, which throws and never ends when a material is disposed meanwhile (another apartment chosen).
- async function compiled(materials){
-  while(true){
+ async function compiled(materials,wanted){
+  while(wanted()){
    for(const m of materials){const p=renderer.properties.get(m).currentProgram;if(!p||p.isReady())materials.delete(m)}
    if(!materials.size)return;
    await new Promise(r=>setTimeout(r,10));
   }
  }
- async function prepare(target=null){
+ /** `wanted`: asked again and again, false stops the rest (what is built stays built). */
+ async function prepare(target=null,wanted=()=>true){
   try{
    fillLamps();
    // compile() does not know a material's clipping planes: it takes the count left by the last drawn object, and built the
@@ -193,11 +194,11 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
    for(const {m} of groups.values())setClip(m);   // the probe's own shaders first: later they would wait behind all the others
    for(const {m,objects} of groups.values()){
     setClip(m);
-    jobs.push(compiled(renderer.compile({traverse:f=>objects.forEach(f),traverseVisible(){}},camera,scene)));
+    jobs.push(compiled(renderer.compile({traverse:f=>objects.forEach(f),traverseVisible(){}},camera,scene),wanted));
    }
    renderer.setRenderTarget(null);
    await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,15000))]);
-   await firstDraws(target);
+   await firstDraws(target,wanted);
   }catch(e){renderer.setRenderTarget(null);console.warn('shader warm-up',e)}
  }
  function setShadowMapSize(n,city=n){

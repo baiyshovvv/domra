@@ -47,7 +47,8 @@ function shadows(spots){   // soft contact shadows under the feet: [x, y, z, tur
  m.computeBoundingSphere();m.name='person-shadow';return m;
 }
 
-export async function createPeople(group,half){
+/** `late`: the site is open already — one figure at a time, so that the picture does not stop for all of them at once. */
+export async function createPeople(group,half,late=()=>false){
  const {scene}=await figures('people.glb'),root=new THREE.Group(),spots=[],looks=new Map();root.name='people';
  await Promise.all([...scene.children].map(async mesh=>{
   const [x,z,turn,floor]=PLACES[mesh.name],model=mesh.userData.model;
@@ -57,9 +58,13 @@ export async function createPeople(group,half){
   if(floor!=='seat')spots.push([x,floor,z,turn]);
   root.add(mesh);
  }));
- root.add(shadows(spots));group.add(root);return root;
+ root.add(shadows(spots));
+ if(late()){const all=[...root.children];root.clear();group.add(root);for(const o of all){root.add(o);await new Promise(done=>setTimeout(done,90))}}
+ group.add(root);return root;
 }
 
+/** The figures of the flats, before one is opened. */
+export const peopleAhead=()=>figures('flat.glb');
 /** Meshes for a flat: `place(item)` gives the scene point and the turn of a piece of furniture; the same flat always has the same people. */
 export async function peopleInFlat({layout,seed,place,floorY,half}){
  const {scene}=await figures('flat.glb');let n=0;for(const c of seed)n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;

@@ -5,7 +5,7 @@ import {BASE_DROP} from './building-base.js';
 // floor's source OBJ is missing them. Each floor has its own audited geometry.
 export function createCommonWalls({group,modelOffset,planes,buildingMaterials}){
  const material=([...buildingMaterials].find(m=>m.name==='Стены')||new THREE.MeshStandardMaterial({color:0xd2d0ca})).clone();
- Object.assign(material,{clippingPlanes:planes,clipIntersection:true,clipShadows:true,side:THREE.DoubleSide});
+ Object.assign(material,{clippingPlanes:planes,clipIntersection:true,clipShadows:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});   // in the planes of the building's walls: these win
  let current=null,mesh=null,token=0,visible=true;
  function clear(){
   ++token;if(mesh){group.remove(mesh);mesh.geometry.dispose();mesh=null}current=null;

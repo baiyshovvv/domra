@@ -101,3 +101,11 @@ body[data-presentation] .caption-facts:not(.keep){display:none}
 /* Opening flight: only the name, the title and the picture; everything comes back with the first touch or at the end */
 :is(.modes,.time-panel,.view-controls,.quality-control,.material-control,.gallery-link){transition:opacity .6s}
 .is-opening :is(.modes,.time-panel,.view-controls,.quality-control,.material-control,.gallery-link){opacity:0;pointer-events:none}
+
+/* Steps in a flat: the sound's switch beside «Вид сверху» (js/footsteps.js); on phones it stands by the menu button (css/touch.css) */
+.explorer-inside-line{display:flex;gap:6px;margin-top:8px}
+.explorer-inside-line .explorer-inside-btn{margin-top:0;flex:1;width:auto}
+.explorer-sound-btn{display:grid;place-items:center;width:38px;padding:0;align-self:stretch;cursor:pointer}
+[data-steps] .mute,[data-steps][aria-pressed=false] .waves{display:none}
+[data-steps][aria-pressed=false] .mute{display:inline}
+[data-steps][aria-pressed=false]{opacity:.75}

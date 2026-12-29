@@ -273,7 +273,7 @@ export function createPodiumRoof(group,modelBox){
   const plx=pb.max.x-pb.min.x,plz=pb.max.z-pb.min.z,ph=4.05;   // the rim sits on the parapet of the model: its top is 3.96 m above the paving (measured)
   setFrame(pcx,P,pcz,0);
   // Crisp dark-graphite crown coping + brushed-copper accent trim framing the top of the white pavilion parapet.
-  const cw=plx+.24,cd=plz+.24,rimH=.22,rimT=.32;
+  const cw=plx+.36,cd=plz+.36,rimH=.22,rimT=.38;   // clear of the parapet: 6 cm nearer its copper line flickered
   putBox(0,ph,-cd/2+rimT/2,cw,rimH,rimT,ALU);putBox(0,ph,cd/2-rimT/2,cw,rimH,rimT,ALU);
   putBox(-cw/2+rimT/2,ph,0,rimT,rimH,cd-2*rimT,ALU);putBox(cw/2-rimT/2,ph,0,rimT,rimH,cd-2*rimT,ALU);
   putBox(0,ph-rimH/2-.04,-cd/2+.02,cw+.08,.07,.07,COPPER);putBox(0,ph-rimH/2-.04,cd/2-.02,cw+.08,.07,.07,COPPER);

@@ -1,5 +1,5 @@
-// Winter: falling snow while snow lies about (js/season.js), and New Year lights from 10 December to 20 January — garlands
-// on the trees of the yard, the street and the terrace, and a tall fir at the corner of the house. Any other date shows none of it.
+// New Year lights from 10 December to 20 January: garlands on the trees of the yard, the street and the terrace, and a tall
+// fir at the corner of the house. Any other date shows none of it. (No falling snow: the owner took it out, 2026-12-28.)
 import * as THREE from 'three';
 import {onSeason} from './season.js';
 import {evening} from './evening.js';
@@ -25,31 +25,6 @@ function firGeometry(r){
  return g;
 }
 function random(seed){return ()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}}
-
-export function createSnowfall(scene,renderer,count){
- const r=random(911),seeds=new Float32Array(count*4);for(let i=0;i<seeds.length;i++)seeds[i]=r();
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(count*3),3));g.setAttribute('seed',new THREE.BufferAttribute(seeds,4));
- const u={time:{value:0},view:{value:1},near:{value:1.5},k:evening,much:{value:0}};
- const flakes=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
-  vertexShader:`attribute vec4 seed;uniform float time,view,near;varying float vA;
-  const vec3 B=vec3(46.,32.,46.);
-  void main(){
-   vec3 p=seed.xyz*B;p.y-=time*(1.+.7*seed.w);p.x+=time*.35+sin(time*(.5+seed.w)+seed.x*40.)*.35;p.z+=sin(time*(.4+seed.x)+seed.y*40.)*.35;
-   p=cameraPosition+mod(p-cameraPosition,B)-B*.5;   // the same air wherever one stands
-   vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;
-   float d=length(q.xyz),s=(.035+.035*seed.w)*view*projectionMatrix[1][1]/max(-q.z,.1);
-   gl_PointSize=clamp(s,1.6,22.);vA=min(1.,s*s/2.5)*smoothstep(near,near*1.5+1.,d)*(1.-smoothstep(17.,22.5,d));
-   if(p.y<.1)vA=0.;
-  }`,
-  fragmentShader:`varying float vA;uniform float k,much;void main(){float d=length(gl_PointCoord*2.-1.);float a=(1.-smoothstep(.25,1.,d))*vA*much;if(a<.01)discard;gl_FragColor=vec4(mix(vec3(1.),vec3(.80,.86,1.),k),a*mix(.85,.7,k));\n#include <colorspace_fragment>\n}`}));
- flakes.name='snowfall';flakes.frustumCulled=false;flakes.renderOrder=8;flakes.raycast=()=>{};flakes.visible=false;scene.add(flakes);
- const size=new THREE.Vector2();flakes.onBeforeRender=()=>{u.view.value=renderer.getDrawingBufferSize(size).y/2};
- let on=true;const fit=()=>{flakes.visible=on&&u.much.value>.01};
- onSeason(s=>{u.much.value=THREE.MathUtils.smoothstep(s.snow.value,.45,.8);fit()});
- return {get falling(){return flakes.visible},setOn(v){on=v;fit()},
-  /** seconds; indoors — keeps the flakes out of the room one stands in. */
-  update(t,indoors){u.time.value=t%3600;u.near.value=indoors?11:1.5;g.setDrawRange(0,Math.round(count*(.45+.55*evening.value)))}};
-}
 
 export function createNewYear(group,renderer){
  const root=new THREE.Group();root.name='new-year';group.add(root);

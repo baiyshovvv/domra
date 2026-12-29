@@ -12,9 +12,10 @@ import {createMountains} from './mountains.js';
 import {createOutskirts} from './outskirts.js';
 import {createStreetscape} from './streetscape.js';
 import {createEveningLights} from './evening.js';
-import {createSnowfall,createNewYear} from './winter.js';
+import {createNewYear} from './winter.js';
 import {createCourtyard} from './courtyard.js';
 import {createPeople} from './people.js';
+import {drawMaterials} from './interior.js';
 import {createFacadeLights} from './facade-lights.js';
 import {createPodiumRoof} from './podium-roof.js';
 import {createMaterials} from './materials.js';
@@ -62,7 +63,7 @@ const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host})
 const surroundings=createSurroundings(visualGroup);outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
 // Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
 daylight.onNight(createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]).setNight);
-const snowfall=createSnowfall(scene,renderer,startTier()==='lite'?0:startTier()==='mobile'?1800:4600),newYear=createNewYear(visualGroup,renderer);
+const newYear=createNewYear(visualGroup,renderer);
 let dusk=0;daylight.onNight(k=>{dusk=k});
 const setTreeCells=districtTreeCells(surroundings.meshes);
 // ── Title of the current view (left bottom). Facts come from data/apartment-types.json (sheets of ГП.АР.pdf).
@@ -255,7 +256,8 @@ new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).ob
 // ── Model loading
 const collectInto=set=>o=>{if(o.isMesh)[].concat(o.material).forEach(m=>set.add(m))};
 // Local static servers may serve gzip as a file or decode Content-Encoding themselves.
-function loadBuilding(ready,progress,failed){
+function loadBuilding(built,progress,failed){
+ const ready=gltf=>{arrived=true;people=callPeople();early.then(()=>built(gltf)).catch(failed)};   // not both at once
  const loader=createLoader();
  const original=()=>loader.load(MODEL_URL,ready,progress,failed);
  if(!quality.phone||modelParam||!BUILDING_OPT||typeof DecompressionStream==='undefined'){
@@ -273,8 +275,18 @@ function loadBuilding(ready,progress,failed){
   ready(gltf);
  },progress,original);
 }
-// People outside (js/people.js) come with the building; on a slow line the site opens without waiting for them.
-const people=startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
+// People outside (js/people.js): 4 MB of figures and pictures. They start after the building, not beside it: on a slow line they took
+// nearly half of its speed. The site opens without waiting for them.
+let people=Promise.resolve();
+const callPeople=()=>startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch,()=>dayReady).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
+function shadeNear(){const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
+// Streets, houses, trees and mountains get their shaders while the building is on its way: on a usual line that costs no time
+// at all, afterwards it was half of the wait.
+let arrived=false;
+const early=startTier()==='lite'?Promise.resolve():(async()=>{
+ shadeNear();camera.position.set(-111,46,-134);camera.far=7000;camera.lookAt(0,30,0);camera.updateProjectionMatrix();
+ await new Promise(r=>setTimeout(r,30));stage.hold(true);drawMaterials();await stage.prepare(null,()=>!arrived);
+})();
 loadBuilding(gltf=>{
  const building=gltf.scene;building.name='domra-building';dequantize(building);
  const bbox=new THREE.Box3().setFromObject(building);const center=bbox.getCenter(new THREE.Vector3());const size=bbox.getSize(new THREE.Vector3());
@@ -352,7 +364,7 @@ loadBuilding(gltf=>{
  });
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
  addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!construction?.on&&!e.target.closest?.('input,select,textarea'))presentation.start()});
- {const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
+ shadeNear();
  loadBuildingShade().then(()=>{lastMotion=performance.now()}).catch(e=>console.error('building shade',e));
  loaded=true;
  // A weak phone is still building its shaders: a flight now would only stutter, so it opens on the main view at once.
@@ -363,7 +375,7 @@ loadBuilding(gltf=>{
  };
  views.select('front',false);
  if(quality.name==='lite')show();
- else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,4000))]).then(()=>prepareLights()).then(()=>{playOpening();show()})}
+ else{loadingText.textContent='Готовим вид…';Promise.race([people,new Promise(done=>setTimeout(done,800))]).then(()=>prepareLights()).then(()=>{playOpening();show()})}
 },xhr=>{
  if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}
@@ -425,7 +437,7 @@ function tick(now){
  if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;inFlat()?slideHour(h):setHour(h);lastSunUpdate=now}
  else if(!timeAuto)lastSunUpdate=now;
  if(courtyard)courtyard.update(now/1000);
- {const inside=!!explorer?.state.inside;stage.glow.set(inside?Math.max(dusk,explorer.evening):dusk,inside);snowfall.update(now/1000,inside)}
+ {const inside=!!explorer?.state.inside;stage.glow.set(inside?Math.max(dusk,explorer.evening):dusk,inside);}
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
  scrollTour?.update(now,dt);if(scrollTour?.moving)lastMotion=now;   // full rate from the first step of the camera
  construction?.update(now,dt);if(construction?.moving)lastMotion=now;

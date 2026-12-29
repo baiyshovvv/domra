@@ -55,7 +55,7 @@ export function createEveningLights(group,renderer,streets,near){
  const pools=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),glowMaterial(
   'varying vec2 vP;varying float vFar;void main(){vP=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);vFar=-p.z;gl_Position=projectionMatrix*p;}',
   `varying vec2 vP;varying float vFar;uniform float k;void main(){float d=length(vP);if(d>1.)discard;float a=pow(1.-d,1.8)*.30+pow(1.-d,6.)*.22;gl_FragColor=vec4(vec3(1.,.62,.29)*a*k*exp(-vFar/900.),1.);`+TAIL),all.length);
- all.forEach(([x,h,z,s],i)=>{const r=h*2.7*Math.sqrt(s);m.makeScale(r,1,r).setPosition(x,.05,z);pools.setMatrixAt(i,m)});pools.renderOrder=2;root.add(pools);
+ all.forEach(([x,h,z,s],i)=>{const r=h*2.7*Math.sqrt(s);m.makeScale(r,1,r).setPosition(x,.05,z);pools.setMatrixAt(i,m)});pools.renderOrder=2;Object.assign(pools.material,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-10});root.add(pools);
  // The lamps themselves: a small light that never gets smaller than a pixel, only fainter — far ones do not blink.
  const at=new THREE.BufferGeometry();at.setAttribute('position',new THREE.Float32BufferAttribute(all.flatMap(([x,h,z])=>[x,h,z]),3));
  const view={value:1},bulbs=new THREE.Points(at,glowMaterial(

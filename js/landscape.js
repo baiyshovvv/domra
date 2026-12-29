@@ -79,8 +79,9 @@ export function createLandscape(visualGroup){
  const stone=new THREE.MeshStandardMaterial({color:0xe0d8c7,roughness:.85});
  const soil=snowOn(new THREE.MeshStandardMaterial({color:0x4a5143,roughness:1}),{cover:.95,scale:3});
  function planeBox(x,z,w,d,material,y=0.01){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,.10,d),material);mesh.position.set(x,y,z);mesh.castShadow=false;mesh.receiveShadow=true;visualGroup.add(mesh);return mesh}
- for(const x of [-42.5,42.5]){for(const [a,b] of openSpans(-51,51,x,false))planeBox(x,(a+b)/2,2.5,b-a,stone,0.01);for(const [a,b] of openSpans(-48,48,x,false))planeBox(x,(a+b)/2,1.65,b-a,soil,0.08)}
- for(const z of [-51.5,51.5]){for(const [a,b] of openSpans(-40.5,40.5,z,true))planeBox((a+b)/2,z,b-a,2.5,stone,0.01);for(const [a,b] of openSpans(-38.5,38.5,z,true))planeBox((a+b)/2,z,b-a,1.65,soil,0.08)}
+ // A centimetre or three short of the exits: their ends in one plane with the drive's edge flickered.
+ for(const x of [-42.5,42.5]){for(const [a,b] of openSpans(-51,51,x,false))planeBox(x,(a+b)/2,2.5,b-a-.02,stone,0.01);for(const [a,b] of openSpans(-48,48,x,false))planeBox(x,(a+b)/2,1.65,b-a-.06,soil,0.08)}
+ for(const z of [-51.5,51.5]){for(const [a,b] of openSpans(-40.5,40.5,z,true))planeBox((a+b)/2,z,b-a-.02,2.5,stone,0.01);for(const [a,b] of openSpans(-38.5,38.5,z,true))planeBox((a+b)/2,z,b-a-.06,1.65,soil,0.08)}
 
  // Deterministic random: the call order below defines the layout, keep it stable.
  let seed=123456;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
@@ -169,19 +170,17 @@ export function createLandscape(visualGroup){
  }
 
  // Two architectural accent lights, positioned from actual loaded building bounds.
- const facadeLights=[];
+ // They stand in the scene from the start: the number of spotlights is part of every shader, and those are built while the building loads.
+ const facadeLights=[0,1].map(()=>{const lamp=new THREE.SpotLight(0xffd3a1,0,36,Math.PI/7,.85,2);lamp.castShadow=false;visualGroup.add(lamp,lamp.target);return lamp});
  function createFacadeLights(box){
   const size=box.getSize(new THREE.Vector3());
   const faceZ=box.min.z-4;
-  for(const fraction of [.27,.73]){
+  [.27,.73].forEach((fraction,i)=>{
    const x=box.min.x+size.x*fraction;
-   const lamp=new THREE.SpotLight(0xffd3a1,0,36,Math.PI/7,.85,2);
+   const lamp=facadeLights[i];
    lamp.position.set(x,.7,faceZ);
    lamp.target.position.set(x,Math.min(size.y*.22,14),box.min.z+1);
-   lamp.castShadow=false;
-   visualGroup.add(lamp,lamp.target);
-   facadeLights.push(lamp);
-  }
+  });
  }
 
  return {lamps:lampZ.map(z=>[37.31,5.38,z,1]),groundMaterial,roadMat,lampBulbs,eveningLights,facadeLights,createFacadeLights};
