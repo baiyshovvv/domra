@@ -1,4 +1,5 @@
-// The sound of steps while one walks through a flat (js/walk.js): soft soles on parquet, on bathroom and loggia tiles, on a rug.
+// The sound of steps while one walks through a flat (js/walk.js): soft soles on parquet, on bathroom and loggia tiles, on a rug;
+// outside (js/outdoor-walk.js) on paving, decking and the rubber of the playground.
 // Drawn by this file itself, no recordings. A step falls every 0.75 m of the way (longer strides when one hurries), left and
 // right in turn, never twice the same. Quiet; the button [data-steps] turns it off and the browser remembers it.
 const KEY='domra.steps',VARIANTS=6,LENGTH=.42;
@@ -6,6 +7,9 @@ const KEY='domra.steps',VARIANTS=6,LENGTH=.42;
 const FLOORS={
  parquet:{body:[118,.2],knock:[340,1,1.5],tap:[1250,.8,.42],die:.034,room:.1},
  tile:{body:[128,.13],knock:[560,1,1.1],tap:[1700,1,.24],die:.024,room:.18},
+ paving:{body:[122,.15],knock:[480,1,1.25],tap:[1500,.9,.34],die:.028,room:.015},   // outside: no walls to answer
+ deck:{body:[104,.24],knock:[270,1.1,1.6],tap:[980,.8,.3],die:.042,room:.03},
+ rubber:{body:[88,.22],knock:[190,.8,1.4],tap:[560,.6,.12],die:.045,room:.01},
  rug:{body:[92,.2],knock:[210,.8,1.5],tap:[650,.6,.16],die:.045,room:.02},
 };
 function drawStep(rate,{body,knock,tap,die,room},seed){

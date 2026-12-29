@@ -1,4 +1,4 @@
-// The walk: a mode of its own, switched on by «Прогулка» and off by «Выйти из прогулки» or Esc (owner, 2026-12-26). While it
+// The walk: a mode of its own, switched on by «Прогулка» → «Обзор комплекса» and off by «Выйти из прогулки» or Esc (owner, 2026-12-26). While it
 // is on, the page holds only the 3D picture, which stays in place, and the steps over it; the scroll leads the camera — facade,
 // terrace, courtyard, then a real flat and the view from its window. While it is off, the page knows nothing of it.
 // Markup: #walk in index.html, look: css/story.css.
@@ -113,7 +113,7 @@ export function createScrollTour({views,camera,controls,explorer,quality,makeRea
   last.querySelector('.story-lead').textContent='Снежный хребет стоит прямо за башнями, на юге города.';
   last.querySelector('.walk-enter').textContent='Выбрать квартиру';
  }
- document.getElementById('walk-start')?.addEventListener('click',start);exit.addEventListener('click',stop);
+ document.getElementById('walk-tour')?.addEventListener('click',start);exit.addEventListener('click',stop);
  addEventListener('keydown',e=>{if(on&&e.key==='Escape'){e.stopImmediatePropagation();stop()}},{capture:true});
  // «Осмотреться самому»: the visitor stays in the flat, the walk is over.
  root.querySelector('.walk-enter')?.addEventListener('click',()=>{

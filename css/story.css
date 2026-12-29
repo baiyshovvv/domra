@@ -508,3 +508,25 @@ body[data-explorer]:not([data-explorer="off"]) .modes,body[data-presentation] .m
 .film video{display:block;width:100%;aspect-ratio:16/9;background:#000}
 .film-close{position:absolute;z-index:1;top:12px;right:12px;width:44px;height:44px;border:0;border-radius:50%;background:#0e1a20b8;color:#f3efe7;font-size:24px;line-height:1}
 .film-note{position:absolute;inset:auto 0 45%;margin:0;padding:0 60px;color:#f3efe7;text-align:center}
+
+/* «Прогулка»: the menu under the button, and the bar while one walks outside on foot (js/outdoor-walk.js) */
+.walk-menu{position:absolute;top:calc(100% + 8px);left:0;width:250px;padding:6px;border:1px solid #ffffff24;border-radius:14px;background:#0e1a20f2}
+.walk-menu[hidden]{display:none}
+.modes .walk-menu button{display:block;width:100%;height:auto;padding:9px 12px;border-radius:9px;text-align:left}
+.walk-menu b{display:block;font-weight:500;font-size:14px}
+.walk-menu small{display:block;margin-top:2px;font-size:12px;color:#c9d0cc}
+.walk-menu button:hover small{color:inherit}
+.walk-menu>span{display:block;margin:6px 12px 2px;padding-top:9px;border-top:1px solid #ffffff1f;font-size:11px;color:var(--gold,#d4b58d)}
+.modes.stroll,.stroll-hint{display:none}
+.is-strolling .modes.stroll{display:flex}
+.is-strolling :is(.modes:not(.stroll),.bottom-bar,.gallery-link,.scrim,.explorer-panel,.apt-bar){opacity:0!important;visibility:hidden;pointer-events:none}
+.modes.stroll button>span:first-child{margin:0}
+.stroll button[aria-pressed="true"]:not([data-steps]){background:var(--gold,#d4b58d);color:#14242a}
+.modes.stroll .stroll-sound{display:grid;place-items:center;padding:0 10px}
+.stroll-sound svg{color:inherit}
+.is-strolling .stroll-hint{display:block;position:absolute;z-index:4;left:50%;bottom:max(20px,var(--sab,0px));transform:translateX(-50%);margin:0;padding:8px 18px;border-radius:17px;background:#0e1a20b8;color:#f3efe7;font-size:13px;white-space:nowrap;pointer-events:none;transition:opacity .8s}
+.is-strolling .stroll-hint.is-gone{opacity:0}
+.stroll-hint span:last-child{display:none}
+@media(pointer:coarse){.stroll-hint span:first-child{display:none}.stroll-hint span:last-child{display:inline}}
+@media(max-width:700px){.is-strolling .stroll-hint{white-space:normal;width:max-content;max-width:calc(100vw - 32px);bottom:calc(max(12px,var(--sab,0px)) + 186px);text-align:center}}
+@media(max-width:700px) and (orientation:portrait){.is-touch .modes.stroll button{padding:0 11px}.walk-menu{left:auto;right:0}}

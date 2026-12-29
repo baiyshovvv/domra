@@ -117,7 +117,7 @@ function setHour(hour){
 // ── Opening (owner, 2026-12-26): the camera comes round from the mountains while the day turns into the blue hour and the
 // windows light up; a few seconds later the clock returns to START_HOUR. Any touch or control ends it at once.
 const blueHour=()=>Math.min(MAX_HOUR,(sunTimes(currentDate).sunset??18.7)+.55);
-let scrollTour=null,showIndoor=()=>{};
+let scrollTour=null,stroll=null,strollLoading=null,showIndoor=()=>{};
 let construction=null,buildLoading=null,buildOpening=false,hourBuild=16.5;const BUILD_HOUR=13;
 const buildSign=document.createElement('div');buildSign.className='apt-loader';buildSign.setAttribute('role','status');buildSign.innerHTML='<b></b><i></i><span>Готовим стройку</span>';host.append(buildSign);
 let opening=null,home=null;   // home: the hour the clock is about to return to
@@ -161,9 +161,9 @@ function prepareWalk(now=false){
   light:step=>{daylight.apply(step==='inside'?blueHour():START_HOUR,currentDate)},indoor:()=>showIndoor(true)})
   .catch(e=>{console.error('walk',e);return false}).then(ok=>{if(alive())job.restore();else ok=false;return ok});
 }
-for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-start'))preparing?.restore()},{capture:true,passive:true});
+for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-tour'))preparing?.restore()},{capture:true,passive:true});
 setInterval(()=>{
- if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening)return;
+ if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening||stroll?.on||strollLoading)return;
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
 },500);
@@ -337,10 +337,29 @@ loadBuilding(gltf=>{
   },
   onEnd:()=>{setHour(hourBefore)},
   onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore)}});   // back to the hour before the walk, unless another was chosen
+ // «Прогулка» opens a small menu: the guided walk by scrolling, or on foot in three places (js/outdoor-walk.js, loaded by its button).
+ const walkStart=document.getElementById('walk-start'),walkMenu=document.getElementById('walk-menu');
+ const openMenu=on=>{walkMenu.hidden=!on;walkStart.setAttribute('aria-expanded',String(on))};
+ walkStart.addEventListener('click',()=>openMenu(walkMenu.hidden));
+ addEventListener('pointerdown',e=>{if(!e.target.closest?.('#walk-menu,#walk-start'))openMenu(false)},true);
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&!walkMenu.hidden){openMenu(false);walkStart.focus()}});
+ walkMenu.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;openMenu(false);
+  const name=b.dataset.stroll;if(!name||strollLoading||stroll?.on||buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
+  explorer.steps.wake();   // sound may start only from the press itself
+  preparing?.restore();
+  try{
+   strollLoading=import('./outdoor-walk.js');const {createOutdoorWalk}=await strollLoading;
+   stroll??=createOutdoorWalk({stage,views,camera,controls,explorer,host,scene,
+    onStart:()=>{preparing?.restore();if(opening){const hour=home??currentHour;endOpening();setHour(hour);stage.holdShadows(false)}},onEnd:()=>{lastMotion=performance.now()}});
+   stroll.go(name);
+  }catch(e){console.error('stroll',e)}
+  finally{strollLoading=null}
+ });
  // «Стадии строительства»: a mode of its own, loaded by its button (js/construction.js). Nothing of it exists before that,
  // and leaving it gives back the building, the yard, the hour and the view.
  document.getElementById('build-start').addEventListener('click',async()=>{
-  if(buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
+  if(buildOpening||construction?.on||stroll?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
   buildOpening=true;buildSign.classList.add('is-on');   // from the press on: the walk must not get ready while the files load
   preparing?.restore();const hour=home??currentHour;endOpening();if(timeAuto)timePlay.click();
   try{
@@ -358,7 +377,7 @@ loadBuilding(gltf=>{
   finally{buildOpening=false;buildSign.classList.remove('is-on')}
  });
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
- addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!construction?.on&&!e.target.closest?.('input,select,textarea'))presentation.start()});
+ addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!presentation.running&&!scrollTour?.touring&&!construction?.on&&!stroll?.on&&!e.target.closest?.('input,select,textarea'))presentation.start()});
  shadeNear();
  loadBuildingShade().then(()=>{lastMotion=performance.now()}).catch(e=>console.error('building shade',e));
  loaded=true;
@@ -383,7 +402,7 @@ loadBuilding(gltf=>{
 setDate(currentDate);
 
 // ── Debug hook for agents and automated checks: open the page with ?debug
-if(new URLSearchParams(location.search).has('debug'))window.domra={get tour(){return scrollTour},get construction(){return construction},THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
+if(new URLSearchParams(location.search).has('debug'))window.domra={get tour(){return scrollTour},get construction(){return construction},get stroll(){return stroll},THREE,stage,scene,camera,controls,renderer,views,materials,setHour,setDate,parseDate,daylight,setMaterials,get explorer(){return explorer},renderFrame:()=>stage.render(),quality,nightWindows,post:{state:()=>({ao:stage.aoEnabled,avgFrameMs:+avgFrameMs.toFixed(1)}),setAO:stage.setAO}};
 
 // ── Render loop, capped at 60 FPS (js/quality.js) and paused when the viewer is off-screen.
 let introEnd=0;   // the opening flight runs while shaders still compile: its slow frames say nothing about the device
@@ -436,7 +455,7 @@ function tick(now){
  mountains.tick(now/1000);   // drifting cloud shadows and mist (js/mountains.js)
  scrollTour?.update(now,dt);if(scrollTour?.moving)lastMotion=now;   // full rate from the first step of the camera
  construction?.update(now,dt);if(construction?.moving)lastMotion=now;
- views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);controls.update();followNear();followFog();
+ views.update(now);controls.dampingFactor=1-Math.pow(1-EASE,Math.min(dt,100)*.06);explorer?.update(dt);stroll?.update(dt);controls.update();followNear();followFog();
  camera.updateMatrixWorld();
  if(!camWas.equals(camera.matrixWorld)){
   // The long tail of the damping moves the picture by less than half a pixel a frame: already still enough to be sharp.
