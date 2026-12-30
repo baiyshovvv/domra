@@ -44,6 +44,9 @@ function weakPhone(){
  }
  return android()&&(WEAK.test(gpu)||navigator.deviceMemory<=4);
 }
+// Android turns at an even 30 from the first second (2026-12-30): even the chips of a Galaxy Z Fold or S need some 35 ms for a
+// frame of this scene and lose half of their speed when hot. Trying 60 first meant jerks and heat. The still picture is as sharp as ever.
+if(android())for(const t of [TIERS.mobile,TIERS.tablet])Object.assign(t,{fps:30,slowMs:1000/26,minRatio:1.2});
 const SLOW='domra.slow',WEEK=6048e5;   // when this device failed to keep up: it starts light for a week, then is tried again
 export function detectTier(){
  const touch=navigator.maxTouchPoints>1||matchMedia('(pointer:coarse)').matches;
@@ -51,7 +54,8 @@ export function detectTier(){
  if(!touch||laptop)return'desktop';
  let slow=false;try{slow=Date.now()-Number(localStorage.getItem(SLOW))<WEEK}catch{}
  if(slow&&android()||weakPhone())return'lite';
- return Math.min(screen.width,screen.height)<600?'mobile':'tablet';
+ const short=Math.min(screen.width,screen.height),fold=android()&&short<800&&Math.max(screen.width,screen.height)<short*1.35;   // an unfolded phone: nearly square, the chip of a phone
+ return short<600||fold?'mobile':'tablet';
 }
 
 function startChoice(){

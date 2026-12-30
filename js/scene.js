@@ -230,15 +230,50 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   if(sun.shadow.mapSize.x===n)return;
   sun.shadow.mapSize.set(n,n);sun.shadow.map?.dispose();sun.shadow.map=null;renderer.shadowMap.needsUpdate=true;
  }
- function render(){
-  if(held)return;
+ function render(keep=false){
+  if(held)return;kept=false;if(!keep)forget();
   beforeFrame.shift()?.();
   updateShadows();fillLamps();
-  if(!aoEnabled){if(!override?.(scene,camera))renderer.render(scene,camera);glow.draw();closeAlpha();return;}
+  if(!aoEnabled){const own=!override?.(scene,camera);if(own)renderer.render(scene,camera);glow.draw();closeAlpha();if(keep&&own){glow.keep();kept=true;keptPose.copy(camera.matrixWorld)}return;}
   if(!post){post=createPost();const s=renderer.getSize(new THREE.Vector2());setSize(s.x,s.y);if(!shadowBox.isEmpty())setAOClipBox(shadowBox);}
   const depth=post.composer.readBuffer.depthTexture;
   post.gtao.gtaoMaterial.uniforms.tDepth.value=depth;post.gtao.pdMaterial.uniforms.tDepth.value=depth;
   post.composer.render();closeAlpha();
+ }
+ // While nothing but the fountain moves (js/main.js), the last whole picture is put back and only the piece `box` (canvas pixels
+ // from the top left) is drawn anew: the same picture for a fraction of the graphics card's work. False: a whole one is due.
+ // Most of what falls into the piece lies behind the ground and the walls. The first draw asks the graphics card which objects
+ // show there at all (occlusion queries); the others are left out until the camera moves.
+ let kept=false,asked=null,unseen=null;const keptPose=new THREE.Matrix4();
+ function forget(){if(asked)for(const q of asked.values())q.forEach(x=>renderer.getContext().deleteQuery(x));asked=unseen=null}
+ function askWhatShows(draw){
+  const gl=renderer.getContext(),hooks=[];asked=new Map();
+  scene.traverseVisible(o=>{
+   if(!o.isMesh||o.children.length)return;const {onBeforeRender:a,onAfterRender:b}=o,own=[Object.hasOwn(o,'onBeforeRender'),Object.hasOwn(o,'onAfterRender')];let q=null;
+   o.onBeforeRender=function(...x){a.apply(this,x);q=gl.createQuery();asked.has(o)?asked.get(o).push(q):asked.set(o,[q]);gl.beginQuery(gl.ANY_SAMPLES_PASSED,q)};
+   o.onAfterRender=function(...x){gl.endQuery(gl.ANY_SAMPLES_PASSED);b.apply(this,x)};
+   hooks.push(()=>{own[0]?o.onBeforeRender=a:delete o.onBeforeRender;own[1]?o.onAfterRender=b:delete o.onAfterRender});
+  });
+  try{draw()}finally{hooks.forEach(f=>f())}
+ }
+ function answers(){
+  const gl=renderer.getContext(),all=[...asked];
+  if(!all.every(([,q])=>q.every(x=>gl.getQueryParameter(x,gl.QUERY_RESULT_AVAILABLE))))return;
+  const none=all.filter(([,q])=>!q.some(x=>gl.getQueryParameter(x,gl.QUERY_RESULT))).map(([o])=>o);forget();unseen=none;
+ }
+ function patch({x,y,w,h}){
+  camera.updateMatrixWorld();
+  if(!kept||held||beforeFrame.length||renderer.shadowMap.needsUpdate||!keptPose.equals(camera.matrixWorld)){forget();return false}
+  const {width:W,height:H}=renderer.domElement,k=renderer.getPixelRatio(),size=renderer.getSize(new THREE.Vector2()),auto=renderer.autoClear;
+  glow.putBack();scene.matrixWorldAutoUpdate=false;   // nothing but the water has moved
+  if(asked)answers();const aside=(unseen||[]).filter(o=>o.visible),draw=()=>renderer.render(scene,camera);
+  const px=[(x+.01)/k,(H-y-h+.01)/k,(w+.01)/k,(h+.01)/k];
+  renderer.setScissorTest(true);renderer.setScissor(...px);
+  try{
+   renderer.setViewport(...px);camera.setViewOffset(W,H,x,y,w,h);for(const o of aside)o.visible=false;asked||unseen?draw():askWhatShows(draw);
+   camera.clearViewOffset();renderer.setViewport(0,0,size.x,size.y);renderer.autoClear=false;glow.again();
+  }finally{for(const o of aside)o.visible=true;scene.matrixWorldAutoUpdate=true;camera.clearViewOffset();renderer.setViewport(0,0,size.x,size.y);renderer.setScissorTest(false);renderer.autoClear=auto}
+  closeAlpha();return true;
  }
  // Soft leaf edges (js/season.js) leave the canvas half see-through there: make its alpha whole, colours untouched.
  function closeAlpha(){const gl=renderer.getContext();gl.colorMask(false,false,false,true);gl.clear(gl.COLOR_BUFFER_BIT);gl.colorMask(true,true,true,true)}
@@ -250,5 +285,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},get busy(){return beforeFrame.length>0},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,patch,unseen:o=>!!unseen?.includes(o),setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},get busy(){return beforeFrame.length>0},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }

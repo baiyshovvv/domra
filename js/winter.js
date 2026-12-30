@@ -68,7 +68,7 @@ export function createNewYear(group,renderer){
      vC=tint.rgb*min(1.,s*s/4.)*(.75+.25*sin(time*1.1+tint.a*6.283))*mix(.18,1.,k)*exp(p.z/900.);}`,
     fragmentShader:'varying vec3 vC;void main(){float d=length(gl_PointCoord*2.-1.);if(d>1.)discard;gl_FragColor=vec4(vC*(pow(1.-d,2.)*1.1+(1.-smoothstep(.1,.4,d))*1.5),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));
    bulbs.renderOrder=5;bulbs.raycast=()=>{};bulbs.frustumCulled=false;const size=new THREE.Vector2();
-   bulbs.onBeforeRender=()=>{u.view.value=renderer.getDrawingBufferSize(size).y/2;u.time.value=performance.now()/1000%600};root.add(bulbs);
+   bulbs.onBeforeRender=(r,s,cam)=>{u.view.value=(cam.view?.enabled?cam.view.height:renderer.getDrawingBufferSize(size).y)/2;u.time.value=performance.now()/1000%600};root.add(bulbs);
    onSeason(s=>{const d=s.date;season=!!d&&(d.getMonth()===11&&d.getDate()>=10||d.getMonth()===0&&d.getDate()<=20);fit()});
   }};
 }

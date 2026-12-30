@@ -61,7 +61,7 @@ export function createEveningLights(group,renderer,streets,near){
  const view={value:1},bulbs=new THREE.Points(at,glowMaterial(
   'uniform float view;varying float vA;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;float s=2.6*view*projectionMatrix[1][1]/-p.z;gl_PointSize=clamp(s,2.5,96.);vA=min(1.,s*s/6.25)*exp(p.z/1400.);}',
   'varying float vA;uniform float k;void main(){float d=length(gl_PointCoord*2.-1.);if(d>1.)discard;float c=1.-smoothstep(.0,.22,d);gl_FragColor=vec4((vec3(1.,.66,.33)*pow(1.-d,3.)*.8+vec3(1.,.88,.66)*c*1.6)*vA*k,1.);'+TAIL,{view}));
- bulbs.frustumCulled=false;bulbs.renderOrder=5;const size=new THREE.Vector2();bulbs.onBeforeRender=()=>{view.value=renderer.getDrawingBufferSize(size).y/2};root.add(bulbs);
+ bulbs.frustumCulled=false;bulbs.renderOrder=5;const size=new THREE.Vector2();bulbs.onBeforeRender=(r,s,cam)=>{view.value=(cam.view?.enabled?cam.view.height:renderer.getDrawingBufferSize(size).y)/2};root.add(bulbs);
  // Beams in the frosty air under the lamps at the house: denser at the lamp, soft at the edges.
  const cone=new THREE.ConeGeometry(1,1,28,1,true).translate(0,-.5,0),beams=new THREE.InstancedMesh(cone,glowMaterial(
   'varying float vH,vE;void main(){vH=-position.y;mat4 w=modelViewMatrix*instanceMatrix;vec4 p=w*vec4(position,1.);vec3 n=normalize(mat3(w)*vec3(position.x,0.,position.z));vE=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',

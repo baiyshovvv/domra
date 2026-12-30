@@ -485,5 +485,5 @@ export function createCourtyard(group,box){
   capMat.emissiveIntensity=.05+3.2*strength;
   features.setNight(strength);
  }
- return {setNight,update:features.update};
+ return {setNight,update:features.update,jet:features.jet,fountain:new THREE.Box3(new THREE.Vector3(cx-2.6,.2,cz-2.6),new THREE.Vector3(cx+2.6,3.8,cz+2.6))};   // the moving water
 }

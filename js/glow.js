@@ -29,6 +29,16 @@ export function createGlow(renderer){
  }
  function free(){copy?.dispose();copy=null;levels.forEach(l=>l.dispose());levels=[]}
  function pass(m,from,to,w,h){quad.material=m;m.uniforms.map.value=from;m.uniforms.px.value.set(1/w,1/h);renderer.setRenderTarget(to);renderer.render(scene,camera)}
+ // The finished picture kept for `stage.patch` (js/scene.js).
+ const same=material(u(),'void main(){gl_FragColor=texture2D(map,vUv);}');let kept=null;
+ function keep(){
+  renderer.getDrawingBufferSize(size);
+  if(kept?.image.width!==size.x||kept.image.height!==size.y){kept?.dispose();kept=new THREE.FramebufferTexture(size.x,size.y);kept.minFilter=kept.magFilter=THREE.NearestFilter;kept.generateMipmaps=false}
+  renderer.setRenderTarget(null);renderer.copyFramebufferToTexture(zero,kept);
+ }
+ const putBack=()=>pass(same,kept,null,1,1);
+ /** The glow of the last whole picture once more, over a part of it drawn anew. */
+ const again=()=>{if(on&&strength>=.02&&levels.length)pass(lay,levels[0].texture,null,1,1)};
  /** After the picture is drawn to the canvas. */
  function draw(){
   if(!on||strength<.02)return;
@@ -40,5 +50,5 @@ export function createGlow(renderer){
   lay.uniforms.k.value=strength*(inside?.22:.34);pass(lay,levels[0].texture,null,1,1);
   renderer.autoClear=auto;renderer.shadowMap.needsUpdate=due;
  }
- return {draw,setOn(v){on=v;if(!v)free()},set(k,indoors){strength=k;inside=indoors}};
+ return {draw,keep,putBack,again,setOn(v){on=v;if(!v)free()},set(k,indoors){strength=k;inside=indoors}};
 }

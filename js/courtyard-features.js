@@ -208,6 +208,6 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
   ledMat.emissiveIntensity=3*s;lensMat.emissiveIntensity=.1+3.4*s;poolMat.opacity=.5*s;
   fountainLight.intensity=9*s;pergolaLight.intensity=7*s;
  }
- function update(seconds){time.value=seconds%1000;pool.rotation.z=seconds*.08;drumWater.rotation.z=-seconds*.12}
- return {setNight,update};
+ function update(seconds){time.value=seconds%1000;pool.rotation.z=seconds*.08;drumWater.rotation.z=-seconds*.12;pool.updateMatrixWorld();drumWater.updateMatrixWorld()}
+ return {setNight,update,jet:centre};
 }

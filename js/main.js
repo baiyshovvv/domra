@@ -433,30 +433,51 @@ function watchFrameTime(now,dt){
  }
 }
 new IntersectionObserver(entries=>{sceneVisible=entries[0].isIntersecting;lastSunUpdate=performance.now()}).observe(host);
-// Still picture: 0.25 s after the last camera or light change it is drawn at full sharpness, at 30 FPS on a computer and at
-// 8 FPS on phones and tablets, after 10 s at 8 and 3 FPS (only clouds drift), except in the courtyard with its fountain. Drawing 30 full frames a second of an unchanged picture heated the iPhone until it throttled. Any touch,
-// key, slider or camera motion (flights, damping, tours) restores the full rate at once.
-let lastActive=0,lastMotion=0,wasStill=false,stillMs=0,held=false;const camWas=new THREE.Matrix4();
+// Still picture: 0.25 s after the last camera or light change it is drawn at full sharpness 8 times a second, later (10 s on a
+// computer, 2.5 s on phones and tablets) 4 and 3 times: only clouds and mist far away drift. The fountain goes on smoothly by
+// itself (`stage.patch`, 30 a second, 15 on phones and after 20 s): only its piece of the picture is drawn. Until 2026-12-30 an unchanged picture was drawn whole 30 times
+// a second, and in the courtyard for as long as the page was open: more than half of a MacBook's graphics card, and it got hot.
+// Any touch, key, slider or camera motion (flights, damping, tours) restores the full rate at once.
+let lastActive=0,lastMotion=0,wasStill=false,late=0,held=false,lastTouch=0,lastPatch=0,water=null;const camWas=new THREE.Matrix4();
 for(const type of ['pointerdown','pointermove','wheel','touchstart','touchmove','scroll','keydown','input','change'])
- addEventListener(type,e=>{lastActive=performance.now();if(type==='input'&&e.target.type==='range')lastMotion=lastActive},{passive:true,capture:true});
+ addEventListener(type,e=>{lastActive=performance.now();
+  if(type!=='pointermove'||e.buttons||explorer?.state.state!=='off')lastTouch=lastActive;   // the mouse merely passing over the picture changes nothing in it
+  if(type==='input'&&e.target.type==='range')lastMotion=lastActive},{passive:true,capture:true});
 // A finger or button held on the picture: keep the moving picture's size through short stops, no re-allocation mid-turn.
 renderer.domElement.addEventListener('pointerdown',()=>{held=true});
 for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=>{held=false},{capture:true});
 // OrbitControls eases by a fixed share per frame, so at 30 frames a second the turn lagged twice as long as at 60 and every
 // uneven frame showed as a jerk. The share follows the real time between frames instead.
 const EASE=controls.dampingFactor;
+// Where the fountain is on the canvas, in its pixels; the whole canvas when one stands at it; null when it is out of sight or far away.
+// On phones a piece larger than 40 % of the picture is not worth it.
+const corner=new THREE.Vector3();
+function waterPiece(){
+ if(!courtyard||explorer?.state.state!=='off'||construction?.on||scrollTour?.touring)return null;
+ const b=courtyard.fountain,{width:W,height:H}=renderer.domElement;let x0=1,y0=1,x1=-1,y1=-1,behind=0;
+ if(b.distanceToPoint(camera.position)>90)return null;
+ for(let i=0;i<8;i++){
+  corner.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).applyMatrix4(camera.matrixWorldInverse);if(corner.z>-camera.near){behind++;continue}
+  corner.applyMatrix4(camera.projectionMatrix);x0=Math.min(x0,corner.x);x1=Math.max(x1,corner.x);y0=Math.min(y0,corner.y);y1=Math.max(y1,corner.y);
+ }
+ if(behind===8)return null;if(behind)x0=y0=-1,x1=y1=1;
+ const x=Math.floor((Math.max(x0,-1)+1)/2*W),y=Math.floor((1-Math.min(y1,1))/2*H),w=Math.ceil((Math.min(x1,1)+1)/2*W)-x,h=Math.ceil((1-Math.max(y0,-1))/2*H)-y;
+ return w<4||h<4||quality.touch&&w*h>W*H*.4?null:{x,y,w,h};
+}
 function tick(now){
  requestAnimationFrame(tick);
  if(!loaded||document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;   // before the building is in, the loading screen covers all: drawing under it stopped the page for 2 s while shaders were built
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
- const touch=quality.touch,rest=now-lastActive;
- const long=rest>10000&&views.activeView!=='courtyard';
- const pause=stage.busy?33:!still||rest<250?1000/quality.fps:Math.max(touch?(long?333:rest>2500?125:33):long?125:33,stillMs>90?250:0);
- if(now-lastFrame<(pause<17?pause*.65:pause-1))return;   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
+ const touch=quality.touch,rest=now-lastTouch,indoors=explorer&&explorer.state.state!=='off';
+ const pause=stage.busy?33:!still||rest<250?1000/quality.fps:Math.max(indoors&&rest<2500?33:water||rest>(touch?2500:10000)?(touch?333:250):125,late>40?250:0);
+ if(now-lastFrame<(pause<17?pause*.65:pause-1)){
+  if(water&&still&&late<=40&&!stage.unseen(courtyard.jet)&&now-lastPatch>=(touch||rest>20000?65:32)){lastPatch=now;courtyard.update(now/1000);if(!stage.patch(water))water=null}
+  return;
+ }   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
  // Frame-time watchers see only full-rate frames (an idle gap is not a slow frame).
  const dt=now-lastFrame;
  if(!still&&!wasStill){watchFrameTime(now,dt);if(loaded&&now>introEnd)quality.watch(now,dt)}
- else if(still&&wasStill&&pause<40&&dt<1000)stillMs=stillMs*.8+dt*.2;   // a slow card redraws the sharp still picture less often
+ else if(still&&wasStill&&pause<=125&&dt<1000)late=late*.8+Math.min(dt-pause,100)*.2;   // a slow card redraws the sharp still picture less often
  wasStill=still;lastFrame=now;
  if(timeAuto&&now-lastSunUpdate>100){let h=currentHour+(now-lastSunUpdate)/1000*.32;if(h>MAX_HOUR)h=MIN_HOUR;inFlat()?slideHour(h):setHour(h);lastSunUpdate=now}
  else if(!timeAuto)lastSunUpdate=now;
@@ -471,11 +492,11 @@ function tick(now){
   // The long tail of the damping moves the picture by less than half a pixel a frame: already still enough to be sharp.
   const a=camWas.elements,b=camera.matrixWorld.elements,d=camera.position.distanceTo(controls.target)||1;
   if(a.some((v,i)=>Math.abs(v-b[i])>(i<12?4e-4:4e-4*d)))lastMotion=now;
-  camWas.copy(camera.matrixWorld);lastActive=now;
+  camWas.copy(camera.matrixWorld);lastActive=lastTouch=now;
  }
  const calm=loaded&&!timeAuto&&now-lastMotion>(held?1500:250);
- if(calm!==still){still=calm;stillMs=0;resize()}
- stage.render();
+ if(calm!==still){still=calm;late=0;resize()}
+ water=still?waterPiece():null;stage.render(!!water);lastPatch=now;
 }
 // Haze starts beyond the towers however far the camera stands: from high over the city they must not fade to grey.
 const fogNear=stage.scene.fog.near,fogFar=stage.scene.fog.far;
