@@ -136,9 +136,11 @@ function roofMaterial(){
 }
 
 const FACADE={
- house:[0xe3ddd0,0xd9cfba,0xcdbb9e,0xa98a74,0x94705f,0xd4c7ad,0xe8e4da,0xc7b9a2,0xc4ad92,0xbdb7ab],   // plaster, brick
- block:[0xc9c2b4,0xb8b4ab,0xd2c6ab,0xc4b3a0,0xb9bab6,0xcfc4b2,0xb5a48f,0xc8b59c]};
-const ROOF=[0x6b4a3d,0x6b5045,0x5b6259,0x6b6f70,0x7a7268,0x545c62,0x8b8a86,0x5d4c43,0x6e4e44];
+ house:[0xe6e2d9,0xdcd4c4,0xcfbfa6,0xa98a74,0xa06f5c,0xd8b7a8,0xe8e4da,0xc9beac,0xb98f78,0xe0ddd6],   // plaster, brick
+ block:[0xc9c2b4,0xb8b4ab,0xcdbfa3,0xb08d74,0xb9bab6,0xc9b79c,0xa9866f,0xc0a98e]};
+// Weathered asbestos slate of the four-storey blocks, as on the drone film (2026-12-30).
+const SLATE=[0x9c968a,0xa7a196,0x8d887f,0x968c7c];
+const ROOF=[0x673f39,0x7d4a43,0x5b4a44,0x7b8186,0x9c968a,0x4f565c,0x9a9b99,0x6b4038,0xa7a196,0x86564c,0x66756b];
 const FENCE=[0x5c6a5e,0x6b4a3b,0x8c8f8e,0x9a8f7e,0x59636a,0xa5745a,0xb9b3a6];
 
 function buffers(names){const t={};for(const n of names)t[n]=[];return t}
@@ -195,12 +197,12 @@ export function createBuildings(group,list,blocked){
   if(p.length===4&&h<24){
    long=L[0]>=L[1]?0:1;const a=p[long],b=p[(long+1)%4],c=p[(long+2)%4],sh=L[(long+1)%4];
    const dot=Math.abs((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))/(L[long]*sh);
-   if(sh>=3&&dot<.35&&(low||k<.62))kind=low&&k<.45||!low&&k<.4?'hip':'gable';
+   if(sh>=3&&dot<.35&&(low||h<17||k<.62))kind=low&&k<.45||!low&&k<.4?'hip':'gable';
   }
   if(kind==='flat'&&low&&p.every(([x,z],i)=>{const [u,w]=p[(i+1)%p.length];return((x-cx)*(w-cz)-(u-cx)*(z-cz))*sign>0}))kind='peak';
   const top=kind==='flat'?h+.5:h;
   p.forEach((a,i)=>{const b=p[(i+1)%p.length];if(L[i]>.05)wall(a,b,-.1,top,out(a,b),color,L[i],h,k,style)});
-  const roofColor=col(ROOF[Math.floor(r()*ROOF.length)]).map(v=>v*(.85+r()*.3)),trim=r()<.5?[.62,.61,.58]:roofColor.map(v=>v*.7);
+  const roofs=low?ROOF:SLATE,roofColor=col(roofs[Math.floor(r()*roofs.length)]).map(v=>v*(.85+r()*.3)),trim=r()<.5?[.62,.61,.58]:roofColor.map(v=>v*.7);
   if(kind==='flat'){
    flat(p,h+.02,[1,1,1]);
    if(!low){const m=1+Math.floor(Math.max(...L)/28),i=L.indexOf(Math.max(...L)),a=p[i],b=p[(i+1)%p.length],yaw=Math.atan2(b[1]-a[1],b[0]-a[0]),n=out(a,b);

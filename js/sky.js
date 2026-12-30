@@ -75,7 +75,7 @@ void main(){
  float cs=max(dot(d,uSunDir),0.);
  vec2 sunXZ=normalize(uSunDir.xz+vec2(1e-4));
  float side=dot(normalize(d.xz+vec2(1e-4)),sunXZ)*.5+.5;
- sky=mix(sky,uWarmCol,uWarm*exp(-max(h,0.)*13.)*(.25+.75*side*side));
+ sky=mix(sky,uWarmCol,uWarm*exp(-max(h,0.)*8.)*(.25+.75*side*side));
  sky+=uSunCol*uGlow*(.12*pow(cs,12.)+.35*pow(cs,90.)+.9*pow(cs,1500.));
  // The sun's disc at its real position (js/sun.js), drawn ~2x its true 0.53° so it reads on a phone screen.
  sky+=uSunCol*uGlow*2.2*smoothstep(.99975,.99988,cs);
@@ -134,7 +134,7 @@ export function createSkyDome(fogColor){
   uniforms.uWarmCol.value.copy(mix(horizonColor,'#f3b884',.65));
   uniforms.uSunCol.value.copy(col(sunColor));
   uniforms.uSunDir.value.copy(sunDir).normalize();
-  uniforms.uWarm.value=warm*.75;uniforms.uNight.value=night;
+  uniforms.uWarm.value=warm*.85;uniforms.uNight.value=night;
   uniforms.uGlow.value=smooth(-8,0,elevation)*(.45+.4*warm);
   uniforms.uCloudLit.value.copy(mix('#ffffff','#ffdcbb',warm)).lerp(col('#46536e'),1-day);
   uniforms.uCloudShade.value.copy(mix('#aab7c9','#8a88a6',warm)).lerp(col('#1c2639'),1-day);

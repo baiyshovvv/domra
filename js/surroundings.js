@@ -8,6 +8,7 @@ import {groundLayer} from './detail-noise.js';
 import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
 import {createRealHouses,isRealHouse} from './real-houses.js';
+import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
 const WIDTH={primary:18,secondary:14,tertiary:10,residential:7,living_street:5,service:4,footway:2,path:1.5,pedestrian:4,cycleway:2};
@@ -131,6 +132,7 @@ export function createSurroundings(group){
  const city=createBuildings(group,list,(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
+ const park=createVelodrome(group);meshes.push(...park.meshes);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
  // courtyard pavement and its drive stay untouched inside the site boundary.
@@ -177,7 +179,7 @@ export function createSurroundings(group){
  // rows along the streets, as on Bishkek's tree-lined avenues (the rows are an assumption: OSM has no single trees here).
  // Detailed trees up to 360 m; beyond, the same positions get the light crowns of js/outskirts.js.
  const treeList=[],farTrees=[];const plant=t=>(Math.hypot(t.x,t.z)<=360?treeList:farTrees).push(t);let ts=777;const tr=()=>{ts=(1664525*ts+1013904223)>>>0;return ts/4294967296};
- const blocked=(x,z,clear)=>inSite(x,z,4)||Math.hypot(x,z)>595||
+ const blocked=(x,z,clear)=>inSite(x,z,4)||inVelodrome(x,z)||Math.hypot(x,z)>595||
   streetEdgeClearance(x,z)<clear||nearHouse(x,z,1.5);
  for(const g of data.greens??[]){
   const b=bounds(g.p);
@@ -201,10 +203,10 @@ export function createSurroundings(group){
   }
  }
  // Yard trees between the houses (scattered, not mapped): the district is green, the empty lots between the blocks are not lawns.
- for(let k=0;k<2600;k++){
+ for(let k=0;k<4200;k++){
   const x=(tr()-.5)*700,z=(tr()-.5)*700;if(Math.hypot(x,z)>345||blocked(x,z,2))continue;
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;   // groves and gaps
-  if(tr()<.5)plant({x,z,kind:tr()<.1?'conifer':'deciduous',height:6+tr()*6});
+  if(tr()<.62)plant({x,z,kind:tr()<.1?'conifer':'deciduous',height:6+tr()*6});
  }
  for(let k=0;k<4200;k++){
   const x=(tr()-.5)*1190,z=(tr()-.5)*1190,d=Math.hypot(x,z);if(d<345||d>595||blocked(x,z,2))continue;
@@ -226,6 +228,7 @@ export function createSurroundings(group){
    left-=L;
   }
  }
+ treeList.push(...park.trees);cars.push(...park.cars);
  const treeStats=createTrees(group,treeList);meshes.push(...treeStats.meshes);
  if(cars.length)meshes.push(...createCars(group,cars,4711));
  const triangles=meshes.reduce((n,m)=>n+m.geometry.getAttribute('position').count/3,0);

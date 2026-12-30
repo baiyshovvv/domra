@@ -10,7 +10,7 @@ const P={
  dawn:  {sky:'#2d4566',sun:'#f29b6c',fog:'#6b7785',power:.50,hemi:.65,fill:.3,exposure:.98,ground:'#5c6964',road:'#57616a',lamps:2.2},
  morning:{sky:'#6e9dc9',sun:'#fff0d4',fog:'#b8c8d4',power:3.45,hemi:.50,fill:.16,exposure:.72,ground:'#8a977f',road:'#747c78',lamps:.1},
  noon:  {sky:'#5f95c9',sun:'#fff3e0',fog:'#c2d1dd',power:4.2,hemi:.47,fill:.10,exposure:.66,ground:'#8d987d',road:'#777d7c',lamps:.05},
- golden:{sky:'#4d78ab',sun:'#ffc28e',fog:'#d6c6ba',power:3.3,hemi:.50,fill:.12,exposure:.76,ground:'#8c947d',road:'#7a7972',lamps:.55},
+ golden:{sky:'#5d84b0',sun:'#ffb274',fog:'#e4cbb6',power:4.5,hemi:.42,fill:.10,exposure:.78,ground:'#8c947d',road:'#7a7972',lamps:.55},
  dusk:  {sky:'#2b4170',sun:'#f4a079',fog:'#8493a5',power:.75,hemi:.68,fill:.25,exposure:.98,ground:'#657568',road:'#626b70',lamps:2.1},
  // Blue hour, 5–8° under the horizon: a deep clear sky, cool even light on the stone, every lamp already on.
  blue:  {sky:'#1d4384',sun:'#a8c1f0',fog:'#5f7ba6',power:.30,hemi:.62,fill:.26,exposure:1.02,ground:'#53665f',road:'#5a6672',lamps:3.2},
