@@ -5,11 +5,13 @@
 // The roof outline, its finish zones and the skylight are read from the model at runtime (the
 // concrete paving and the dark wood decking meshes), so placements stay on the roof and clear of
 // the towers, the skylight and the parapet posts. The layout itself is an artistic placement.
-import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {contactShadowTexture} from './detail-noise.js';
-import {leafCardTexture,seasonLeaves,snowOn,softCutout} from './season.js';
+import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
+import {createTerraceKit,PAINT} from './terrace-furniture.js';
+import {createTerracePlants} from './terrace-plants.js';
+import {createTrees} from './trees.js';
 
 const FINISH=/DEREVO_OBSIVKA|POVERH_-BETON/;
 const EDGE=1.7;            // clearance from the parapet line (stone posts are ~1.4 m deep)
@@ -103,24 +105,6 @@ function paverTexture(){
   for(let i=0;i<1400;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.04)':'rgba(30,26,22,.04)';g.fillRect(r()*S,r()*S,2,2)}
  });
 }
-function leafTexture(){
- return leafCardTexture(256,(g,share)=>{
-  const r=rng(9127);
-  for(let i=0;i<48*share;i++){const a=r()*Math.PI*2,d=Math.sqrt(r())*99,size=13+r()*17;
-   g.save();g.translate(128+Math.cos(a)*d,128+Math.sin(a)*d);g.rotate(r()*Math.PI*2);g.fillStyle=`rgba(255,255,255,${.75+r()*.25})`;
-   g.beginPath();g.ellipse(0,0,size*.48,size,0,0,Math.PI*2);g.fill();g.restore();}
- });
-}
-// Ornamental grass clump: thin arching blades from the base, with plumes.
-function grassTexture(){
- const r=rng(31337);
- return canvasTexture(256,(g,S)=>{
-  for(let i=0;i<150;i++){const x0=S/2+(r()-.5)*44,lean=(r()-.5)*S*.95,top=S*(.06+r()*.3),t=r();
-   g.strokeStyle=`rgb(${200+t*40|0},${205+t*35|0},${175+t*40|0})`;g.lineWidth=1.2+r()*1.3;
-   g.beginPath();g.moveTo(x0,S);g.quadraticCurveTo(x0+lean*.2,S*.5,x0+lean*.5,top);g.stroke();
-   if(r()<.22){g.fillStyle='rgba(246,236,214,.95)';g.beginPath();g.ellipse(x0+lean*.5,top+6,3,9,lean/S,0,Math.PI*2);g.fill()}}
- },false);
-}
 function glowTexture(){
  return canvasTexture(64,(g,S)=>{const gr=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);
   gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.35,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,S,S)},false);
@@ -139,7 +123,8 @@ function slabGeometry(slabs,repeat){
  return mergeGeometries(geos);
 }
 
-export function createPodiumRoof(group,modelBox){
+/** light: simpler shapes of the furniture and plants (phones, tablets). */
+export function createPodiumRoof(group,modelBox,{light=false}={}){
  const roof=readRoof(group);
  if(!roof||!modelBox.containsBox(roof.box)){console.warn('podium-roof: roof finish not found');return {setNight(){}}}
  const {y:Y,box,raised,finishAt,tris}=roof;
@@ -191,8 +176,8 @@ export function createPodiumRoof(group,modelBox){
  const strip=finishPlane('wood',2);strip.translate(0,.015,0);
  add(new THREE.Mesh(strip,stripMat),false).renderOrder=2;
 
- // ── Instanced boxes: planters, furniture, pavilion coping and pergola frames share one mesh.
- const MAX_BOX=1400,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08}),MAX_BOX);
+ // ── Instanced boxes: the coping of the pavilion.
+ const MAX_BOX=16,boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08}),MAX_BOX);
  let bn=0;const frame=new THREE.Object3D(),part=new THREE.Object3D(),m4=new THREE.Matrix4();
  // Box in a local frame: centre (x,y,z) relative to frame, size, colour, optional tilt about x.
  const putBox=(x,y,z,sx,sy,sz,color,tilt=0)=>{if(bn>=MAX_BOX)return;
@@ -205,24 +190,29 @@ export function createPodiumRoof(group,modelBox){
  const lamp=(x,y,z,sx,sy,sz)=>lightBoxes.push([x,y,z,sx,sy,sz]);
  const putShadow=(x,y,z,sx,sz,yaw=0)=>shadows.push([x,y+.014,z,sx,sz,yaw]);
 
- // ── Vegetation buffers
- const shrubs=[],grasses=[],cypresses=[],trees=[];
- const STONE=0xd8d0c4,CHARCOAL=0x4b4c4b,SOIL=0x3a2f26;
+ // ── Furniture (js/terrace-furniture.js) and plants (js/terrace-plants.js)
+ const kit=createTerraceKit({light}),{plant,finish:finishPlants}=createTerracePlants({light}),cypresses=[],trees=[];
+ const {stone:STONE,charcoal:CHARCOAL}=PAINT;
 
- // Raised planter (box with a soil top); returns nothing, fills vegetation along its length.
- function planter(x,z,len,wid,yaw,base,{color=STONE,h=.6,tree=false,cypress=0,shrubColors=[0x4c6b45,0x5f7d4f,0x6b2a3a],lights=true}={}){
-  setFrame(x,base,z,yaw);
-  putBox(0,h/2,0,len,h,wid,color);putBox(0,h+.015,0,len-.12,.03,wid-.12,SOIL);
-  const top=base+h,c=Math.cos(yaw),s=Math.sin(yaw),world=(l,w)=>[x+l*c+w*s,z-l*s+w*c];
-  const n=Math.max(2,Math.round(len/.55));
-  for(let i=0;i<n;i++){
-   const l=-len/2+.3+i*(len-.6)/(n-1),[wx,wz]=world(l,(rand()-.5)*(wid-.5)*.5);
-   if(cypress&&i%cypress===Math.floor(cypress/2)){cypresses.push([wx,top,wz,.9+rand()*.35]);continue}
-   if(i%2)shrubs.push([wx,top,wz,.3+rand()*.18,shrubColors[Math.floor(rand()*shrubColors.length)]]);
-   else grasses.push([wx,top,wz,.85+rand()*.4]);
-   if(wid>1.05){const [gx,gz]=world(l+.2,(rand()>.5?1:-1)*wid*.25);grasses.push([gx,top,gz,.7+rand()*.35])}
+ // A planter and what grows in it along its length. style: hedge — clipped barberry; bed — grasses, box and flowers.
+ function planter(x,z,len,wid,yaw,base,{color=STONE,h=.6,tree=false,cypress=0,style='bed',lights=true}={}){
+  const top=kit.trough(x,base,z,len,wid,yaw,h,color),c=Math.cos(yaw),s=Math.sin(yaw),world=(l,w)=>[x+l*c+w*s,z-l*s+w*c];
+  const put=(kind,l,w,...size)=>{const [px,pz]=world(l,w);plant(kind,px,top,pz,...size)};
+  if(style==='hedge'){const n=Math.round((len-.2)/.34);for(let i=0;i<n;i++)put('hedge',-len/2+.27+i*(len-.54)/(n-1),(rand()-.5)*.08,.62+rand()*.1,.80+rand()*.14)}
+  else{
+   const n=Math.max(2,Math.round(len/.62)),deep=(wid-.36)/2;
+   for(let i=0;i<n;i++){
+    const l=-len/2+.34+i*(len-.68)/(n-1),k=i%4;
+    if(cypress&&i%cypress===Math.floor(cypress/2)){const [wx,wz]=world(l,0);cypresses.push([wx,top,wz,.9+rand()*.35]);continue}
+    if(k===0||k===2)put('grass',l,-deep*.35+(rand()-.5)*.1,.95+rand()*.3,.92+rand()*.34);
+    else if(k===1)put('box',l,(rand()-.5)*deep*.5,.62+rand()*.14,.62+rand()*.12);
+    else put('hedge',l,-deep*.2,.60+rand()*.12,.74+rand()*.16);
+   }
+   // Flowers along both edges, two or three of a colour together.
+   if(wid>.8)for(const side of [-1,1]){const f=Math.round(len/.5),hues=[0xf3ece6,0xd9a3bd,0xb79ad0];let hue=rand()*3|0;
+    for(let i=0;i<f;i++){if(i%3===0)hue=(hue+1)%3;if(rand()<.08)continue;const l=-len/2+.26+i*(len-.52)/(f-1),w=side*(deep-.02),sz=.36+rand()*.12;put('box',l,w,sz*.95,sz*.62);put('bloom',l,w,sz,sz*.72,hues[hue])}}
   }
-  if(tree){const [tx,tz]=world((rand()-.5)*len*.3,0);trees.push([tx,top,tz,.68+rand()*.12]);lamp(tx+.25,top+.06,tz+.25,.1,.08,.1);pools.push([tx,top+.03,tz,1.4])}
+  if(tree){const [tx,tz]=world((rand()-.5)*len*.3,0);trees.push({x:tx,y:top-.02,z:tz,height:3.5+rand()*.7,kind:trees.length%3===1?'blossom':'deciduous',rotation:rand()*6.28});pools.push([tx,top+.03,tz,1.4])}
   putShadow(x,base,z,len+.35,wid+.35,yaw);
   // Continuous warm LED strip along the lower base of planters (intensifies toward 19:30).
   if(lights){
@@ -249,16 +239,11 @@ export function createPodiumRoof(group,modelBox){
  band(X0+off+1,Z0+off,box.max.x,Z0+off,0);                    // south parapet, along +x
  band(X0+off,Z0+off+4.2,X0+off,box.max.z,Math.PI/2);          // west parapet, along +z
 
- // ── Pergolas: architectural graphite frame, warm timber slat soffit, 4-sided warm LED perimeter (#ffcf87).
- const ALU=0x34383b,FRAME=0xa3a7a9,TIMBER=0xa9794a,COPPER=0xa86b49;
+ // ── Pergolas: brushed aluminium with a timber soffit (render-09), warm LED strips round the inside.
+ const ALU=0x34383b,COPPER=0xa86b49;
  function pergola(cx,cz,lx,lz,h=2.8){
   if(!free(cx,cz,.6))return;
-  setFrame(cx,DT,cz,0);const hx=lx/2,hz=lz/2,p=.14,bh=.24;
-  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])putBox(sx*(hx-p/2),h/2,sz*(hz-p/2),p,h,p,FRAME);
-  putBox(0,h+bh/2,-hz+p/2,lx,bh,p,FRAME);putBox(0,h+bh/2,hz-p/2,lx,bh,p,FRAME);
-  putBox(-hx+p/2,h+bh/2,0,p,bh,lz-2*p,FRAME);putBox(hx-p/2,h+bh/2,0,p,bh,lz-2*p,FRAME);
-  const n=Math.floor((lx-2*p)/.22);
-  for(let i=0;i<n;i++)putBox(-hx+p+.1+i*(lx-2*p-.2)/(n-1),h+bh-.07,0,.13,.1,lz-2*p,TIMBER);
+  kit.pergola(cx,DT,cz,lx,lz,h);const hx=lx/2,hz=lz/2,p=.15;
   // Warm LED strips tucked cleanly under all 4 perimeter beams.
   for(const sz of [-1,1])lamp(cx,DT+h-.02,cz+sz*(hz-p-.03),lx-2*p,.04,.045);
   for(const sx of [-1,1])lamp(cx+sx*(hx-p-.03),DT+h-.02,cz,.045,.04,lz-2*p);
@@ -288,57 +273,30 @@ export function createPodiumRoof(group,modelBox){
   pools.push([pcx,P,pcz,Math.max(plx,plz)*1.15]);
  }
 
- // ── Furniture from boxes (render-09): warm teak frames, light cream cushions, DOMRA forest-green & terracotta pillows.
- const TEAK=0x8a6445,CUSHION=0xd8d1c6,PILLOW_GREEN=0x264b3c,PILLOW_TERRA=0xb05b38;
- function sofa(x,z,yaw,len=2.2){setFrame(x,DT,z,yaw);const d=.86;
-  putBox(0,.2,0,len,.26,d,TEAK);putBox(-len/2+.06,.33,0,.12,.4,d,TEAK);putBox(len/2-.06,.33,0,.12,.4,d,TEAK);
-  putBox(0,.4,.04,len-.24,.14,d-.12,CUSHION);putBox(0,.62,d/2-.13,len-.24,.42,.18,CUSHION,-.12);
-  if(len>1.5){
-   putBox(-len/4,.60,d/2-.30,.44,.32,.13,PILLOW_GREEN,-.24);
-   putBox(len/4,.60,d/2-.30,.44,.32,.13,PILLOW_TERRA,-.24);
-   if(len>2.0)putBox(0,.58,d/2-.32,.38,.26,.12,PILLOW_GREEN,-.22);
-  }else{
-   putBox(0,.59,d/2-.28,.38,.28,.12,PILLOW_TERRA,-.24);
-  }
-  putShadow(x,DT,z,len+.35,d+.35,yaw);
- }
- function coffeeTable(x,z,yaw,lx=1.4,lz=.8){setFrame(x,DT,z,yaw);putBox(0,.2,0,lx,.36,lz,TEAK);putBox(0,.43,0,lx*.42,.1,lz*.5,0x9b9890);putBox(0,.5,0,lx*.36,.06,lz*.4,0x55704a);putShadow(x,DT,z,lx+.32,lz+.32,yaw)}
- function diningSet(x,z,yaw,seats=3){setFrame(x,DT,z,yaw);const L=seats*.72;
-  // Light oak, chairs with armrests, slatted backs and dark cushions, a runner and greenery on the table (render-09).
-  const OAK=0xb98d5f,SEAT=0x3b4247;
-  for(let i=0;i<6;i++)putBox(0,.74,-.4+i*.16,L,.04,.15,OAK);
-  for(const a of [-1,1]){for(const b of [-1,1])putBox(a*(L/2-.12),.36,b*.38,.08,.72,.08,OAK);putBox(a*(L/2-.12),.68,0,.06,.08,.7,OAK)}
-  putBox(0,.765,0,L*.8,.008,.3,0xd9d2c4);putBox(0,.82,0,.34,.11,.2,0x8f8a80);putBox(0,.91,0,.3,.1,.17,0x55704a);
-  for(let i=0;i<seats;i++)for(const s of [-1,1])putBox(-L/2+.36+i*.72,.772,s*.33,.26,.012,.26,0xe9e5dc);
-  // A chair at (cx,cz) with its back towards (bx,bz).
-  const chair=(cx,cz,bx,bz)=>{const at=(a,b)=>[cx+bx*a+bz*b,cz+bz*a+bx*b],w=(a,b)=>[Math.abs(bx)*a+Math.abs(bz)*b,Math.abs(bz)*a+Math.abs(bx)*b];
-   const box=(a,b,y,da,h,db,c)=>{const [x,z]=at(a,b),[sx,sz]=w(da,db);putBox(x,y,z,sx,h,sz,c)};
-   for(const b of [-.23,.23]){box(-.21,b,.32,.04,.64,.04,OAK);box(.23,b,.43,.04,.86,.04,OAK);box(0,b,.65,.48,.035,.05,OAK)}
-   box(0,0,.42,.46,.04,.44,OAK);box(-.01,0,.465,.43,.06,.41,SEAT);for(const y of [.62,.72,.82])box(.23,0,y,.025,.06,.44,OAK)};
-  for(let i=0;i<seats;i++)for(const s of [-1,1])chair(-L/2+.36+i*.72,s*.72,0,s);
-  for(const s of [-1,1])chair(s*(L/2+.45),0,s,0);
-  putShadow(x,DT,z,L+1.4,2.2,yaw);
- }
- function lounger(x,z,yaw,base=DT){setFrame(x,base,z,yaw);
-  // Teak frame on legs, a thick mattress in three parts, a raised back and a small green pillow.
-  for(const s of [-1,1]){putBox(s*.33,.26,.1,.05,.09,1.9,TEAK);for(const l of [-.75,.95])putBox(s*.33,.11,l,.06,.22,.06,TEAK)}
-  putBox(0,.26,1.02,.66,.08,.05,TEAK);
-  for(const l of [.02,.51])putBox(0,.33,l+.16,.62,.1,.475,CUSHION);
-  putBox(0,.53,-.42,.62,.1,.78,CUSHION,.6);putBox(0,.47,-.47,.66,.035,.82,TEAK,.6);putBox(0,.76,-.6,.4,.1,.2,PILLOW_GREEN,.6);putShadow(x,base,z,1.0,2.2,yaw)}
+ // ── Furniture after render-09. The back of a sofa stands at its +z, the head of a lounger at −z.
+ const sofa=(x,z,yaw,len,...pillows)=>{kit.sofa(x,DT,z,yaw,len,pillows.length?pillows:undefined);putShadow(x,DT,z,len+.35,1.25,yaw)};
+ const table=(x,z,yaw,lx,lz)=>{const {top}=kit.coffeeTable(x,DT,z,yaw,lx,lz);plant('succulent',x+.06*Math.cos(yaw),top+.085,z-.06*Math.sin(yaw),1,1);putShadow(x,DT,z,lx+.3,lz+.3,yaw)};
+ const TOWELS=[PAINT.green,PAINT.terra,PAINT.slate];let nth=0;
+ const lounger=(x,z,yaw,base=DT)=>{nth++;kit.lounger(x,base,z,yaw,nth%2?TOWELS[(nth>>1)%3]:0,nth);putShadow(x,base,z,1.0,2.25,yaw)};
+ const fern=(x,z)=>{plant('fern',x,kit.stand(x,DT,z),z,1.05,1);putShadow(x,DT,z,.7,.7)};
+ const potted=(kind,x,z,k=1)=>{plant(kind,x,kit.pot(x,DT,z,.27*k,.46*k),z,1.05*k,1.05*k);putShadow(x,DT,z,.85*k,.85*k)};
 
- // Deck A: lounge under the larger pergola; Deck B: dining; Deck C: second lounge and sun loungers.
+ // Deck A: lounge under the larger pergola, loungers and two cocoon chairs in the sun; Deck B: dining; Deck C: a second lounge.
  const [dA,dB,dC]=decks;
- if(dA){pergola(dA.cx,dA.cz+.6,5.6,4.6);sofa(dA.cx,dA.cz+2,0,2.4);sofa(dA.cx-1.9,dA.cz+.5,-Math.PI/2,.9);sofa(dA.cx+1.9,dA.cz+.5,Math.PI/2,.9);coffeeTable(dA.cx,dA.cz+.5,0);
-  for(let i=0;i<3;i++)lounger(dA.x0+1.1+i*1.05,dA.z0+1.4,0);}
- if(dB){pergola(dB.cx,dB.cz,5,4);diningSet(dB.cx,dB.cz,0,3);}
- if(dC){pergola(dC.cx-1.2,dC.cz,5,3.8);sofa(dC.cx-1.2,dC.cz+1.2,0,2.2);sofa(dC.cx-3,dC.cz-.2,-Math.PI/2,1.6);coffeeTable(dC.cx-1.2,dC.cz-.1,0,1.2,.7);
-  for(let i=0;i<2;i++)lounger(dC.x1-1.1-i*1.05,dC.cz,0);}
+ if(dA){const x=dA.cx,z=dA.cz+.6;pergola(x,z,5.6,4.6);sofa(x,z+1.45,0,2.4);for(const s of [-1,1])for(const o of [-.55,.42])sofa(x+s*1.85,z-.02+o*1.05,s*Math.PI/2,.86,s*o>0?PAINT.slate:PAINT.green);table(x,z-.10,0,1.5,1.05);
+  fern(x-2.35,z-1.85);potted('paddle',x+2.25,z+1.65);potted('palm',x-2.25,z+1.65,.95);
+  for(let i=0;i<3;i++)lounger(dA.x0+1.1+i*1.15,dA.z0+1.4,0);
+  for(const [cx,cz,yaw] of [[dA.x1-3.1,dA.z0+1.25,2.75],[dA.x1-1.55,dA.z0+1.45,-2.95]]){kit.cocoon(cx,DT,cz,yaw);putShadow(cx,DT,cz,1.3,1.3)}}
+ if(dB){pergola(dB.cx,dB.cz,5,4);const {lamps,bowl}=kit.dining(dB.cx,DT,dB.cz,0,3);for(const [x,y,z] of lamps)lamp(x,y+.085,z,.022,.045,.022);plant('succulent',dB.cx,bowl+.07,dB.cz,.74,.9);putShadow(dB.cx,DT,dB.cz,3.7,2.4);
+  potted('palm',dB.cx-2,dB.cz+1.5,.9);fern(dB.cx+2,dB.cz-1.5)}
+ if(dC){const x=dC.cx-1.2,z=dC.cz;pergola(x,z,5,3.8);sofa(x,z+1.2,0,2.4,PAINT.green,PAINT.terra);for(const o of [-.55,.45])sofa(x-1.8,z-.25+o,-Math.PI/2,.86,PAINT.slate);table(x,z-.25,0,1.4,.9);
+  fern(x+2,z-1.45);potted('paddle',x+2,z+1.35,.95);
+  for(let i=0;i<2;i++)lounger(dC.x1-1.2-i*1.15,dC.cz-.2,0);}
 
  // Deck edges: charcoal planters with burgundy hedges behind the seating (render-09) and step lights.
- const HEDGE=[0x6b2a3a,0x7d3346,0x5a2433,0x4c6b45];
  for(const d of decks){
-  planter(d.cx,d.z1-.4,Math.min(5.4,d.x1-d.x0-1),.6,0,DT,{color:CHARCOAL,h:.55,shrubColors:HEDGE,lights:false});
-  planter(d.x1-.35,d.cz,Math.min(4.6,d.z1-d.z0-2),.55,Math.PI/2,DT,{color:CHARCOAL,h:.5,lights:false});
+  planter(d.cx,d.z1-.4,Math.min(5.4,d.x1-d.x0-1),.6,0,DT,{color:CHARCOAL,h:.55,style:'hedge',lights:false});
+  planter(d.x1-.35,d.cz,Math.min(4.6,d.z1-d.z0-2),.55,Math.PI/2,DT,{color:CHARCOAL,h:.5,style:'hedge',lights:false});
   // Step lights on the deck fascia, every ~1.6 m along the open edges.
   for(let x=d.x0+.8;x<d.x1-.5;x+=1.6){lamp(x,P+DH/2,d.z0-.01,.24,.04,.02);pools.push([x,P,d.z0-.5,1.7])}
   for(let z=d.z0+.8;z<d.z1-.5;z+=1.6){lamp(d.x0-.01,P+DH/2,z,.02,.04,.24);lamp(d.x1+.01,P+DH/2,z,.02,.04,.24);pools.push([d.x0-.5,P,z,1.7],[d.x1+.5,P,z,1.7])}
@@ -359,23 +317,11 @@ export function createPodiumRoof(group,modelBox){
    if(finishAt(x,z)!=='wood'||!free(x,z,1.6))continue;
    if(k++%2===0)planter(x,z,2.4,1.2,yaw,P,{color:CHARCOAL,tree:true,h:.6});
    // Pairs side by side along the strip, long axis across it.
-   else for(const o of [-.55,.55])lounger(yaw?x:x+o,yaw?z+o:z,yaw,P);
+   else{for(const o of [-.66,.66])lounger(yaw?x:x+o,yaw?z+o:z,yaw,P);const [tx,tz]=yaw?[x-.45,z]:[x,z-.45];kit.sideTable(tx,P,tz);putShadow(tx,P,tz,.5,.5)}
   }
  }
 
- // ── Build vegetation meshes
- const shrubGeo=createShrubGeometry(),shrubMesh=new THREE.InstancedMesh(shrubGeo,shrubMaterial({cover:.8,dry:.45,scale:4}),Math.max(1,shrubs.length));
- shrubs.forEach(([x,y,z,r,c],i)=>{dummy.position.set(x,y+r*.6,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(r*1.2,r,r*1.2);dummy.updateMatrix();shrubMesh.setMatrixAt(i,dummy.matrix);shrubMesh.setColorAt(i,col.set(c).multiplyScalar(.85+rand()*.25))});
- shrubMesh.count=shrubs.length;add(shrubMesh,false);
-
- const grassMat=softCutout(new THREE.MeshStandardMaterial({map:grassTexture(),side:THREE.DoubleSide,alphaTest:.3,roughness:1}));
- const grassGeo=new THREE.PlaneGeometry(1,1);grassGeo.translate(0,.5,0);
- const grassMesh=new THREE.InstancedMesh(grassGeo,grassMat,Math.max(1,grasses.length*3));
- let gi=0;const GRASS=[0xa39a76,0x8f8c68,0xb0a27e,0x7f8760];
- for(const [x,y,z,h] of grasses){const yaw=rand()*Math.PI;col.set(GRASS[Math.floor(rand()*GRASS.length)]);
-  for(let k=0;k<3;k++){dummy.position.set(x,y-.02,z);dummy.rotation.set(0,yaw+k*Math.PI/3,0);dummy.scale.set(h*.95,h,1);dummy.updateMatrix();grassMesh.setMatrixAt(gi,dummy.matrix);grassMesh.setColorAt(gi++,col)}}
- grassMesh.count=gi;add(grassMesh,false);
-
+ const shrubGeo=createShrubGeometry();
  // Layered organic thujas / cypresses (multi-lobe InstancedMesh with scale, rotation & colour variation).
  const cyMesh=new THREE.InstancedMesh(shrubGeo,shrubMaterial({}),Math.max(1,cypresses.length*3));
  let cyi=0;
@@ -390,23 +336,8 @@ export function createPodiumRoof(group,modelBox){
  });
  cyMesh.count=cyi;add(cyMesh,true);
 
- // Small leaf-card trees (same technique as the courtyard trees).
- const PER_TREE=110,GREEN=[0x56784a,0x6a8a55,0x4b6a43,0x7d9a62,0x88a066];
- const wood=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.075,1,7),new THREE.MeshStandardMaterial({color:0x6b5a4d,roughness:1}),Math.max(1,trees.length*4));
- wood.name='terrace-wood';
- const leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),softCutout(seasonLeaves(new THREE.MeshStandardMaterial({map:leafTexture(),side:THREE.DoubleSide,alphaTest:.42,roughness:1}),{twig:2.4})),Math.max(1,trees.length*PER_TREE));
- const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),Math.max(1,trees.length));
- const up=new THREE.Vector3(0,1,0),s0=new THREE.Vector3(),s1=new THREE.Vector3();let wi=0,li=0;
- trees.forEach(([x,y,z,s],ti)=>{
-  dummy.position.set(x,y+1.4*s,z);dummy.rotation.set(0,0,0);dummy.scale.set(s,2.8*s,s);dummy.updateMatrix();wood.setMatrixAt(wi++,dummy.matrix);
-  for(let i=0;i<3;i++){const a=i*2.1+rand()*.5;s0.set(x,y+2.2*s,z);s1.set(x+Math.cos(a)*1.1*s,y+3.4*s,z+Math.sin(a)*1.1*s);
-   dummy.position.copy(s0).add(s1).multiplyScalar(.5);dummy.quaternion.setFromUnitVectors(up,s1.clone().sub(s0).normalize());dummy.scale.set(.45*s,s0.distanceTo(s1),.45*s);dummy.updateMatrix();wood.setMatrixAt(wi++,dummy.matrix)}
-  for(let i=0;i<PER_TREE;i++){const a=rand()*Math.PI*2,r=Math.sqrt(rand()),h=y+(3.2+(1-r*r)*1.5+(rand()-.5)*1)*s;
-   dummy.position.set(x+Math.cos(a)*r*2*s,h,z+Math.sin(a)*r*2*s);const k=(.5+rand()*.35)*s;dummy.scale.set(k,k,1);dummy.rotation.set(rand()*Math.PI,rand()*Math.PI,rand()*Math.PI);dummy.updateMatrix();
-   leaves.setMatrixAt(li,dummy.matrix);leaves.setColorAt(li++,col.set(GREEN[Math.floor(rand()*GREEN.length)]).multiplyScalar(.88+rand()*.22))}
-  dummy.position.set(x,y+3.9*s,z);dummy.rotation.set(0,0,0);dummy.scale.set(1.8*s,1.2*s,1.8*s);dummy.updateMatrix();crowns.setMatrixAt(ti,dummy.matrix);
- });
- wood.count=wi;leaves.count=li;crowns.count=trees.length;add(wood);add(leaves,false);add(crowns);
+ createTrees(group,trees,{spread:1.05});
+ finishPlants(add);kit.finish(add);
 
  boxes.count=bn;add(boxes);
 

@@ -1,39 +1,59 @@
-// The sound of steps while one walks through a flat (js/walk.js): soft soles on parquet, on bathroom and loggia tiles, on a rug;
-// outside (js/outdoor-walk.js) on paving, decking and the rubber of the playground.
+// The sound of steps while one walks: a man in leather shoes (owner, 2026-12-30). A step is a hard heel, the softer sole a moment
+// later and the faint rub of the leather between them. Each floor rings in its own way: parquet answers with a warm hollow knock,
+// tiles sharply, decking like boards over joists, paving short and dry, rubber and a rug hardly at all. The space answers too:
+// a furnished room in a flat, a bright bathroom, and outside only a faint echo from the façade.
 // Drawn by this file itself, no recordings. A step falls every 0.75 m of the way (longer strides when one hurries), left and
 // right in turn, never twice the same. Quiet; the button [data-steps] turns it off and the browser remembers it.
 const KEY='domra.steps',VARIANTS=6,LENGTH=.42,RATE=48000;
-// heel and toe of one step: body [Hz, strength], knock of the floor [Hz, width, strength], how fast it dies [s], room around it
+// modes: how the floor rings under the heel [Hz, how fast it dies s, strength]; hit — how long the heel presses, ms (short is hard);
+// click — the leather itself; grit — rub and sand under the sole; toe — the sole after the heel; level; space — what answers.
 const FLOORS={
- parquet:{body:[118,.2],knock:[340,1,1.5],tap:[1250,.8,.42],die:.034,room:.1},
- tile:{body:[128,.13],knock:[560,1,1.1],tap:[1700,1,.24],die:.024,room:.18},
- paving:{body:[122,.15],knock:[480,1,1.25],tap:[1500,.9,.34],die:.028,room:.015},   // outside: no walls to answer
- deck:{body:[104,.24],knock:[270,1.1,1.6],tap:[980,.8,.3],die:.042,room:.03},
- rubber:{body:[88,.22],knock:[190,.8,1.4],tap:[560,.6,.12],die:.045,room:.01},
- rug:{body:[92,.2],knock:[210,.8,1.5],tap:[650,.6,.16],die:.045,room:.02},
+ parquet:{modes:[[92,.040,.9],[168,.046,1.25],[247,.040,1.2],[392,.030,1.1],[575,.022,.95],[860,.015,.8],[1290,.010,.62],[2050,.006,.5],[3300,.0035,.4]],hit:.75,click:.16,grit:.012,toe:.42,level:.80,space:'room'},
+ tile:{modes:[[118,.020,.7],[285,.018,.8],[640,.016,.9],[1180,.013,1.05],[1870,.010,1],[2700,.007,.8],[4100,.0045,.6]],hit:.42,click:.24,grit:.014,toe:.38,level:.62,space:'bath'},
+ rug:{modes:[[78,.034,1.2],[140,.028,1],[260,.018,.5],[480,.010,.2]],hit:4.2,click:.012,grit:.020,toe:.5,level:.42,space:'room'},
+ deck:{modes:[[84,.052,1.1],[134,.060,1.5],[205,.050,1.35],[318,.036,1.1],[490,.024,.8],[770,.015,.55],[1250,.009,.4],[2200,.005,.3]],hit:.95,click:.12,grit:.022,toe:.46,level:.84,space:'open'},
+ paving:{modes:[[105,.018,.9],[215,.016,1],[430,.013,1],[830,.010,.95],[1500,.007,.8],[2500,.0045,.62],[3900,.003,.45]],hit:.6,click:.2,grit:.050,toe:.4,level:.66,space:'open'},
+ rubber:{modes:[[72,.030,1.3],[128,.024,1],[230,.016,.5],[420,.010,.2]],hit:5,click:.008,grit:.016,toe:.5,level:.40,space:'open'},
 };
-function drawStep(rate,{body,knock,tap,die,room},seed){
- let s=seed*7919+17;const rnd=()=>(s=(s*16807)%2147483647)/2147483647*2-1,out=new Float32Array(Math.round(rate*LENGTH));
- const band=(hz,q)=>{let lo=0,bd=0;const f=2*Math.sin(Math.PI*hz/rate);return x=>{lo+=f*bd;const hi=x-lo-bd/q;bd+=f*hi;return bd}};   // state-variable filter
- const vary=k=>1+k*rnd(),toe=.075+.02*rnd();
- for(const [at,k] of [[.004,1],[toe,.42*vary(.3)]]){
-  const a=band(knock[0]*vary(.14),knock[1]),b=band(tap[0]*vary(.18),tap[1]),hz=body[0]*vary(.1),from=Math.round(at*rate);
-  for(let i=from;i<out.length;i++){
-   const t=(i-from)/rate,rise=1-Math.exp(-t/.0016),x=rnd();
-   out[i]+=k*rise*(body[1]*Math.sin(2*Math.PI*hz*t*(1-.9*Math.min(t,.15)))*Math.exp(-t/(die*.9))+a(x)*knock[2]*Math.exp(-t/die)+b(x)*tap[2]*Math.exp(-t/(die*.35)));
-  }
+function drawStep(rate,{modes,hit,click,grit,toe,level},seed){
+ let s=seed*7919+17;const rnd=()=>(s=(s*16807)%2147483647)/2147483647*2-1,vary=k=>1+k*rnd();
+ for(let i=0;i<5;i++)rnd();
+ const n=Math.round(rate*LENGTH),force=new Float32Array(n),out=new Float32Array(n),wide=vary(.05);
+ const press=(at,k,ms)=>{const from=Math.round(at*rate),m=Math.max(4,Math.round(ms/1000*rate));for(let i=0;i<m;i++)force[from+i]+=k*Math.sin(Math.PI*(i+.5)/m)*Math.PI/2/m};
+ const fall=.112+.022*rnd();                     // from the heel to the sole
+ press(.003,1,hit);press(.003+hit/1000*1.6+.0035*vary(.4),.24,hit*1.3);   // the heel comes down on its back edge, then flat
+ press(fall,toe*vary(.2),hit*2.1);press(fall+.011*vary(.3),toe*.5*vary(.3),hit*2.6);press(fall+.024*vary(.3),toe*.22,hit*3);
+ for(const [hz,dies,k] of modes){                // each way the floor rings: a resonance struck by the shoe
+  const w=2*Math.PI*hz*wide*vary(.03)/rate,r=Math.exp(-1/(dies*vary(.12)*rate)),a=2*r*Math.cos(w),b=-r*r,g=k*Math.pow(hz/400,.55)*vary(.18)*Math.sin(w);let y1=0,y2=0;
+  for(let i=0;i<n;i++){const y=a*y1+b*y2+force[i]*g;y2=y1;y1=y;out[i]+=y}
  }
- // The room answers: a few early reflections from the walls, each duller than the last.
- const dry=out.slice();let dull=0;
- for(const [ms,g] of [[11,1],[19,.8],[31,.62],[47,.46],[71,.3],[103,.18]]){const d=Math.round(ms/1000*rate);dull=0;for(let i=d;i<out.length;i++){dull+=(dry[i-d]-dull)*.35;out[i]+=dull*room*g*3}}
- const tail=Math.round(rate*.06);for(let i=0;i<tail;i++)out[out.length-1-i]*=i/tail;
+ let top=0;for(const x of out)top=Math.max(top,Math.abs(x));
+ let low=0,lower=0;
+ for(let i=0;i<n;i++){
+  const t=i/rate,x=rnd();low+=(x-low)*.55;lower+=(x-lower)*.16;const hiss=low-lower,h=t-.003,q=t-fall;   // leather: noise between 1.5 and 6 kHz
+  let e=h>0?click*Math.exp(-h/.0022):0;if(q>0)e+=click*toe*.5*Math.exp(-q/.004);
+  if(h>.02&&t<fall+.07)e+=grit*Math.sin(Math.PI*(h-.02)/(fall+.047))**2*(.6+.4*Math.sin(t*410+seed));
+  out[i]=(out[i]/top+hiss*e*2.2)*level;
+ }
+ const tail=Math.round(rate*.05);for(let i=0;i<tail;i++)out[n-1-i]*=i/tail;
  return out;
+}
+// What the space sends back [seconds it lasts, brightness, share, first echoes [ms, strength]].
+const SPACES={room:[.34,.30,.30,[[7,.8],[12,.7],[19,.5],[27,.35]]],bath:[.46,.62,.42,[[4,1],[7,.8],[11,.7],[17,.5]]],open:[.16,.14,.085,[[38,1],[61,.5]]]};
+function answer(ctx,[last,bright,,echoes]){
+ const rate=ctx.sampleRate,n=Math.round(rate*(last+.03)),b=ctx.createBuffer(2,n,rate);
+ for(let c=0;c<2;c++){
+  const d=b.getChannelData(c);let s=c?9001:1234,dull=0;const rnd=()=>(s=(s*16807)%2147483647)/2147483647*2-1;
+  for(let i=0;i<n;i++){const t=i/rate;dull+=(rnd()-dull)*(.05+bright*Math.exp(-t*7/last));d[i]=dull*.5*Math.min(1,t/.012)*Math.exp(-6.9*t/last)}
+  for(const [ms,k] of echoes){const at=Math.round((ms+c*1.3)/1000*rate);for(let i=0;i<14;i++)d[at+i]+=k*bright*Math.exp(-i*bright)}
+ }
+ return b;
 }
 
 const drawings=new Map(),drawing=(name,i)=>{const key=name+i;if(!drawings.has(key))drawings.set(key,drawStep(RATE,FLOORS[name],Object.keys(FLOORS).indexOf(name)*20+i+1));return drawings.get(key)};
 
 export function createFootsteps(){
- let ctx=null,sounds=null,gain=null,on=true,left=false,way=0,still=0,last=-1;
+ let ctx=null,sounds=null,gain=null,spaces=null,on=true,left=false,way=0,still=0,last=-1;
  try{on=localStorage.getItem(KEY)!=='off'}catch{}
  const show=()=>document.querySelectorAll('[data-steps]').forEach(b=>{b.setAttribute('aria-pressed',on);b.title=b.ariaLabel=on?'Выключить звук шагов':'Включить звук шагов'});
  /** Browsers let sound start only from a touch, a click or a key. */
@@ -42,6 +62,7 @@ export function createFootsteps(){
   if(!ctx){
    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
    ctx=new Audio();gain=ctx.createGain();gain.gain.value=.34;gain.connect(ctx.destination);
+   spaces=Object.fromEntries(Object.entries(SPACES).map(([name,space])=>{const c=ctx.createConvolver(),wet=ctx.createGain();c.buffer=answer(ctx,space);wet.gain.value=space[2]*2.4;c.connect(wet);wet.connect(gain);return [name,c]}));
    sounds=Object.fromEntries(Object.keys(FLOORS).map(name=>[name,Array.from({length:VARIANTS},(_,i)=>{const d=drawing(name,i),b=ctx.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);return b})]));
   }
   if(ctx.state!=='running')ctx.resume().catch(()=>{});
@@ -51,8 +72,8 @@ export function createFootsteps(){
  function play(floor,strength){
   if(!on||ctx?.state!=='running')return;
   let i;do i=Math.random()*VARIANTS|0;while(i===last);last=i;left=!left;
-  const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=(sounds[floor]||sounds.parquet)[i];src.playbackRate.value=.95+Math.random()*.1;g.gain.value=strength*(.85+Math.random()*.3);
-  const pan=ctx.createStereoPanner?.();src.connect(g);if(pan){pan.pan.value=left?-.13:.13;g.connect(pan);pan.connect(gain)}else g.connect(gain);src.start();
+  const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=(sounds[floor]||sounds.parquet)[i];src.playbackRate.value=.97+Math.random()*.06;g.gain.value=strength*(.85+Math.random()*.3);
+  const pan=ctx.createStereoPanner?.();src.connect(g);g.connect(spaces[(FLOORS[floor]||FLOORS.parquet).space]);if(pan){pan.pan.value=left?-.13:.13;g.connect(pan);pan.connect(gain)}else g.connect(gain);src.start();
  }
  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-steps]'))return;on=!on;try{localStorage.setItem(KEY,on?'on':'off')}catch{}if(on)wake();else ctx?.suspend();show()});
  return {wake,prime,show,

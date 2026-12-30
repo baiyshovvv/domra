@@ -18,7 +18,7 @@ body:not(.ui-hidden) .apt-menu i::before{transform:translateY(5px) rotate(45deg)
 body:not(.ui-hidden) .apt-menu i::after{transform:translateY(-5px) rotate(-45deg)}
 
 /* Inside */
-.is-touch body.ui-hidden :is(.brand,.time-panel,.bottom-bar,.gallery-link,.explorer-panel){visibility:hidden;opacity:0;pointer-events:none}
+.is-touch body.ui-hidden :is(.brand,.walk-here,.time-panel,.bottom-bar,.gallery-link,.explorer-panel){visibility:hidden;opacity:0;pointer-events:none}
 .is-touch body.ui-hidden :is(.explorer-panel,.bottom-bar,.time-panel) *{pointer-events:none}
 .is-touch body[data-explorer-mode="inside"] .brand{display:none}
 .is-touch body[data-explorer-mode="inside"] .time-panel{right:calc(max(12px,var(--sar)) + 48px)}

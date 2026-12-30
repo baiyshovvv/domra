@@ -321,7 +321,7 @@ loadBuilding(gltf=>{
  landscape.createFacadeLights(modelBox);
  const before=visualGroup.children.length;courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
  daylight.onNight(createFacadeLights().setNight);
- daylight.onNight(createPodiumRoof(visualGroup,modelBox).setNight);newYear.dress([street.root,...visualGroup.children.slice(before)]);
+ daylight.onNight(createPodiumRoof(visualGroup,modelBox,{light:quality.touch}).setNight);newYear.dress([street.root,...visualGroup.children.slice(before)]);
  setHour(currentHour);
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);

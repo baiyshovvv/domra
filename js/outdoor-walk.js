@@ -24,7 +24,7 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
  function solids(){
   const list=[];
   scene.updateMatrixWorld(true);
-  scene.traverseVisible(o=>{if(o.isMesh&&!o.material.isShaderMaterial&&!o.material.isMeshBasicMaterial&&!o.material.isMeshLambertMaterial)list.push({mesh:o})});
+  scene.traverseVisible(o=>{if(o.isMesh&&!o.userData.soft&&!o.material.isShaderMaterial&&!o.material.isMeshBasicMaterial&&!o.material.isMeshLambertMaterial)list.push({mesh:o})});
   return list;
  }
  // The roof is an L between the towers: its own finish says where one can stand.

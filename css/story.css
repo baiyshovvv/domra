@@ -473,7 +473,7 @@
 body[data-explorer]:not([data-explorer="off"]) .modes,body[data-presentation] .modes{display:none}
 .walk-enter{margin-top:22px;height:46px;padding:0 24px;border:0;border-radius:23px;background:var(--gold,#d4b58d);color:#14242a;font-weight:600;font-size:14px}
 :is(.modes,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){transition:opacity .35s}
-.is-touring :is(.modes,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
+.is-touring :is(.modes,.walk-here,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick){opacity:0!important;visibility:hidden;pointer-events:none}
 @media(orientation:portrait){
  .walk-step,.walk-step:nth-of-type(n){align-items:flex-end;justify-content:center;padding:0 14px 67vh;padding-bottom:67svh}
  .walk-step:last-child{padding-bottom:7svh}
@@ -518,14 +518,17 @@ body[data-explorer]:not([data-explorer="off"]) .modes,body[data-presentation] .m
 .walk-menu button:hover small{color:inherit}
 .walk-menu>span{display:block;margin:6px 12px 2px;padding-top:9px;border-top:1px solid #ffffff1f;font-size:11px;color:var(--gold,#d4b58d)}
 /* «Пройтись по двору / террасе»: over the row of views, while one of these two is chosen */
-.walk-here{position:absolute;left:50%;bottom:calc(100% + 12px);transform:translateX(-50%);height:44px;padding:0 22px;border:0;border-radius:22px;background:var(--gold,#d4b58d);color:#14242a;font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer;pointer-events:auto;box-shadow:0 4px 18px #0a151b66;transition:opacity .35s}
+.walk-here{position:absolute;z-index:4;left:50%;top:calc(max(24px,var(--sat,0px)) + 58px);transform:translateX(-50%);height:44px;padding:0 22px;border:0;border-radius:22px;background:var(--gold,#d4b58d);color:#14242a;font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer;pointer-events:auto;box-shadow:0 4px 18px #0a151b66;transition:opacity .35s}
 .walk-here:hover{background:#e3c9a5}
 .walk-here>span{margin-right:6px;font-size:11px}
-.walk-here[hidden],body[data-presentation] .walk-here{display:none}
+.walk-here[hidden],body[data-presentation] .walk-here,body[data-explorer]:not([data-explorer="off"]) .walk-here{display:none}
+/* On top in every view (owner, 2026-12-30): under the row of modes. */
+.is-touch .walk-here{top:calc(max(12px,var(--sat)) + 46px);height:40px}
+@media(max-width:700px) and (orientation:portrait){.walk-here,.is-touch .walk-here{top:calc(max(12px,var(--sat)) + 92px)}}
 .is-opening .walk-here,.is-touch body.ui-hidden .walk-here{opacity:0;pointer-events:none}
 .modes.stroll,.stroll-hint{display:none}
 .is-strolling .modes.stroll{display:flex}
-.is-strolling :is(.modes:not(.stroll),.bottom-bar,.gallery-link,.scrim,.explorer-panel,.apt-bar){opacity:0!important;visibility:hidden;pointer-events:none}
+.is-strolling :is(.modes:not(.stroll),.walk-here,.bottom-bar,.gallery-link,.scrim,.explorer-panel,.apt-bar){opacity:0!important;visibility:hidden;pointer-events:none}
 .modes.stroll button>span:first-child{margin:0}
 .stroll button[aria-pressed="true"]:not([data-steps]){background:var(--gold,#d4b58d);color:#14242a}
 .modes.stroll .stroll-sound{display:grid;place-items:center;padding:0 10px}

@@ -1,5 +1,5 @@
 /* «Стадии строительства» (js/construction.js): the panel over the 3D view */
-.is-building :is(.modes,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick,.caption,#caption){opacity:0!important;visibility:hidden;pointer-events:none}
+.is-building :is(.modes,.walk-here,.bottom-bar,.time-panel,.gallery-link,.scrim,.explorer-panel,.apt-bar,.walk-stick,.caption,#caption){opacity:0!important;visibility:hidden;pointer-events:none}
 .build{position:absolute;inset:0;z-index:6;pointer-events:none;color:#f3efe7;font-size:14px}
 .build[hidden]{display:none}
 .build-exit{pointer-events:auto}
