@@ -158,6 +158,15 @@ export function createWalker({camera,controls,host}){
  addEventListener('keyup',e=>{if(e.key==='Shift')held.delete('fast');const k=KEYS[e.code];if(k)held.delete(k)});
  addEventListener('blur',()=>held.clear());
  host.addEventListener('pointerdown',()=>{follow=false});
+ // Running (Shift and a way key) the mouse turns the head without its button: on a trackpad there is no finger left to press it.
+ const side=new THREE.Vector3();
+ addEventListener('pointermove',e=>{
+  if(!active||e.buttons||e.pointerType!=='mouse'||!e.shiftKey||!['f','b','l','r'].some(k=>held.has(k)))return;
+  const k=2.2/host.clientHeight,t=controls.target,p=camera.position;   // the whole height of the screen — 126°
+  step.subVectors(t,p).applyAxisAngle(UP,-e.movementX*k);
+  const polar=Math.acos(THREE.MathUtils.clamp(-step.y/step.length(),-1,1)),turn=THREE.MathUtils.clamp(polar-e.movementY*k,controls.minPolarAngle,controls.maxPolarAngle)-polar;
+  step.applyAxisAngle(side.crossVectors(step,UP).normalize(),turn);t.copy(p).add(step);follow=false;
+ });
 
  const pad=document.createElement('div'),knob=document.createElement('i');pad.className='walk-stick';pad.setAttribute('aria-label','Идти');pad.setAttribute('role','application');pad.append(knob);host.append(pad);
  let finger=null;
