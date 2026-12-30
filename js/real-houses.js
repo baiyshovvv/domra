@@ -8,15 +8,20 @@ import {snowOn} from './season.js';
 const HOUSES={
  53806685:{brick:0xb5958a,seed:11,end:'windows'},             // 110А
  53806696:{brick:0xad8a72,seed:23,end:'blank',plinth:0x97604c},   // 70
- 53806679:{brick:0xa98268,seed:37,end:'shop',plinth:0x8c5647,rust:true}};   // 72
+ 53806679:{brick:0xa98268,seed:37,end:'shop',plinth:0x8c5647,rust:true},   // 72
+ // Same series next to them; colours after the film, walls repeat the ones above.
+ 53806686:{brick:0xb08f7c,seed:41,end:'windows'},53806699:{brick:0xaa8a74,seed:53,end:'blank'},53806651:{brick:0xbcae98,seed:67,end:'windows'},53806663:{brick:0xb79f88,seed:71,end:'blank'}};
 export const isRealHouse=id=>id in HOUSES;
 
-const PLAIN=0,BRICK=1,SLATE=2,RUST=3,GLASS=4,FLOOR=3,BASE=.75,H=13.1;
+export const PLAIN=0,BRICK=1,SLATE=2,GLASS=4,TILE=5,SHEET=6,PLASTER=7;
+const RUST=3,FLOOR=3,BASE=.75,H=13.1;
 
 // One material for everything. aB = (along, up — metres on the surface, kind, seed).
-function surface(){
+let made;
+export function brickSurface(){
+ if(made)return made;
  const m=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92,metalness:0});
- m.customProgramCacheKey=()=>'real-houses-1';
+ m.customProgramCacheKey=()=>'real-houses-2';
  m.onBeforeCompile=sh=>{
   sh.uniforms.cityNight=cityNight;
   sh.vertexShader='attribute vec4 aB;varying vec4 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vB=aB;');
@@ -24,7 +29,7 @@ function surface(){
 float hHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float hNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hHash(i),hHash(i+vec2(1,0)),f.x),mix(hHash(i+vec2(0,1)),hHash(i+vec2(1,1)),f.x),f.y);}
 `+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
- float hGlass=0.;vec3 hLit=vec3(0.);
+ float hGlass=0.,hMetal=0.;vec3 hLit=vec3(0.);
  {
   float kind=floor(vB.z+.5),sd=vB.w;vec2 q=vB.xy;
   float px=max(fwidth(q.x),fwidth(q.y))+1e-4;vec3 c=diffuseColor.rgb;
@@ -56,13 +61,25 @@ float hNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h
    float curtain=step(.45,r2)*smoothstep(.2+.5*r1,.3+.5*r1,abs(g.x+(r1-.5)*.5));
    c=mix(c,vec3(.48,.45,.41),curtain*.65);hGlass=1.;
    hLit=step(.55,hHash(vec2(sd,9.1)))*cityNight*mix(r1<.72?vec3(1.,.62,.28):vec3(.80,.86,1.),vec3(1.,.74,.45),curtain)*(.35+.65*r2)*(.75+.25*g.y);
+  }else if(kind==5.){   // metal tiles: rows of 35 cm, waves of 20 cm, sheets
+   float near=1.-smoothstep(.03,.1,px),mid=1.-smoothstep(.1,.35,px),row=fract(q.y/.35);hMetal=1.;
+   c*=.82+.26*hNoise(q*vec2(.35,.22)+sd)+.05*mid*(hHash(floor(q/vec2(1.1,2.1))+sd)-.5);
+   c*=(1.-.34*mid*(1.-smoothstep(0.,.22,row))+.10*mid*smoothstep(.55,1.,row))*mix(1.,.86+.24*(.5+.5*sin(q.x*31.4)),near);
+  }else if(kind==6.){   // sheet iron: ribs, seams, rust running down
+   float near=1.-smoothstep(.03,.12,px),mid=1.-smoothstep(.25,.9,px),seam=fract(q.x/1.05);hMetal=.7;
+   c*=.8+.3*hNoise(q*vec2(.5,.2)+sd)+mid*.12*(hHash(vec2(floor(q.x/1.05),sd))-.5);
+   c*=mix(1.,.84+.26*(.5+.5*sin(q.x*31.4)),near)*(1.-.3*mid*(1.-smoothstep(0.,.06,seam)));
+   c=mix(c,vec3(.27,.17,.12),smoothstep(.62,.85,hNoise(vec2(q.x*1.6+sd,q.y*.3)))*.45);
+  }else if(kind==7.){   // plaster: patches, streaks, splashed foot of the wall
+   c*=.86+.16*hNoise(q*vec2(.35,.5)+sd)+.07*hNoise(q*5.);
+   c*=1.-.16*smoothstep(.55,.9,hNoise(vec2(q.x*2.3+sd,q.y*.22)));c*=mix(.74,1.,smoothstep(.2,1.5,q.y+hNoise(q*1.7)*.8));
   }else c*=.9+.16*hNoise(q*1.3+sd);
   diffuseColor.rgb=c;
  }`)
-  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.14,hGlass);')
+  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.5,hMetal),.14,hGlass);')
   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=hLit*.95;');
  };
- return snowOn(m,{cover:.65});
+ return made=snowOn(m,{cover:.65});
 }
 
 /** list: [{id,p:[[x,z]×4]}] → one mesh. */
@@ -184,5 +201,5 @@ export function createRealHouses(list){
   }
  }
  const g=new THREE.BufferGeometry();for(const [k,a,n] of [['position',P,3],['normal',N,3],['color',C,3],['aB',B,4]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,n));
- const m=new THREE.Mesh(g,surface());m.name='brick blocks across the street';m.castShadow=m.receiveShadow=true;return m;
+ const m=new THREE.Mesh(g,brickSurface());m.name='brick blocks across the street';m.castShadow=m.receiveShadow=true;return m;
 }

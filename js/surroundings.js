@@ -8,6 +8,7 @@ import {groundLayer} from './detail-noise.js';
 import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
 import {createRealHouses,isRealHouse} from './real-houses.js';
+import {createNeighbours} from './neighbours.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
@@ -116,22 +117,30 @@ float gN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gH(i)
  return m;
 }
 
-export function createSurroundings(group){
+// Houses nearer than this are real geometry (js/neighbours.js), farther ones — walls with drawn windows.
+// The map and the general plan differ by a few metres: the nearest houses stand on our paving. They are moved just outside the plot, metres.
+const MOVED={106669114:[3.5,0],106669064:[5.5,0],106655440:[0,24]};
+const CLOSE=240,CLOSE_LIGHT=135;
+export function createSurroundings(group,{light=false}={}){
  const meshes=[];
- let skippedForSite=0;const list=[],real=[];
+ let skippedForSite=0;const list=[],real=[],close=[],gone=new Set();
+ for(const b of data.buildings)if(MOVED[b.id])b.p=b.p.map(([x,z])=>[x+MOVED[b.id][0],z+MOVED[b.id][1]]);
  for(const building of data.buildings){
   const p=building.p,t=building.t;
-  if(t['addr:housenumber']==='113'||intersects(bounds(p),SITE)){skippedForSite++;continue;}
+  if(t['addr:housenumber']==='113'||intersects(bounds(p),SITE)&&!MOVED[building.id]){skippedForSite++;gone.add(building);continue;}
   if(isRealHouse(building.id)){real.push(building);continue}
-  list.push({p,h:heightFor(t,building.id),seed:building.id>>>0});
+  const h=heightFor(t,building.id),detailed=h<10&&Math.hypot(...[0,1].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length))<(light?CLOSE_LIGHT:CLOSE);
+  if(detailed)close.push(building);
+  list.push({p,h,seed:building.id>>>0,detailed});
  }
  const inPoly=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
- const boxes=data.buildings.map(b=>[bounds(b.p),b.p]);
+ const boxes=data.buildings.filter(b=>!gone.has(b)).map(b=>[bounds(b.p),b.p]);
  const inSite=(x,z,m)=>x>SITE.minX-m&&x<SITE.maxX+m&&z>SITE.minZ-m&&z<SITE.maxZ+m;
  const nearHouse=(x,z,m)=>boxes.some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
  const city=createBuildings(group,list,(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
+ const homes=createNeighbours(close,(x,z)=>inSite(x,z,2)||inVelodrome(x,z)||streetEdgeClearance(x,z)<.6||nearHouse(x,z,0),streetEdgeClearance);group.add(homes);meshes.push(homes);
  const park=createVelodrome(group);meshes.push(...park.meshes);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The

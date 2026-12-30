@@ -186,7 +186,7 @@ export function createBuildings(group,list,blocked){
  const fascia=(a,b,h,n,color)=>quad(R,[[a[0],a[1]-h,a[2]],[b[0],b[1]-h,b[2]],b,a],n,color,()=>R.aR.push(0,0,-1));
 
  const plots=[];let fences=0,balconies=0;
- for(const {p,h,seed} of list){
+ for(const {p,h,seed,detailed} of list){
   let s=seed>>>0||1;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};r();
   const low=h<9,k=r(),style=low?HOUSE:h>30?TOWER:BLOCK,pal=low?FACADE.house:FACADE.block,color=col(pal[Math.floor(r()*pal.length)]).map(v=>v*(.92+r()*.12));
   let area=0,cx=0,cz=0;p.forEach(([x,z],i)=>{const [u,w]=p[(i+1)%p.length],q=x*w-u*z;area+=q;cx+=(x+u)*q;cz+=(z+w)*q});cx/=3*area;cz/=3*area;
@@ -201,6 +201,7 @@ export function createBuildings(group,list,blocked){
   }
   if(kind==='flat'&&low&&p.every(([x,z],i)=>{const [u,w]=p[(i+1)%p.length];return((x-cx)*(w-cz)-(u-cx)*(z-cz))*sign>0}))kind='peak';
   const top=kind==='flat'?h+.5:h;
+  if(!detailed){   // js/neighbours.js draws these; here they only get a yard and a fence
   p.forEach((a,i)=>{const b=p[(i+1)%p.length];if(L[i]>.05)wall(a,b,-.1,top,out(a,b),color,L[i],h,k,style)});
   const roofs=low?ROOF:SLATE,roofColor=col(roofs[Math.floor(r()*roofs.length)]).map(v=>v*(.85+r()*.3)),trim=r()<.5?[.62,.61,.58]:roofColor.map(v=>v*.7);
   if(kind==='flat'){
@@ -249,6 +250,7 @@ export function createBuildings(group,list,blocked){
      boxAt(mx+ux[0]*e+n[0]*.17,mz+ux[1]*e+n[1]*.17,y,y+.55,.8,.32,Math.atan2(ux[1],ux[0]),[.78,.78,.76])}
    }
   });
+  }
   // Private plots: yard surface and a fence
   if(low&&p.length<=8&&Math.abs(area)/2<420&&Math.max(...L)<30){
    const i=L.indexOf(Math.max(...L)),a=p[i],b=p[(i+1)%p.length],ll=L[i],ux=[(b[0]-a[0])/ll,(b[1]-a[1])/ll],vx=[-ux[1],ux[0]];
