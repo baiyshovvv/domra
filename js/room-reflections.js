@@ -61,5 +61,6 @@ export function createRoomReflections({renderer,scene}){
   if(side<6){on.value=shown;return}
   target=pmrem.fromCubemap(cube.renderTarget.texture,target);map.value=target.texture;on.value=1;
  }
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{on.value=0;key='';side=6});   // the cube is empty then
  return {patch,set,update,show(v){on.value=v&&room&&key?1:0},get on(){return on.value>0},get light(){return key}};
 }

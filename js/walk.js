@@ -28,6 +28,14 @@ export function doorShader(m){
  m.customProgramCacheKey=()=>(prevKey?.call(m)??'')+'|doors';m.needsUpdate=true;
 }
 
+// The lens inside a room and on a walk, degrees up and down: 75° across, at most 90° up. A phone on its side is a low strip, lower
+// still under the bars of the browser: there it opens up to 105° across, or one would see a single piece of wall.
+export function roomLens(least,aspect){
+ const up=across=>THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(across/2))/aspect));
+ const low=aspect>1.7&&document.documentElement.classList.contains('is-touch');
+ return Math.min(90,Math.max(least,up(75),low?Math.min(60,up(105)):0));
+}
+
 export function createWalker({camera,controls,host}){
  let map=null,active=false,path=null,follow=false,pace=1;const held=new Set(),stick={x:0,y:0},vel=new THREE.Vector2();
  const fwd=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0),step=new THREE.Vector3();

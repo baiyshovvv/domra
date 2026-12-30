@@ -277,6 +277,12 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  // Soft leaf edges (js/season.js) leave the canvas half see-through there: make its alpha whole, colours untouched.
  function closeAlpha(){const gl=renderer.getContext();gl.colorMask(false,false,false,true);gl.clear(gl.COLOR_BUFFER_BIT);gl.colorMask(true,true,true,true)}
+ // Phones take the graphics card away from a page now and then (js/main.js starts it again). three.js then forgets that the canvas
+ // is solid — the page's sky shone through the whole picture — and everything drawn on the card itself is empty: draw it again.
+ canvas.addEventListener('webglcontextrestored',()=>{
+  renderer.setClearAlpha(1);kept=heldDrawn=false;asked=unseen=null;cityShadow.refresh();
+  if(environmentTarget)environmentTarget=pmrem.fromEquirectangular(skyTexture,environmentTarget);
+ });
  function setAO(on){
   aoEnabled=aoAllowed&&(on||aoForced);
   if(!aoEnabled&&post){post.composer.dispose();post.gtao.dispose();post=null;}   // free the extra buffers

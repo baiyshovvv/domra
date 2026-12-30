@@ -2,6 +2,7 @@
 // terrace (owner, 2026-12-29). A mode of its own, chosen in the menu of «Прогулка», loaded by its button; «Выйти» or Esc ends it.
 // Walking itself — js/walk.js (the walker of the flats), the sound of steps — js/footsteps.js. The hour and the season stay.
 import * as THREE from 'three';
+import {roomLens} from './walk.js';
 import {createDissolve} from './transitions.js';
 
 const EYE=1.65,TERRACE=10.3;
@@ -46,7 +47,7 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
  const underfoot=()=>place==='terrace'?'deck':place==='playground'&&[[2.1,13,16.2,35.4],[13.4,30.2,2.35,11.5]].some(([a,b,c,d])=>camera.position.x>a&&camera.position.x<b&&camera.position.z>c&&camera.position.z<d)?'rubber':'paving';
 
  // The lens of the inside view (js/explorer.js): 75° across, at most 90° up.
- function lens(){camera.fov=Math.min(90,Math.max(saved.fov,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(37.5))/camera.aspect))));camera.updateProjectionMatrix()}
+ function lens(){camera.fov=roomLens(saved.fov,camera.aspect);camera.updateProjectionMatrix()}
  function stand(name){
   const {at,look,up,floor}=PLACES[name],[x,z]=walker.nearestFree(...at,4)||at,turn=Math.atan2(look[0]-x,look[1]-z);
   Object.assign(controls,{minDistance:.01,maxDistance:.2,minPolarAngle:.5,maxPolarAngle:3,enableZoom:false,rotateSpeed:-.35});

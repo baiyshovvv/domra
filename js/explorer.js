@@ -19,7 +19,7 @@ import {createCommonWalls} from './common-walls.js';
 import {createDissolve} from './transitions.js';
 import {glassInside} from './glass-shader.js';
 import {BASE_DROP} from './building-base.js';
-import {createWalker,doorShader,doors} from './walk.js';
+import {roomLens,createWalker,doorShader,doors} from './walk.js';
 import {createFootsteps} from './footsteps.js';
 import {peopleAhead} from './people.js';
 
@@ -898,7 +898,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
  // The overview lens (38° vertical) is a telephoto inside a room: about 58° across on a laptop and 18° on a phone,
  // so rooms read smaller than they are. Inside, the lens covers 75° across (a normal interior photo), at most 90° up.
- const insideFov=()=>Math.min(90,Math.max(camera.fov,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(37.5))/camera.aspect))));
+ const insideFov=()=>roomLens(camera.fov,camera.aspect);
  function insideLens(){
   camera.fov=insideFov();
   camera.updateProjectionMatrix();
