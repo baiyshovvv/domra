@@ -9,11 +9,13 @@ import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
 import {createRealHouses,isRealHouse} from './real-houses.js';
 import {createNeighbours} from './neighbours.js';
+import {streetSurfaces,WIDTH,PATHS} from './streets.js';
+import {createGardens} from './gardens.js';
+import {STREET_EXITS} from './streetscape.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
-const WIDTH={primary:18,secondary:14,tertiary:10,residential:7,living_street:5,service:4,footway:2,path:1.5,pedestrian:4,cycleway:2};
-const PATH_TYPES=new Set(['footway','path','pedestrian','cycleway']);
+const PATH_TYPES=PATHS;
 
 // Tree trunks are placed beyond the OSM carriageway and its estimated sidewalk.
 // Footways inside the DOMRA plot are older OSM geometry; the designed planting
@@ -67,31 +69,6 @@ function meshFrom(target,material){
  const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=false;mesh.receiveShadow=true;
  return mesh;
 }
-function addStrip(target,a,b,width,y){
- const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
- if(length<.1)return;
- const ox=-dz/length*width/2,oz=dx/length*width/2;
- const corners=[[a[0]-ox,y,a[1]-oz],[a[0]+ox,y,a[1]+oz],
-  [b[0]+ox,y,b[1]+oz],[b[0]-ox,y,b[1]-oz]];
- for(const index of [0,1,2,0,2,3]){target.position.push(...corners[index]);target.normal.push(0,1,0);}
-}
-// Round patch at a bend or crossing of a street, so strips meet without notches.
-function addDisc(target,c,radius,y){
- for(let i=0;i<14;i++){const a=i/14*Math.PI*2,b=(i+1)/14*Math.PI*2;
-  target.position.push(c[0],y,c[1],c[0]+Math.cos(b)*radius,y,c[1]+Math.sin(b)*radius,c[0]+Math.cos(a)*radius,y,c[1]+Math.sin(a)*radius);
-  for(let k=0;k<3;k++)target.normal.push(0,1,0)}
-}
-// Lane lines: a double solid line and dashes on the avenues, dashes on the streets.
-function markRoad(target,type,a,b,width){
- if(!['primary','secondary','tertiary','residential'].includes(type))return;
- const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<12)return;
- const ux=dx/L,uz=dz/L,at=(t,o)=>[a[0]+ux*t-uz*o,a[1]+uz*t+ux*o],end=width/2+1;
- const dashes=o=>{for(let t=end;t+3<L-end;t+=8)addStrip(target,at(t,o),at(t+3,o),.14,-.008)};
- if(type==='primary'||type==='secondary'){
-  for(const o of [-.15,.15])addStrip(target,at(end,o),at(L-end,o),.12,-.008);
-  for(const s of [-1,1]){dashes(s*width/4);addStrip(target,at(end,s*(width/2-.35)),at(L-end,s*(width/2-.35)),.12,-.008)}
- }else dashes(0);
-}
 // Parked cars along the kerb of the smaller streets (invented, fixed pattern).
 let cs=99;const cr=()=>{cs=(1664525*cs+1013904223)>>>0;return cs/4294967296};
 function parkCars(list,type,a,b,width){
@@ -121,7 +98,7 @@ float gN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gH(i)
 // The map and the general plan differ by a few metres: the nearest houses stand on our paving. They are moved just outside the plot, metres.
 const MOVED={106669114:[3.5,0],106669064:[5.5,0],106655440:[0,24]};
 const CLOSE=240,CLOSE_LIGHT=135;
-export function createSurroundings(group,{light=false}={}){
+export function createSurroundings(group,{light=false,ground}={}){
  const meshes=[];
  let skippedForSite=0;const list=[],real=[],close=[],gone=new Set();
  for(const b of data.buildings)if(MOVED[b.id])b.p=b.p.map(([x,z])=>[x+MOVED[b.id][0],z+MOVED[b.id][1]]);
@@ -145,39 +122,15 @@ export function createSurroundings(group,{light=false}={}){
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
  // courtyard pavement and its drive stay untouched inside the site boundary.
- const shoulder={position:[],normal:[]},carriage={position:[],normal:[]},paths={position:[],normal:[]},marks={position:[],normal:[]},cars=[];
- for(const road of data.roads){
-  const type=road.t.highway,width=WIDTH[type]??3;
-  for(let i=1;i<road.p.length;i++){
-   const a=road.p[i-1],b=road.p[i],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-   if(mid[0]>SITE.minX&&mid[0]<SITE.maxX&&mid[1]>SITE.minZ&&mid[1]<SITE.maxZ)continue;
-   if(PATH_TYPES.has(type))addStrip(paths,a,b,width,-.012);
-   else{
-    addStrip(shoulder,a,b,width+(type==='primary'||type==='secondary'?6:3),-.027);
-    addStrip(carriage,a,b,width,-.017);
-    if(i<road.p.length-1){addDisc(shoulder,b,width/2+(type==='primary'||type==='secondary'?3:1.5),-.027);addDisc(carriage,b,width/2,-.017)}
-    markRoad(marks,type,a,b,width);
-    parkCars(cars,type,a,b,width);
-   }
-  }
+ const cars=[];
+ // Where the drives of the complex meet the streets: no kerb, no grass.
+ const atExit=(x,z)=>STREET_EXITS.some(([x0,x1,z0,z1])=>x>x0-1&&x<x1+1&&z>z0-1&&z<z1+1)||x>29&&x<43&&z<-50&&z>-61;
+ const {shoulder,carriage,paths,marks,kerb}=streetSurfaces(data.roads,(x,z)=>inSite(x,z,0),atExit);
+ for(const road of data.roads)for(let i=1;i<road.p.length;i++){
+  const type=road.t.highway,a=road.p[i-1],b=road.p[i];
+  if(!PATH_TYPES.has(type)&&!inSite((a[0]+b[0])/2,(a[1]+b[1])/2,0))parkCars(cars,type,a,b,WIDTH[type]??3);
  }
- // OSM ways share coordinates at the two main junctions. Bridge the seams
- // between their strip segments with small, square surface patches.
- const joints=new Map();
- for(const road of data.roads){
-  if(!['primary','secondary','residential'].includes(road.t.highway))continue;
-  for(const p of road.p){
-   const key=`${p[0]},${p[1]}`,joint=joints.get(key)||{p,types:new Set()};
-   joint.types.add(road.t.highway);joints.set(key,joint);
-  }
- }
- for(const joint of joints.values()){
-  if(joint.types.size<2||!joint.types.has('primary')&&!joint.types.has('secondary'))continue;
-  const radius=joint.types.has('primary')?9:7.5;
-  addStrip(shoulder,[joint.p[0]-radius-2,joint.p[1]],[joint.p[0]+radius+2,joint.p[1]],2*(radius+2),-.023);
-  addStrip(carriage,[joint.p[0]-radius,joint.p[1]],[joint.p[0]+radius,joint.p[1]],2*radius,-.005);
- }
- const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x595753,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4]];
+ const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x595753,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4],[kerb,0xb9b5aa,'kerbs',5]];
  for(const [buffer,color,name,layer] of roadSpecs){
   if(!buffer.position.length)continue;
   const surface=worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide}));if(buffer===carriage)wetGround(surface);
@@ -207,7 +160,8 @@ export function createSurroundings(group,{light=false}={}){
    for(let t=6;t<L;t+=13)for(const side of [-1,1]){
     const x=ax+ux*t-uz*off*side,z=az+uz*t+ux*off*side;
     if(blocked(x,z,.8))continue;
-    plant({x,z,kind:'deciduous',height:9+tr()*5});
+    const tall=Math.sin(i*2.1+road.p[0][0])>.55;   // some rows are poplars
+    plant(tall?{x,z,kind:'deciduous',height:12+tr()*4,spread:.6}:{x,z,kind:'deciduous',height:9+tr()*5});
    }
   }
  }
@@ -238,6 +192,8 @@ export function createSurroundings(group,{light=false}={}){
   }
  }
  treeList.push(...park.trees);cars.push(...park.cars);
+ meshes.push(...createGardens(group,{plots:city.plots,trees:treeList,light,ground,ground,houses:data.buildings.filter(b=>!gone.has(b)).map(b=>b.p),
+  taken:(x,z,m)=>inSite(x,z,2+m)||atExit(x,z)||inVelodrome(x,z)||streetEdgeClearance(x,z)<m||nearHouse(x,z,m)||m>0&&[[m,0],[-m,0],[0,m],[0,-m]].some(([a,b])=>nearHouse(x+a,z+b,m))}).meshes);
  const treeStats=createTrees(group,treeList);meshes.push(...treeStats.meshes);
  if(cars.length)meshes.push(...createCars(group,cars,4711));
  const triangles=meshes.reduce((n,m)=>n+m.geometry.getAttribute('position').count/3,0);

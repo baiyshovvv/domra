@@ -10,7 +10,7 @@ function randomFactory(seed){
 function drawLeaves(ctx,share,evergreen){
  const rand=randomFactory(87123);
  // Separate leaves retain sky holes even after the alpha test; the centre stays opaque for bark UVs.
- const many=evergreen?84:200,small=evergreen?1:.74;
+ const many=evergreen?84:340,small=evergreen?1:.56;
  for(let i=0;i<many*share;i++){
   const angle=rand()*Math.PI*2,radius=Math.sqrt(rand())*215;
   const x=256+Math.cos(angle)*radius,y=256+Math.sin(angle)*radius;
@@ -144,10 +144,11 @@ export function createTrees(group,list,options={}){
  for(const [kind,trees] of Object.entries(byKind)){
   if(!trees.length)continue;
   const geometry=treeGeometry(kind),mesh=new THREE.InstancedMesh(geometry,materialFor(kind==='conifer'),trees.length);
-  const dummy=new THREE.Object3D();
+  const dummy=new THREE.Object3D(),tint=new THREE.Color();
   trees.forEach((tree,index)=>{
    const height=tree.height||8,spread=options.spread??1;
-   dummy.position.set(tree.x,tree.y||0,tree.z);dummy.rotation.y=(tree.rotation??index*2.399963);dummy.scale.set(height*spread,height,height*spread);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
+   dummy.position.set(tree.x,tree.y||0,tree.z);dummy.rotation.y=(tree.rotation??index*2.399963);const own=Math.abs(Math.sin(tree.x*12.9898+tree.z*78.233)*43758.5453)%1,wide=height*spread*(tree.spread??.86+.3*own);   // no two crowns alike
+   dummy.scale.set(wide,height,wide);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);mesh.setColorAt(index,tint.setRGB(.9+.22*own,.95+.1*(own*7%1),.86+.2*(own*13%1)));
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=false;mesh.frustumCulled=true;
   mesh.userData.treeKind=kind;group.add(mesh);meshes.push(mesh);drawCalls++;
@@ -170,7 +171,7 @@ export function districtTreeCells(meshes){
    for(const cell of cells){cell.removeFromParent();cell.dispose()}
    cells.length=0;return;
   }
-  const matrix=new THREE.Matrix4();
+  const matrix=new THREE.Matrix4(),shade=new THREE.Color();
   for(const tree of trees){
    const bins=new Map();
    for(let i=0;i<tree.count;i++){
@@ -181,7 +182,7 @@ export function districtTreeCells(meshes){
    }
    for(const indices of bins.values()){
     const cell=new THREE.InstancedMesh(tree.geometry,tree.material,indices.length);
-    indices.forEach((i,j)=>{tree.getMatrixAt(i,matrix);cell.setMatrixAt(j,matrix)});
+    indices.forEach((i,j)=>{tree.getMatrixAt(i,matrix);cell.setMatrixAt(j,matrix);if(tree.instanceColor){tree.getColorAt(i,shade);cell.setColorAt(j,shade)}});
     cell.userData.treeKind=tree.userData.treeKind;cell.castShadow=tree.castShadow;cell.receiveShadow=tree.receiveShadow;
     cell.computeBoundingSphere();tree.parent.add(cell);cells.push(cell);
    }

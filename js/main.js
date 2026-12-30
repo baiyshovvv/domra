@@ -60,7 +60,7 @@ const street=createStreetscape(visualGroup,landscape);
 const materials=createMaterials(nightWindows);
 const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host});
 // Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
-const surroundings=createSurroundings(visualGroup,{light:quality.touch});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
+const surroundings=createSurroundings(visualGroup,{light:quality.touch,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
 // Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
 daylight.onNight(createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]).setNight);
 const newYear=createNewYear(visualGroup,renderer);

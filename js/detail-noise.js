@@ -36,7 +36,7 @@ export function detailNoise(){
 // Lawns, dry patches, trodden soil and fine grain on the flat ground, from the world position: no tiling to see from
 // above. The material keeps its own colour (time of day) and vertex colours; this only varies them.
 export function groundDetail(material){
- material.customProgramCacheKey=()=>'domra-ground-5';
+ material.customProgramCacheKey=()=>'domra-ground-6';
  material.onBeforeCompile=shader=>{
   shader.uniforms.uNoise={value:detailNoise()};
   shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vGround=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -48,9 +48,10 @@ export function groundDetail(material){
  vec3 mixed=mix(lawn,dry,smoothstep(.44,.56,far1*.5+mid1*.5)*.8);
  mixed=mix(mixed,soil,smoothstep(.485,.575,mid1*.45+near1*.55)*.8);
  // Keep the planted ground around DOMRA green; retain dusty variation farther into the district.
- float planted=1.0-smoothstep(58.0,100.0,length(gp));
+ float planted=1.0-smoothstep(2.0,40.0,length(max(abs(gp)-vec2(46.,55.),0.))+(near1-.5)*70.);
+ float clump=texture2D(uNoise,gp/2.3+.2).r,wild=texture2D(uNoise,gp/13.+.8).r;
  vec3 garden=diffuseColor.rgb*mix(vec3(.64,.77,.50),vec3(.88,.88,.66),smoothstep(.42,.58,mid1*.55+near1*.45))*(.56+.56*near1+.36*grain);
- diffuseColor.rgb=mix(mixed*(.42+.70*near1+.42*grain),garden,planted);`);
+ diffuseColor.rgb=mix(mixed*(.42+.70*near1+.42*grain),garden,planted)*(.40+.62*clump+.56*wild);`);
  };
  return material;
 }

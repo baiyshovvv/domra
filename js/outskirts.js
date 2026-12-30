@@ -37,7 +37,8 @@ export function createOutskirts(parent,groundMaterial){
    const f=fbm2(x/180,z/180,21),dry=fbm2(x/420,z/420,23),yard=fbm2(x/55,z/55,25),city=THREE.MathUtils.smoothstep(r,75,140);
    const g=.86+.22*f,tint=Math.max(THREE.MathUtils.smoothstep(dry,.5,.7),city*THREE.MathUtils.smoothstep(yard,.42,.62)*.9);
    const m=[g*(1+.14*tint),g*(1+.03*tint),g*(1-.2*tint)].map(v=>1+(v-1)*city);   // the site lawn (r < 75 m) stays as it was
-   col.push(...m.map(v=>v*(1-.06*city)));
+   const far=THREE.MathUtils.smoothstep(r,330,700);   // the ground under the far trees is darker: single crowns on a bright field looked like beads
+   col.push(...m.map((v,c)=>v*(1-.06*city)*(1-far*[.42,.3,.38][c])));
   }}
  for(let i=0;i<seg;i++)for(let j=0;j<rows;j++){const a=i*(rows+1)+j,b=a+rows+1;idx.push(a,b,a+1,b,b+1,a+1)}
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -119,7 +120,7 @@ export function createOutskirts(parent,groundMaterial){
  }
  const leafMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,alphaToCoverage:true,blending:THREE.NoBlending});   // as softCutout in js/season.js
  // Leaves let light through: the shaded side of a crown is dark green, never black.
- leafMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mix(2.7,1.1,cityNight);')
+ leafMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mix(3.4,1.1,cityNight);')
    // Clumps of leaves: light and dark spots, so a crown is not one smooth ball
    .replace('#include <color_fragment>',`#include <color_fragment>
  float lp=length(fwidth(vLeaf)),l1=lN(vLeaf*1.5),l2=lN(vLeaf*4.3);
@@ -147,7 +148,7 @@ float lN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  function addCrowns(list,detail,district=false){
   sectors(list,makeCrown(detail),leafMat,([x,z,rad])=>{
    dummy.position.set(x,outskirtsHeight(x,z)+rad*1.35,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(rad,rad*(1.05+rand()*.5),rad);
-   tmp.setHSL(.205+rand()*.075,.22+rand()*.12,.21+rand()*.11);
+   tmp.setHSL(.205+rand()*.075,.2+rand()*.1,.26+rand()*.1);
   },mesh=>{mesh.castShadow=district;levels.push(mesh)});
  }
  addCrowns(trees,1);
