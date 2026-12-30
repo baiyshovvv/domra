@@ -163,6 +163,28 @@ function stemTexture(){
  for(let i=0;i<2600;i++){g.fillStyle=rnd()<.5?'rgba(255,252,244,.07)':'rgba(60,44,30,.05)';g.fillRect(rnd()*W,rnd()*H,2,1)}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
 }
+// Shyrdak, the Kyrgyz felt carpet, as a wall hanging (wall_art, style 'shyrdak'): ram's horns cut out of felt and sewn into one another. Quiet colours.
+function shyrdakTexture(){
+ const W=1024,H=704,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),rnd=mulberry(612),WINE='#6e2a27',CREAM='#ddd0b8',DARK='#2e2421',OCHRE='#b07b3c';
+ const seam=(path,fill,w=5)=>{g.beginPath();path();g.fillStyle=fill;g.fill();g.lineWidth=w;g.strokeStyle=CREAM;g.lineJoin='round';g.stroke();g.lineWidth=1.6;g.strokeStyle=OCHRE;g.stroke()};
+ // One pair of horns growing up from (0,0), about 100 wide and 90 high
+ const horns=()=>{for(const s of [1,-1]){g.moveTo(0,0);g.bezierCurveTo(s*4,-34,s*12,-66,s*36,-72);g.bezierCurveTo(s*66,-78,s*72,-36,s*46,-32);g.bezierCurveTo(s*30,-31,s*28,-50,s*41,-52);g.bezierCurveTo(s*30,-62,s*18,-44,s*22,-28);g.bezierCurveTo(s*28,-8,s*14,-2,0,0)}};
+ g.fillStyle=DARK;g.fillRect(0,0,W,H);g.fillStyle=CREAM;g.fillRect(16,16,W-32,H-32);g.fillStyle=WINE;g.fillRect(24,24,W-48,H-48);
+ // Border: a row of small horns between two cords
+ const small=(x,y,a,fill)=>{g.save();g.translate(x,y);g.rotate(a);g.scale(.56,.56);seam(horns,fill,6);g.restore()};
+ for(let i=0;i<16;i++){const x=24+(W-48)*(i+.5)/16;small(x,78,0,i%2?CREAM:OCHRE);small(x,H-78,Math.PI,i%2?CREAM:OCHRE)}
+ for(let i=0;i<9;i++){const y=96+(H-192)*(i+.5)/9;small(78,y,-Math.PI/2,i%2?OCHRE:CREAM);small(W-78,y,Math.PI/2,i%2?OCHRE:CREAM)}
+ const x0=94,y0=94,w=W-188,h=H-188;g.fillStyle=CREAM;g.fillRect(x0,y0,w,h);g.fillStyle=DARK;g.fillRect(x0+7,y0+7,w-14,h-14);
+ // Three diamonds with horns to the four sides, half diamonds between them
+ for(let k=0;k<3;k++){const cx=x0+w*(k+.5)/3,cy=H/2,a=w/6-6,b=h/2-10;
+  seam(()=>{g.moveTo(cx-a,cy);g.lineTo(cx,cy-b);g.lineTo(cx+a,cy);g.lineTo(cx,cy+b);g.closePath()},k%2?CREAM:WINE,8);
+  for(let q=0;q<4;q++){g.save();g.translate(cx,cy);g.rotate(q*Math.PI/2);g.scale(q%2?.98:1.12,q%2?1.02:1.5);seam(horns,k%2?WINE:CREAM,4);g.restore()}
+  seam(()=>{g.moveTo(cx-20,cy);g.lineTo(cx,cy-26);g.lineTo(cx+20,cy);g.lineTo(cx,cy+26);g.closePath()},OCHRE,4)}
+ for(let k=0;k<4;k++)for(const s of [1,-1]){const cx=x0+w*k/3,cy=H/2-s*(h/2-10);g.save();g.beginPath();g.rect(x0+7,y0+7,w-14,h-14);g.clip();g.translate(cx,cy);g.scale(1.25,-s*1.35);seam(horns,OCHRE,4);g.restore()}
+ // Felt: short fibres, no gloss
+ for(let i=0;i<26000;i++){const x=rnd()*W,y=rnd()*H,a=rnd()*6.3,l=2+rnd()*5;g.strokeStyle=rnd()<.5?'rgba(255,246,230,.07)':'rgba(20,12,8,.09)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
 // Low-pile wool, almost plain (rug, style 'wool').
 function woolTexture(){
  const S=512,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),rnd=mulberry(503);
@@ -286,6 +308,7 @@ function materials(){
   rugEdge:m('#a79884',.98),
   calacatta:m('#ffffff',.24,0,{map:calacattaTexture(),envMapIntensity:.8}),
   artStem:m('#ffffff',.88,0,{map:stemTexture(),envMapIntensity:.35}),
+  artShyrdak:m('#ffffff',.98,0,{map:shyrdakTexture(),envMapIntensity:.3}),
   rugWool:m('#ffffff',.97,0,{map:woolTexture()}),
   spotLens:m('#fff6e6',.4,0,{emissive:new THREE.Color('#ffd9a0'),emissiveIntensity:0,userData:{glowBase:.3,glow:3.2}}),
   paper:m('#e9e1d3',.85),
@@ -548,7 +571,7 @@ const W={
    [cyl(w*.30,w*.32,.03,0,0,0,24),'copper'],
   ];
  },
- tv_unit(w,h,d){
+ tv_unit(w,h,d,it){
   // Dark walnut architectural media console with copper trim, matte black soundbar & ceramic accents
   const out=[
    aoQuad(w+.22,d+.18,.003),
@@ -559,7 +582,7 @@ const W={
   ];
   for(let i=1;i<5;i++)out.push([rb(.007,h-.14,.008,-w/2+w*i/5,.11,d/2+.003,.002),'black']);
   for(let i=0;i<4;i++)out.push([rb(w/5-.08,.008,.010,-w/2+w*(i+.5)/5,h-.06,d/2+.007,.003),'copper']);
-  if(!premiumLite){
+  if(!premiumLite&&it?.style!=='bare'){
    out.push([cyl(.042,.052,.11,w/2-.16,h+.002,.04,14),'ceramic']);
    out.push([rb(.22,.026,.15,-w/2+.22,h+.002,.02,.004),'linen']);
   }
@@ -644,7 +667,25 @@ const W={
  },
  plant_large(w,h,d){return plant(w,h,d,.34,true)},
  plant_small(w,h,d){return plant(w,h,d,.38,false)},
+ keepsakes(w,h,d){   // on the TV unit: a kalpak on a stand and books
+  const out=[],x=-w/2+.13,felt=new THREE.LatheGeometry([[.098,.10],[.094,.15],[.078,.22],[.052,.285],[.022,.325],[0,.333]].map(([r,y])=>new THREE.Vector2(r,y)),premiumLite?16:28),
+   brim=new THREE.LatheGeometry([[.098,.10],[.113,.103],[.121,.135],[.119,.158],[.108,.156],[.097,.13]].map(([r,y])=>new THREE.Vector2(r,y)),premiumLite?16:28);
+  felt.translate(x,0,0);brim.translate(x,0,0);
+  out.push(aoQuad(.3,.24,.002,x),[cyl(.06,.065,.014,x,0,0,24),'walnut'],[cyl(.008,.008,.1,x,.012,0,10),'copper'],[cyl(.05,.05,.01,x,.1,0,18),'walnut'],[felt,'linen'],[brim,'oakDark']);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2+.5;for(const [r0,y0,r1,y1] of [[.0975,.155,.0795,.22],[.0795,.22,.0535,.285],[.0535,.285,.0235,.325]]){   // seams of the four gores
+   const b=new THREE.BoxGeometry(.005,Math.hypot(r1-r0,y1-y0)+.004,.004);b.rotateX(-Math.atan2(r0-r1,y1-y0));b.translate(0,(y0+y1)/2,(r0+r1)/2);b.rotateY(a);b.translate(x,0,0);out.push([b,'oakDark'])}}
+  out.push([cyl(.005,.009,.045,x,.325,0,8),'oakDark']);
+  let y=0;for(const [bw,bh,bd,mat,r] of [[.25,.032,.17,'pillowGreen',.05],[.23,.026,.16,'fabric2',-.06],[.21,.03,.15,'pillowCopper',.1]]){   // books lying flat
+   for(const [q,k,z,mm] of [[bw,bh,bd,mat],[bw-.012,bh-.01,bd+.002,'paper']]){const b=rb(q,k,z,0,(bh-k)/2,mm==='paper'?.003:0,.003);b.rotateY(r);b.translate(x+.33,y,0);out.push([b,mm])}y+=bh}
+  return out;
+ },
  wall_art(w,h,d,it){
+  if(it?.style==='shyrdak'){   // a felt carpet hanging on a walnut rod
+   const cloth=new THREE.PlaneGeometry(w,h-.05);cloth.translate(0,(h-.05)/2,d*.1+.007);
+   return [[rb(w,h-.05,.012,0,0,d*.1,.004),'oakDark'],[cloth,'artShyrdak'],
+    [(b=>{b.rotateZ(Math.PI/2);b.translate(w/2+.06,h-.035,d*.1);return b})(cyl(.011,.011,w+.12,0,0,0,14)),'walnut'],
+    ...[-1,1].map(s=>[rb(.03,.03,.03,s*(w/2+.065),h-.05,d*.1,.01),'copper']),...[-1,0,1].map(s=>[rb(.012,.05,.02,s*w*.42,h-.055,d*.1,.003),'copper'])];
+  }
   // Gallery framed canvas artwork: slim dark-walnut frame, brushed-copper inner liner, linen passe-partout, DOMRA abstract art
   const fw=.026, matW=.055, zBack=-d/2+.006, zMat=d*.10, zArt=d*.22;
   const artW=w-2*(fw+matW), artH=h-2*(fw+matW);

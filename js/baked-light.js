@@ -15,6 +15,8 @@ const HEAD=`uniform float bkOn,bkCell,bkFloorY;uniform highp sampler3D bkRooms;u
   float q=.5+.5*dot(bkN,d)/length(d),p=1.+2.*r,k=(1.-r)/(1.+r);return a*.25*(k+(1.-k)*(p+1.)*pow(q,p));
  }`;
 
+// Ledges of the facade behind the glass lie level with the floor; the computed light ends in the middle of them, so they keep the light of the street.
+const LEDGE='if(bkN.y>.8&&bkP.y<.055)bkIn=false;';
 export function createBakedLight({renderer}){
  const chunk=THREE.ShaderChunk.lights_fragment_begin,able=chunk.includes(SPOTS)&&renderer.capabilities.isWebGL2;
  const U={bkOn:{value:0},bkCell:{value:.08},bkFloorY:{value:0},bkRooms:{value:null},bkFloor:{value:null},bkMin:{value:new THREE.Vector3()},
@@ -58,11 +60,12 @@ export function createBakedLight({renderer}){
   if(!able)return;
   for(const m of list){
    if(!m.isMeshStandardMaterial||m.userData.baked)continue;m.userData.baked=true;if(uniforms!==U)building.add(m);
-   const before=m.onBeforeCompile,beforeKey=m.customProgramCacheKey();
+   const before=m.onBeforeCompile,beforeKey=m.customProgramCacheKey(),paint=/^KRASKA/.test(m.name);
    m.onBeforeCompile=(sh,r)=>{before.call(m,sh,r);if(!here())return;Object.assign(sh.uniforms,uniforms);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+HEAD)
      .replace('#include <lights_fragment_begin>',`if(bkOn>.5){bkP=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;bkP.y-=bkFloorY;bkN=inverseTransformDirection(normal,viewMatrix);
-      bkIn=bkHere((bkP+bkN*bkCell*.8-bkMin)/bkCell);}\n${begin}`)
+      bkIn=bkHere((bkP+bkN*bkCell*.8-bkMin)/bkCell);
+      ${paint?LEDGE:''}}\n${begin}`)
      .replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
      if(bkIn){
       vec3 c=(bkP+bkN*bkCell*.8-bkMin)/bkCell,lamps=bkLight(c,0.,bkTop.x),sky=bkLight(c,2.,bkTop.y);
@@ -72,7 +75,7 @@ export function createBakedLight({renderer}){
       irradiance*=pow(dot(irradiance,vec3(.3333))+.03,-.24);   // as an eye gets used to a dim corner
       float lit=dot(irradiance,vec3(.3333));radiance*=min(1.,.12+lit*.45);   // no mirrored sky in dark corners
      }`)};
-   m.customProgramCacheKey=()=>beforeKey+(here()?'|baked':'');m.needsUpdate=true;
+   m.customProgramCacheKey=()=>beforeKey+(here()?paint?'|baked-paint':'|baked':'');m.needsUpdate=true;
   }
  }
  /** On while the flat is shown; `y` — the height of its floor, `inside` — seen from within. */

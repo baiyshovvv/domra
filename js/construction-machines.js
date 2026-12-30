@@ -67,7 +67,7 @@ function bulldozer(mat){
 }
 function pump(mat,root){
  const g=new THREE.Group(),p=[...chassis(WHITE,[3.6,1.6,-1.9,-3.2]),box(-1.2,1.55,0,4.2,.8,2.1,RED),box(-4.35,1.35,0,1,.8,1.5,GREY),paint(new THREE.CylinderGeometry(.5,.62,1.2,16).translate(1.75,2,0),RED)];
- for(const x of [2.2,-3.6])for(const z of [-2.7,2.7])p.push(beam(x,1.15,x,1.15+.001,.24,.24,RED),box(x,1.05,z/2,.24,.24,2.7,RED),box(x,.55,z,.18,1.1,.18,STEEL),box(x,.06,z,.8,.1,.8,DARK));
+ for(const x of [2.2,-3.6])for(const z of [-2.7,2.7])p.push(beam(x,1.15,x,1.15+.001,.24,.24,YELLOW),box(x,1.05,z/2,.24,.24,2.7,YELLOW),box(x,.55,z,.18,1.1,.18,STEEL),box(x,.06,z,.8,.1,.8,DARK));
  g.add(solid(p,mat));
  const pipe=[.36,.3,.25,.2,.13].map((w,i)=>{const m=solid([paint(new THREE.BoxGeometry(1,w,w).translate(.5,0,0),i<4?RED:DARK),paint(new THREE.CylinderGeometry(.07,.07,1,8).rotateZ(Math.PI/2).translate(.5,w*.8,0),STEEL)],mat);root.add(m);return m});
  g.userData={pipe};return g;
@@ -107,7 +107,7 @@ export function createMachines(root,mat){
   const {pipe}=pumper.userData;for(const m of pipe)m.visible=pumper.visible;
   if(pumper.visible){
    // The boom rises over the edge of the newest slab and moves its hose about: over tower A, or the raft while it is poured.
-   const y=Math.max(built,t<.2?-8:0),a=clock*.35,tip=[17+Math.sin(a)*6,y+1.6,-9.5-Math.sin(a*.63+1)*5],h=Math.max(y+8,11);
+   const y=Math.max(built,t<.185?-8:t<.235?-4:0),a=clock*.35,tip=[17+Math.sin(a)*6,y+1.6,-9.5-Math.sin(a*.63+1)*5],h=Math.max(y+8,11);
    v.set(0,2.6,-1.75).applyAxisAngle(q.set(0,1,0),0).add(pumper.position);
    const s=pumper.scale.x,P=[[v.x,2.6,v.z],[mix(v.x,tip[0],.06),mix(2.6,h,.55),v.z+.5],[mix(v.x,tip[0],.25),h,mix(v.z,tip[2],.2)],[mix(v.x,tip[0],.7),h+1.2,mix(v.z,tip[2],.72)],[tip[0],y+5.4,tip[2]],tip];
    pipe.forEach((m,i)=>{const A=P[i],B=P[i+1];m.position.set(...A);q.set(B[0]-A[0],B[1]-A[1],B[2]-A[2]);const L=q.length();m.quaternion.setFromUnitVectors(v.set(1,0,0),q.normalize());m.scale.set(L*s,s,s)});

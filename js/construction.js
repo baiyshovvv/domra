@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createMachines} from './construction-machines.js';
+import {createDetails,craneSign} from './construction-details.js';
+import {setSeason,snowOn} from './season.js';
 import {detailNoise} from './detail-noise.js';
 import {LIFT,sx,sz,sy,LEVELS,PIT,RAFT,STRIP,CELLAR,TOWER,TOWERS,PODIUM,ANNEX,COLUMN,BEAM,SLAB,SHEAR,SHEAR_WALLS,LIFT_SHAFT,PIT_EDGE,PIT_SLOPE,PILES,PILE_FOOT} from './construction-data.js';
 
@@ -85,10 +87,15 @@ const slab=(x1,y1,x2,y2,lo,hi,t0,t1,more)=>({x:sx((x1+x2)/2),z:sz((y1+y2)/2),y:s
 const wall=(x1,y1,x2,y2,th,lo,hi,t0,t1)=>slab(Math.min(x1,x2)-th/2,Math.min(y1,y2)-th/2,Math.max(x1,x2)+th/2,Math.max(y1,y2)+th/2,lo,hi,t0,t1);
 const pillar=(x,y,s,lo,hi,t0,t1)=>slab(x-s/2,y-s/2,x+s/2,y+s/2,lo,hi,t0,t1);
 const EDGE=1.6;   // slabs of the towers beyond axes А and Д
-const STEP=(FRAME[1]-FRAME[0])/17.6,storeyAt=(k,lag=0)=>FRAME[0]+STEP*(k+lag*.45);
+// Tower Б goes ahead of tower А, as on the real site (films of the company, December 2026: the slab over floor 1 of Б is cast
+// and the columns of the −1 floor of А). After that the distance is kept by eye, not by a schedule.
+const LEAD=.037,STEP=(FRAME[1]-FRAME[0])/17.6,storeyAt=(k,lag=0)=>FRAME[0]+STEP*(k+lag*.45),towerAt=(i,k)=>storeyAt(k)-(i?LEAD:0),cellarAt=(i,k)=>i?.155+.016*k:.185+.022*k;
+// Every storey of a tower in the order it is cast: levels of the drawing and its share of the timeline.
+const storeys=i=>[[RAFT[1],CELLAR],[CELLAR,-.05]].map(([lo,hi],k)=>({lo,hi,t0:cellarAt(i,k),t1:cellarAt(i,k)+.022,under:true})).concat(Array.from({length:17},(_,k)=>({lo:LEVELS[k]-.05,hi:LEVELS[k+1]-.05,t0:towerAt(i,k),t1:towerAt(i,k)+STEP*1.1})));
+const floorOf=(i,t)=>{let n=0;for(const l of storeys(i))if(l.t0<=t)n++;return n-2};   // −1, 0 — basement; 1–17
 
 function frame(){
- const out=[],cellar=(k)=>.185+.022*k;   // two levels under the ground
+ const out=[],cellar=k=>cellarAt(0,k);   // two levels under the ground
  function grid(xs,ys,size,lo,hi,t0,t1){for(const x of xs)for(const y of ys)out.push(pillar(x,y,size,lo,hi,t0,t1))}
  function beams(xs,ys,e,t0,t1,over=0){
   const [w,h]=BEAM,top=e-.05-SLAB+.01;
@@ -101,15 +108,15 @@ function frame(){
   const shaft=[[a,b,c,b],[a,d,c,d],[a,b,a,d],[c,b,c,d]].map(([p,q,r,s])=>[p+dx,q+dy,r+dx,s+dy]);
   const core=(lo,hi,t0,t1)=>{for(const w of walls)out.push(wall(...w,SHEAR,lo,hi,t0,t1));for(const w of shaft)out.push(wall(...w,.3,lo,hi,t0,t1))};
   // Foundation raft and two basement levels.
-  out.push(slab(xs[0]-(lag?1:8.35),ys[0]-1,xs.at(-1)+1,ys.at(-1)+1,...RAFT,.145+lag*.006,.17+lag*.006));
+  out.push(slab(xs[0]-(lag?1:8.35),ys[0]-1,xs.at(-1)+1,ys.at(-1)+1,...RAFT,lag?.143:.152,lag?.154:.175));
   [[RAFT[1],CELLAR],[CELLAR,-.05]].forEach(([lo,hi],k)=>{
-   const t=cellar(k);grid(xs,ys,.8,lo,hi-.05,t,t+.014);core(lo,hi-.05,t+.002,t+.014);
+   const t=cellarAt(lag,k);grid(xs,ys,.8,lo,hi-.05,t,t+.014);core(lo,hi-.05,t+.002,t+.014);
    for(const w of [[xs[0],ys[0],xs[0],ys.at(-1)],[xs.at(-1),ys[0],xs.at(-1),ys.at(-1)],[xs[0],ys[0],xs.at(-1),ys[0]],[xs[0],ys.at(-1),xs.at(-1),ys.at(-1)]])out.push(wall(...w,.4,lo,hi-.05,t+.003,t+.016));
    beams(xs,ys,hi+.05,t+.013,t+.02);plate(xs,ys,.4,.4,hi+.05,t+.015,t+.022);
   });
   // Storeys: columns and stiffening walls, then beams and slab together (КР-38, note 2).
   for(let k=0;k<17;k++){
-   const lo=LEVELS[k]-.05,hi=LEVELS[k+1]-.05,t=storeyAt(k,lag);
+   const lo=LEVELS[k]-.05,hi=LEVELS[k+1]-.05,t=towerAt(lag,k);
    grid(xs,ys,COLUMN(lo),lo,hi,t,t+STEP*.6);core(lo,hi-(k<16?.6:0),t+STEP*.1,t+STEP*.65);
    beams(xs,ys,LEVELS[k+1],t+STEP*.6,t+STEP*.95,EDGE-.1);
    // Wide cantilevers under the big balconies (КР-39, КР-40), a narrow edge on the other floors.
@@ -136,7 +143,7 @@ function frame(){
 // Outer walls: the openings are the model's own panes, gathered by side and storey.
 function outerWalls(panes){
  const out=[],TH=.25;
- const rows=[...TOWERS.map(({dx,dy},lag)=>({xs:TOWER.x.map(v=>v+dx),ys:TOWER.y.map(v=>v+dy),n:17,lag})),{xs:PODIUM.x,ys:PODIUM.y,n:2,lag:.8}];
+ const rows=[...TOWERS.map(({dx,dy},i)=>({xs:TOWER.x.map(v=>v+dx),ys:TOWER.y.map(v=>v+dy),n:17,lag:i?-5:0})),{xs:PODIUM.x,ys:PODIUM.y,n:2,lag:.8}];
  for(const {xs,ys,n,lag} of rows)for(const s of [0,1,2,3]){
   // On sides А and Д of a tower the wall stands at the edge of the slab.
   const alongX=s<2,tower=n===17,sign=s%2?1:-1,axis=[ys[0],ys.at(-1),xs[0],xs.at(-1)][s],at=axis+sign*(alongX&&tower?EDGE-.15:.1),more=alongX||!tower?.2:EDGE;
@@ -286,11 +293,11 @@ function buildCrane(root,mats){
  J.push(bar(V(-.6,0,-.6),V(0,7,0),.18),bar(V(.6,0,.6),V(0,7,0),.18),bar(V(0,7,0),V(jib*.62,1.4,0),.07),bar(V(0,7,0),V(-back+1,0,0),.09));
  const top=new THREE.Group(),arm=new THREE.Mesh(mergeGeometries(J),mats.crane),weight=new THREE.Mesh(new THREE.BoxGeometry(3,2.4,1.5).translate(-back+2,-1,0),mats.concrete),cab=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.9,1.4).translate(1.3,-1.1,1.4),mats.cabin);
  const rope=new THREE.Mesh(new THREE.BoxGeometry(.07,1,.07).translate(0,-.5,0),mats.dark),load=new THREE.Mesh(new THREE.BoxGeometry(5,.35,.8),mats.rust);
- top.add(arm,weight,cab,rope,load);
+ top.add(arm,weight,cab,rope,load,craneSign());
  const crane=new THREE.Group();crane.position.set(sx(33.2),.05,sz(39.6));crane.add(mast,top);root.add(crane);
  crane.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;o.renderOrder=-10}});
  return (t,built,clock)=>{
-  const up=smooth(.2,.225,t)*(1-smooth(.845,.875,t));crane.visible=up>.01;if(!crane.visible)return;
+  const up=smooth(.15,.175,t)*(1-smooth(.845,.875,t));crane.visible=up>.01;if(!crane.visible)return;
   const n=Math.max(2,Math.round(Math.max(24,Math.min(built+13,81))*up/S));mast.count=n;top.position.y=n*S;
   top.rotation.y=Math.sin(clock*.21)*1.5+Math.sin(clock*.09)*.9+.6;
   const reach=22+14*Math.sin(clock*.17),drop=Math.max(4,n*S-built-5-6*Math.abs(Math.sin(clock*.3)));rope.position.x=load.position.x=reach;rope.scale.y=drop;load.position.y=-drop;
@@ -309,13 +316,13 @@ function buildTopping(root,mats){
  for(let x=-W+.8;x<W;x+=1.75)for(let z=-D+.8;z<D;z+=1.9)props.push(new THREE.CylinderGeometry(.04,.04,3,5).translate(x,-1.75,z));
  const set=TOWERS.map(({dx,dy},lag)=>{
   const g=new THREE.Group();g.position.set(cx-dx,0,cz+dy);
-  for(const [list,mat] of [[bars,mats.rust],[rails,mats.crane],[boards,mats.wood],[props,mats.steel]]){const m=new THREE.Mesh(mergeGeometries(list),mat);m.castShadow=mat!==mats.steel;m.frustumCulled=false;m.renderOrder=-10;g.add(m)}
+  for(const [list,mat] of [[bars,mats.rust],[rails,mats.crane],[boards,mats.wood],[props,mats.prop]]){const m=new THREE.Mesh(mergeGeometries(list),mat);m.castShadow=mat!==mats.prop;m.frustumCulled=false;m.renderOrder=-10;g.add(m)}
   root.add(g);return {g,lag};
  });
- return t=>{let top=0;
+ return t=>{const top=[0,0];
   for(const {g,lag} of set){
-   const f=(t-storeyAt(0,lag))/STEP-.75,k=clamp(Math.floor(f)+1,0,17);g.visible=t>.236&&t<FRAME[1]+STEP*2.2;
-   g.position.y=sy(LEVELS[k]-.05);g.children[0].visible=k<17;g.children[3].visible=k>0;top=Math.max(top,LEVELS[k]);
+   const f=(t-towerAt(lag,0))/STEP-.75,k=clamp(Math.floor(f)+1,0,17);g.visible=t>towerAt(lag,0)+.001&&t<towerAt(lag,17)+STEP*1.6;
+   g.position.y=sy(LEVELS[k]-.05);g.children[0].visible=k<17;g.children[3].visible=k>0;top[lag]=LEVELS[k];
   }
   return top;
  };
@@ -326,24 +333,29 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
  const styled=new Promise(r=>{css.onload=css.onerror=r});
  const panel=document.createElement('section');panel.className='build';panel.hidden=true;panel.setAttribute('aria-label','Стадии строительства');
  panel.innerHTML=`<button type="button" class="walk-exit build-exit">← Закрыть</button>
- <div class="build-card"><div class="build-head"><h2 class="build-name"></h2><p class="build-text"></p><p class="build-note">Каркас, фундамент и котлован — по листам проекта. Техника, ограждение и темп работ показаны условно.</p></div>
+ <div class="build-year" hidden aria-hidden="true"><b></b><span></span></div>
+ <button type="button" class="build-live" hidden aria-expanded="false"><i></i>Стройка сейчас</button>
+ <figure class="build-film" hidden><video muted loop playsinline preload="none"></video><button type="button" aria-label="Закрыть видео">×</button><figcaption></figcaption></figure>
+ <div class="build-card"><div class="build-head"><h2 class="build-name"></h2><p class="build-text"></p><p class="build-note">Каркас, фундамент и котлован — по листам проекта. Техника, ограждение и темп работ показаны условно, годы — ориентировочно.</p></div>
  <div class="build-bar"><div class="build-row"><button type="button" class="build-play" aria-label="Пуск"></button><input type="range" class="build-slider" min="0" max="1000" value="0" aria-label="Ход строительства"><span class="build-meta"></span>
  <div class="build-more"><label><input type="checkbox" class="build-auto" checked> Облёт</label><label><span>Скорость</span> <select class="build-speed" aria-label="Скорость"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div></div>
  <div class="build-stages" role="group" aria-label="Этапы">${STAGES.map((s,i)=>`<button type="button" data-stage="${i}"><i>${i+1}</i>${s.name}</button>`).join('')}</div></div></div>`;
  host.append(panel);
  const $=s=>panel.querySelector(s),name=$('.build-name'),text=$('.build-text'),meta=$('.build-meta'),slider=$('.build-slider'),playButton=$('.build-play'),auto=$('.build-auto'),chips=[...panel.querySelectorAll('[data-stage]')];
- let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,touched=0;
+ let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,touched=0,calendar=[],yearShown='';
 
  function build(){
   const root=new THREE.Group();root.name='construction';root.visible=false;
   const mats={
    concrete:material(0xb3b1aa,.9,'concrete'),blocks:material(0xdad8d1,.95,'blocks'),soil:material(0x9a8b78,1,'soil'),bank:material(0x8f7a61,1,'soil',{side:THREE.DoubleSide}),
    crane:material(0xd9a21c,.55,'plain'),steel:material(0x7d8388,.5,'plain',{metalness:.4}),rust:material(0x7a4a33,.8,'plain'),wood:material(0xb98a55,.85,'plain'),
-   fence:material(0x2f5548,.7,'fence'),cabin:material(0xe4e6e4,.6,'plain'),dark:material(0x2a3034,.35,'plain'),
+   prop:material(0x2b5fb4,.55,'plain'),detail:material(0xffffff,.85,'plain',{vertexColors:true}),
+   fence:material(0x9fb0a8,.7,'fence'),cabin:material(0xe4e6e4,.6,'plain'),dark:material(0x2a3034,.35,'plain'),
    machine:material(0xffffff,.5,'plain',{vertexColors:true}),
    gold:new THREE.MeshBasicMaterial({color:0xffd9a0,toneMapped:false})};
+  snowOn(mats.soil,{cover:.5});
   building.updateMatrixWorld(true);const meshes=[];building.traverse(o=>{if(o.isMesh&&o.visible)meshes.push(o)});
-  const steps=[field(root,mats.concrete,frame()),field(root,mats.blocks,outerWalls(findPanes(meshes))),buildSite(root,mats)],topping=buildTopping(root,mats),crane=buildCrane(root,mats),machines=createMachines(root,mats.machine);
+  const steps=[field(root,mats.concrete,frame()),field(root,mats.blocks,outerWalls(findPanes(meshes))),buildSite(root,mats)],topping=buildTopping(root,mats),crane=buildCrane(root,mats),machines=createMachines(root,mats.machine),details=createDetails(root,mats.detail,{levels:storeys,lite:quality.name==='lite',gone:YARD[0]+.012});
   // The newest pieces hang over their place and come down: the same buffers, drawn again as a few narrow bands.
   const parts=meshes.map(mesh=>{
    const staged=stagedGeometry(mesh),bands=!staged||/BETON|OBSIVKA|DEREVO/.test([].concat(mesh.material)[0].name)?[]:DROP.map((up,i)=>{
@@ -361,13 +373,20 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
   yard.sort((p,q)=>(p.low-q.low)||p.high-q.high);
   yard.forEach((p,i)=>{p.flat=p.high<.45||p.o.material?.transparent;p.t0=lerp(YARD[0]+(p.flat?.004:.03),YARD[1]-.03,(i/yard.length)*(p.flat?.6:1));p.t1=p.t0+.022});
   visualGroup.add(root);
-  scene={root,parts,yard,steps,topping,crane,machines,built:0};
+  scene={root,parts,yard,steps,topping,crane,machines,details,built:[0,0]};
+ }
+ // Year and season of the moment: dates of data/construction.json, by half months — the leaves and the snow follow them.
+ const year=$('.build-year'),SEASONS=['зима','весна','лето','осень'];
+ function showYear(){
+  if(calendar.length<2)return;const i=Math.max(1,calendar.findIndex(c=>c[0]>=t)),[a,from]=calendar[i-1],[b,to]=calendar[i],d=new Date(lerp(from,to,clamp((t-a)/(b-a))));
+  d.setDate(d.getDate()<16?8:22);const key=d.toDateString();if(key===yearShown)return;yearShown=key;
+  setSeason(d);year.firstElementChild.textContent=d.getFullYear();year.lastElementChild.textContent=SEASONS[Math.floor((d.getMonth()+1)%12/3)];
  }
  function apply(){
-  if(!scene||t===drawn)return;
+  if(!scene||t===drawn)return;showYear();
   const {root,parts,yard,steps,topping}=scene,done=t>=1;drawn=t;
   root.visible=!done;
-  const built=done?TOP:topping(t);scene.built=built;if(!done)for(const f of steps)f(t);
+  const built=done?[TOP,TOP]:topping(t);scene.built=built;if(!done){for(const f of steps)f(t);scene.details.set(t);scene.details.move(clock)}
   for(const {mesh,whole,staged,bands} of parts){
    if(done||!staged){mesh.geometry=whole;mesh.visible=done||t>FACE[0];continue}
    const n=staged.count(t-BAND*bands.length);let was=n;mesh.visible=n>0;
@@ -382,8 +401,8 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   if(i!==shown){shown=i;name.textContent=STAGES[i].name;text.textContent=STAGES[i].text;
    chips.forEach((c,j)=>{c.classList.toggle('is-on',j===i);c.classList.toggle('is-past',j<i);if(j===i)c.setAttribute('aria-current','step');else c.removeAttribute('aria-current')});
    const c=chips[i],box=c.parentElement;box.scrollTo({left:c.offsetLeft-(box.clientWidth-c.offsetWidth)/2,behavior:'smooth'})}
-  const floors=LEVELS.findLastIndex(l=>l<=built+.01);
-  meta.textContent=i===1?(t<.096?'буровые сваи':`глубина ${(Math.round(106*smooth(.095,.142,t))/10).toLocaleString('ru')} м`):i===2||i===3?`этаж ${Math.max(1,floors)} из 17 · ${Math.round(built)} м`:i>3?'17 этажей':'';
+  const [fa,fb]=[0,1].map(k=>floorOf(k,t)),word=n=>n<1?`−${1-n} этаж`:n+' этаж';
+  meta.textContent=i>0&&i<4&&fb>-2?`блок А: ${fa>-2?word(fa):'плита'} · блок Б: ${word(fb)}`:i===1?(t<.096?'буровые сваи':`глубина ${(Math.round(106*smooth(.095,.142,t))/10).toLocaleString('ru')} м`):i>3?'17 этажей':'';
   slider.value=String(Math.round(t*1000));slider.style.setProperty('--at',(t*100).toFixed(1)+'%');
  }
  // From high over the pit round to the south, where both towers stand clear of each other, and down to the main view.
@@ -412,7 +431,7 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   panel.classList.toggle('is-quiet',playing&&now-touched>3000);
   apply();
   // Machines and the crane work on while the timeline stands; on phones they rest with it.
-  if(t<1&&(moving||!quality.touch)){clock+=step/1000*(playing?speed:1);scene.crane(t,scene.built,clock);scene.machines(t,clock,depthAt(t),scene.built);if(t<.93)shadowDue=true}
+  if(t<1&&(moving||!quality.touch)){clock+=step/1000*(playing?speed:1);scene.crane(t,Math.max(...scene.built),clock);scene.machines(t,clock,depthAt(t),scene.built[0]);scene.details.move(clock);if(t<.93)shadowDue=true}
   if(auto.checked&&place(step))moving=true;
   // Shadows of the whole district are dear: a few times a second while things move, and once when they stop.
   const idle=!moving&&wasMoving;wasMoving=moving;
@@ -427,12 +446,12 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
     scene.root.traverse(o=>{if(o.isMesh)o.visible=true});scene.root.children.forEach(o=>{o.visible=true});
    });
    on=true;touched=performance.now();onStart();document.body.classList.add('is-building');panel.hidden=false;
-   t=0;drawn=-1;shown=-1;auto.checked=true;apply();place(0,true);controls.update();
+   t=0;drawn=-1;shown=-1;yearShown='';auto.checked=true;apply();place(0,true);controls.update();
    setPlaying(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   }finally{starting=false}
  }
  function stop(){
-  if(!on)return;on=false;setPlaying(false);glide=null;t=1;apply();
+  if(!on)return;on=false;showFilm(false);setPlaying(false);glide=null;t=1;apply();
   scene.root.visible=false;panel.hidden=true;document.body.classList.remove('is-building');onEnd();
  }
  // While it plays and nobody touches anything, the panel nearly dissolves.
@@ -444,7 +463,17 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
  $('.build-exit').addEventListener('click',stop);
  controls.addEventListener('start',()=>{if(on)auto.checked=false});controls.domElement.addEventListener('wheel',()=>{if(on)auto.checked=false},{passive:true});
  addEventListener('keydown',e=>{if(on&&e.key==='Escape'){e.stopImmediatePropagation();stop()}},{capture:true});
+ // «Стройка сейчас»: the timeline at the state of the real site, with the film from it beside the 3D view.
+ const live=$('.build-live'),film=$('.build-film'),video=film.querySelector('video');let now=null;
+ function showFilm(v){
+  film.hidden=!v;live.setAttribute('aria-expanded',String(v));if(!v){video.pause();return}
+  if(!video.src){video.poster=now.poster||'';video.src=now.video}video.play().catch(()=>{video.controls=true});
+ }
+ live.addEventListener('click',()=>{const open=film.hidden;showFilm(open);if(open){setPlaying(false);glide={from:t,to:now.moment,at:0,ms:400+2600*Math.min(1,Math.abs(now.moment-t)*2.2)}}});
+ film.querySelector('button').addEventListener('click',()=>showFilm(false));
  fetch('data/construction.json').then(r=>r.ok?r.json():null).then(d=>{
+  calendar=(d?.calendar||[]).map(([k,v])=>[k,+new Date(v+'T12:00')]);year.hidden=calendar.length<2;yearShown='';if(on)showYear();
+  if(d?.video&&d.moment>0){now=d;live.hidden=false;film.querySelector('figcaption').textContent=(d.text||'')+(d.date?' Съёмка '+d.date.split('-').reverse().join('.')+'.':'')}
   const i=d?.current-1;if(!(i>=0&&i<STAGES.length))return;
   chips[i].classList.add('is-now');chips[i].insertAdjacentHTML('beforeend','<b>сейчас</b>');if(d.date)chips[i].title='По состоянию на '+d.date.split('-').reverse().join('.');
  }).catch(()=>{});

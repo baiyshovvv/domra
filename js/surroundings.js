@@ -7,6 +7,7 @@ import {createCars} from './cars.js';
 import {groundLayer} from './detail-noise.js';
 import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
+import {createRealHouses,isRealHouse} from './real-houses.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
 const WIDTH={primary:18,secondary:14,tertiary:10,residential:7,living_street:5,service:4,footway:2,path:1.5,pedestrian:4,cycleway:2};
@@ -116,10 +117,11 @@ float gN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gH(i)
 
 export function createSurroundings(group){
  const meshes=[];
- let skippedForSite=0;const list=[];
+ let skippedForSite=0;const list=[],real=[];
  for(const building of data.buildings){
   const p=building.p,t=building.t;
   if(t['addr:housenumber']==='113'||intersects(bounds(p),SITE)){skippedForSite++;continue;}
+  if(isRealHouse(building.id)){real.push(building);continue}
   list.push({p,h:heightFor(t,building.id),seed:building.id>>>0});
  }
  const inPoly=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
@@ -128,6 +130,7 @@ export function createSurroundings(group){
  const nearHouse=(x,z,m)=>boxes.some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
  const city=createBuildings(group,list,(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
+ const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
  // courtyard pavement and its drive stay untouched inside the site boundary.
