@@ -18,6 +18,9 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  const renderer=new THREE.WebGLRenderer({canvas,antialias:!lite,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setClearAlpha(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lite?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
  renderer.debug.checkShaderErrors=/[?&]shaders\b/.test(location.search);   // asking the card for errors stops the page 0.1 s at every new floor and flat; `?shaders` turns it on
  const camera=new THREE.PerspectiveCamera(38,1,1,750);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=false;controls.minPolarAngle=.08;controls.maxPolarAngle=1.52;controls.minDistance=73;controls.maxDistance=245;controls.autoRotate=false;controls.autoRotateSpeed=.50;
+ // OrbitControls turns a drag with Shift, Ctrl or Cmd into panning, which is off here: running (Shift) one could not look around.
+ // With the button set to PAN the same keys make it rotate.
+ renderer.domElement.addEventListener('pointerdown',e=>{controls.mouseButtons.LEFT=e.shiftKey||e.ctrlKey||e.metaKey?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE},{capture:true});
  const visualGroup=new THREE.Group();scene.add(visualGroup);
 
  // Build an outdoor panoramic reflection environment locally (no heavy HDR download).
