@@ -81,7 +81,14 @@ function showCaption(key,[title,text],facts=false){
  captionTimer=setTimeout(()=>{captionTitle.textContent=title;status.textContent=text;captionFacts.hidden=!facts;captionFacts.style.display=facts?'':'none';caption.classList.remove('is-changing')},300);
 }
 const viewCaption=view=>{if(CAPTIONS[view])showCaption(view,CAPTIONS[view],view==='front')};
+// «Двор» and «Терраса»: a button to walk there on foot at once. It stays while one turns the view (`view` is null then).
+const walkHere=document.getElementById('walk-here'),WALKS={courtyard:['playground','Пройтись по двору'],terrace:['terrace','Пройтись по террасе']};
+function offerWalk(view){
+ if(view===null)return;const w=WALKS[view];walkHere.hidden=!w;
+ if(w){walkHere.dataset.stroll=w[0];walkHere.innerHTML=`<span aria-hidden="true">▶&#xFE0E;</span> ${w[1]}`}
+}
 const views=createCameraViews(camera,controls,view=>{
+ offerWalk(view);
  if(loaded&&!presentation?.running)viewCaption(view);
  viewButtons.forEach(b=>{const on=b.dataset.view===view;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});
 });
@@ -345,9 +352,10 @@ loadBuilding(gltf=>{
  walkStart.addEventListener('click',()=>openMenu(walkMenu.hidden));
  addEventListener('pointerdown',e=>{if(!e.target.closest?.('#walk-menu,#walk-start'))openMenu(false)},true);
  addEventListener('keydown',e=>{if(e.key==='Escape'&&!walkMenu.hidden){openMenu(false);walkStart.focus()}});
- walkMenu.addEventListener('click',async e=>{
-  const b=e.target.closest('button');if(!b)return;openMenu(false);
-  const name=b.dataset.stroll;if(!name||strollLoading||stroll?.on||buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
+ walkMenu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;openMenu(false);goStroll(b.dataset.stroll)});
+ walkHere.addEventListener('click',()=>goStroll(walkHere.dataset.stroll));
+ async function goStroll(name){
+  if(!name||strollLoading||stroll?.on||buildOpening||construction?.on||scrollTour?.touring||scrollTour?.starting||presentation.running)return;
   explorer.steps.wake();   // sound may start only from the press itself
   preparing?.restore();
   try{
@@ -357,7 +365,7 @@ loadBuilding(gltf=>{
    stroll.go(name);
   }catch(e){console.error('stroll',e)}
   finally{strollLoading=null}
- });
+ }
  // «Стадии строительства»: a mode of its own, loaded by its button (js/construction.js). Nothing of it exists before that,
  // and leaving it gives back the building, the yard, the hour and the view.
  document.getElementById('build-start').addEventListener('click',async()=>{
