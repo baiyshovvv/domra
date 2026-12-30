@@ -242,6 +242,7 @@ function resize(){
  // Full sharpness while the picture is still, a bounded one while it moves (js/quality.js). One call: each resize reallocates.
  renderer.setDrawingBufferSize(w,h,quality.ratio(w,h,still));stage.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
  if(loaded&&views.activeView&&views.activeView!=='explorer')views.refit();else if(loaded)explorer?.refit();
+ stroll?.refit();
 }
 // A new size clears the canvas after this frame's drawing: draw at once, or an empty sky flashes until the next frame.
 new ResizeObserver(()=>{resize();stage.hold(false);if(loaded)stage.render()}).observe(host);vignette=createVignette(host,quality);applyQuality();

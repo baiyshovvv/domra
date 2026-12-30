@@ -903,7 +903,6 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   camera.fov=insideFov();
   camera.updateProjectionMatrix();
  }
- addEventListener('resize',()=>{if(inside&&saved){camera.fov=saved.fov;insideLens()}});
  const floorRay=new THREE.Raycaster();
  function walk(ev){
   const r=host.getBoundingClientRect();camera.updateMatrixWorld();
@@ -1072,7 +1071,9 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
  // The phone was turned: the same view again, fitted to the new shape of the screen.
  let shape=camera.aspect>1;
+ // Called once the camera knows that shape: at the window's own `resize` it does not yet, and the room stayed zoomed in.
  function refit(){
+  if(inside&&saved){camera.fov=saved.fov;insideLens()}
   const wide=camera.aspect>1;if(wide===shape)return;shape=wide;
   if(inside||state==='off')return;
   const pose=state==='towers'?towersPose():state==='tower'?poseFor(tower):state==='floor'?poseFor(tower,floor):aptModel&&topPose();

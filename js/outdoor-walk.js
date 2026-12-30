@@ -47,7 +47,6 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
 
  // The lens of the inside view (js/explorer.js): 75° across, at most 90° up.
  function lens(){camera.fov=Math.min(90,Math.max(saved.fov,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(37.5))/camera.aspect))));camera.updateProjectionMatrix()}
- addEventListener('resize',()=>{if(place)lens()});
  function stand(name){
   const {at,look,up,floor}=PLACES[name],[x,z]=walker.nearestFree(...at,4)||at,turn=Math.atan2(look[0]-x,look[1]-z);
   Object.assign(controls,{minDistance:.01,maxDistance:.2,minPolarAngle:.5,maxPolarAngle:3,enableZoom:false,rotateSpeed:-.35});
@@ -89,7 +88,7 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
   const p=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-PLACES[place].floor),new THREE.Vector3());
   if(p&&p.distanceTo(camera.position)<60)walker.goTo(p.x,p.z);
  });
- return {go,stop,get on(){return !!place},get place(){return place},
+ return {go,stop,refit(){if(place)lens()},get on(){return !!place},get place(){return place},
   update(dt){
    if(!place)return;
    const {x,z}=camera.position,went=walker.update(dt);
