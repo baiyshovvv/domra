@@ -12,6 +12,7 @@ import {createNeighbours} from './neighbours.js';
 import {streetSurfaces,WIDTH,PATHS} from './streets.js';
 import {createGardens} from './gardens.js';
 import {STREET_EXITS} from './streetscape.js';
+import {createDistrict,realLook,toBlock,toField,inPark,HALL_PLOT} from './district.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
@@ -108,16 +109,17 @@ export function createSurroundings(group,{light=false,ground}={}){
   if(isRealHouse(building.id)){real.push(building);continue}
   const h=heightFor(t,building.id),detailed=h<10&&Math.hypot(...[0,1].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length))<(light?CLOSE_LIGHT:CLOSE);
   if(detailed)close.push(building);
-  list.push({p,h,seed:building.id>>>0,detailed});
+  list.push({id:building.id,p,h,seed:building.id>>>0,detailed});
  }
  const inPoly=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
  const boxes=data.buildings.filter(b=>!gone.has(b)).map(b=>[bounds(b.p),b.p]);
  const inSite=(x,z,m)=>x>SITE.minX-m&&x<SITE.maxX+m&&z>SITE.minZ-m&&z<SITE.maxZ+m;
  const nearHouse=(x,z,m)=>boxes.some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
- const city=createBuildings(group,list,(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
+ const city=createBuildings(group,realLook(list),(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
  const homes=createNeighbours(close,(x,z)=>inSite(x,z,2)||inVelodrome(x,z)||streetEdgeClearance(x,z)<.6||nearHouse(x,z,0),streetEdgeClearance);group.add(homes);meshes.push(homes);
+ meshes.push(...createDistrict(group));
  const park=createVelodrome(group);meshes.push(...park.meshes);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
@@ -140,14 +142,18 @@ export function createSurroundings(group,{light=false,ground}={}){
  // Trees from the map: scattered inside the OSM woods and Atatürk park (data.greens, tools/surroundings/build.py) and in
  // rows along the streets, as on Bishkek's tree-lined avenues (the rows are an assumption: OSM has no single trees here).
  // Detailed trees up to 360 m; beyond, the same positions get the light crowns of js/outskirts.js.
- const treeList=[],farTrees=[];const plant=t=>(Math.hypot(t.x,t.z)<=360?treeList:farTrees).push(t);let ts=777;const tr=()=>{ts=(1664525*ts+1013904223)>>>0;return ts/4294967296};
- const blocked=(x,z,clear)=>inSite(x,z,4)||inVelodrome(x,z)||Math.hypot(x,z)>595||
+ const treeList=[],farTrees=[];const plant=t=>{const d=Math.hypot(t.x,t.z);t.slim=d>190;(d<=360?treeList:farTrees).push(t)};let ts=777;const tr=()=>{ts=(1664525*ts+1013904223)>>>0;return ts/4294967296};
+ const onHall=(x,z)=>x>HALL_PLOT[0]&&x<HALL_PLOT[1]&&z>HALL_PLOT[2]&&z<HALL_PLOT[3];
+ // Alleys of the park stay open (the park was rebuilt in 2025–26).
+ const alleys=data.roads.filter(r=>PATH_TYPES.has(r.t.highway)).flatMap(r=>r.p.slice(1).map((b,i)=>[r.p[i],b])).filter(([a])=>inPark(...a));
+ const onAlley=(x,z)=>alleys.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=THREE.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<4.5});
+ const blocked=(x,z,clear)=>inSite(x,z,4)||inVelodrome(x,z)||onHall(x,z)||Math.hypot(x,z)>595||
   streetEdgeClearance(x,z)<clear||nearHouse(x,z,1.5);
  for(const g of data.greens??[]){
   const b=bounds(g.p);
   for(let x=b.minX;x<b.maxX;x+=10)for(let z=b.minZ;z<b.maxZ;z+=10){
    const px=x+(tr()-.5)*7,pz=z+(tr()-.5)*7;
-   if(!inPoly(px,pz,g.p)||blocked(px,pz,1.5))continue;
+   if(!inPoly(px,pz,g.p)||blocked(px,pz,1.5)||onAlley(px,pz))continue;
    plant({x:px,z:pz,kind:tr()<.15?'conifer':'deciduous',height:8+tr()*5});
   }
  }
@@ -166,13 +172,22 @@ export function createSurroundings(group,{light=false,ground}={}){
   }
  }
  // Yard trees between the houses (scattered, not mapped): the district is green, the empty lots between the blocks are not lawns.
+ // Yards of the four-storey blocks: crowns nearly touch (satellite pictures); lower trees by the walls, a few clearings.
+ const step=light?11.5:9;
+ for(let gx=-595;gx<595;gx+=step)for(let gz=-595;gz<595;gz+=step){
+  const x=gx+(tr()-.5)*5,z=gz+(tr()-.5)*5,d=toBlock(x,z),h=tr(),own=tr();
+  if(d<3.5||d>30||own<.1||inPark(x,z)||toField(x,z)<1||blocked(x,z,1.5)||Math.sin(x/31+2)*Math.sin(z/27+1)>.72)continue;
+  plant({x,z,kind:own>.96?'conifer':'deciduous',height:d<9?5+h*2.5:7.5+h*5});
+ }
  for(let k=0;k<4200;k++){
-  const x=(tr()-.5)*700,z=(tr()-.5)*700;if(Math.hypot(x,z)>345||blocked(x,z,2))continue;
+  const x=(tr()-.5)*700,z=(tr()-.5)*700;if(Math.hypot(x,z)>345||blocked(x,z,2)||toBlock(x,z)<30)continue;
+  if(toField(x,z)<6){if(tr()<.16)plant({x,z,kind:'deciduous',height:3+tr()*4});continue}
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;   // groves and gaps
   if(tr()<.62)plant({x,z,kind:tr()<.1?'conifer':'deciduous',height:6+tr()*6});
  }
  for(let k=0;k<4200;k++){
-  const x=(tr()-.5)*1190,z=(tr()-.5)*1190,d=Math.hypot(x,z);if(d<345||d>595||blocked(x,z,2))continue;
+  const x=(tr()-.5)*1190,z=(tr()-.5)*1190,d=Math.hypot(x,z);if(d<345||d>595||blocked(x,z,2)||toBlock(x,z)<30)continue;
+  if(toField(x,z)<6){if(tr()<.12)plant({x,z,kind:'deciduous',height:3+tr()*4});continue}
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;
   if(tr()<.6)plant({x,z,kind:'deciduous',height:6+tr()*6});
  }
@@ -192,7 +207,7 @@ export function createSurroundings(group,{light=false,ground}={}){
   }
  }
  treeList.push(...park.trees);cars.push(...park.cars);
- meshes.push(...createGardens(group,{plots:city.plots,trees:treeList,light,ground,ground,houses:data.buildings.filter(b=>!gone.has(b)).map(b=>b.p),
+ meshes.push(...createGardens(group,{plots:city.plots,trees:treeList,light,ground,houses:data.buildings.filter(b=>!gone.has(b)).map(b=>b.p),
   taken:(x,z,m)=>inSite(x,z,2+m)||atExit(x,z)||inVelodrome(x,z)||streetEdgeClearance(x,z)<m||nearHouse(x,z,m)||m>0&&[[m,0],[-m,0],[0,m],[0,-m]].some(([a,b])=>nearHouse(x+a,z+b,m))}).meshes);
  const treeStats=createTrees(group,treeList);meshes.push(...treeStats.meshes);
  if(cars.length)meshes.push(...createCars(group,cars,4711));

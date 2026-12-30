@@ -48,13 +48,16 @@ export function createVelodrome(group){
  // Posts and rails of the net round the pitch
  PITCH.forEach((a,i)=>{const b=PITCH[(i+1)%4],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(l/5),yaw=-Math.atan2(b[1]-a[1],b[0]-a[0]);
   for(let k=0;k<n;k++)box(a[0]+(b[0]-a[0])*k/n,0,a[1]+(b[1]-a[1])*k/n,.09,5,.09,0x4f6f60);for(const y of [1.2,5])box((a[0]+b[0])/2,y,(a[1]+b[1])/2,l,.06,.06,0x4f6f60,yaw)});
+ for(const y of [1.2,5])box(-3,y,-168,.06,.06,41,0x4f6f60);for(let z=-184;z<-150;z+=6)box(-3,0,z,.09,5,.09,0x4f6f60);   // net between the two pitches
  for(const [x,z] of [[-14,-108],[8,-104]])box(x,0,z,.16,7,.16,0x8a8780);
  const g=new THREE.BufferGeometry();for(const [k,a] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,3));
  const solid=add(new THREE.Mesh(g,snowOn(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85}),{cover:.5})),'velodrome walls');solid.castShadow=solid.receiveShadow=true;
  // Pitch: lines and the net fence round it
  const L=[],line=(a,b,w=.12)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ox=-dz/l*w/2,oz=dx/l*w/2;const q=[[a[0]-ox,a[1]-oz],[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],[b[0]-ox,b[1]-oz]];for(const i of [0,1,2,0,2,3])L.push(q[i][0],0,q[i][1])};
- const mid=[-3,-168],at=(u,v)=>{const a=PITCH[3],b=PITCH[0],d=PITCH[2];return [a[0]+(b[0]-a[0])*u+(d[0]-a[0])*v,a[1]+(b[1]-a[1])*u+(d[1]-a[1])*v]},rect=(u0,v0,u1,v1)=>{const q=[at(u0,v0),at(u1,v0),at(u1,v1),at(u0,v1)];q.forEach((a,i)=>line(a,q[(i+1)%4],.16))};
- rect(.04,.05,.96,.95);line(at(.5,.05),at(.5,.95),.16);rect(.04,.3,.16,.7);rect(.84,.3,.96,.7);for(let i=0;i<24;i++){const a=i/24*6.2832,b=(i+1)/24*6.2832;line([mid[0]+Math.cos(a)*4.5,mid[1]+Math.sin(a)*4.5],[mid[0]+Math.cos(b)*4.5,mid[1]+Math.sin(b)*4.5],.16)}
+ const at=(u,v)=>{const a=PITCH[3],b=PITCH[0],d=PITCH[2];return [a[0]+(b[0]-a[0])*u+(d[0]-a[0])*v,a[1]+(b[1]-a[1])*u+(d[1]-a[1])*v]},rect=(u0,v0,u1,v1)=>{const q=[at(u0,v0),at(u1,v0),at(u1,v1),at(u0,v1)];q.forEach((a,i)=>line(a,q[(i+1)%4],.16))};
+ // Two small pitches side by side (satellite picture), a net between them
+ for(const u of [.02,.52]){const w=.46,c=at(u+w/2,.5);rect(u,.04,u+w,.96);line(at(u,.5),at(u+w,.5),.14);for(const [p0,p1] of [[.04,.16],[.84,.96]])rect(u+w*.25,p0,u+w*.75,p1);
+  for(let i=0;i<20;i++){const e=i/20*6.2832,h=(i+1)/20*6.2832;line([c[0]+Math.cos(e)*3,c[1]+Math.sin(e)*3],[c[0]+Math.cos(h)*3,c[1]+Math.sin(h)*3],.14)}}
  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));lg.computeVertexNormals();
  const lines=add(new THREE.Mesh(lg,groundLayer(new THREE.MeshStandardMaterial({color:0xc9cdc4,roughness:.95,side:THREE.DoubleSide}),4)),'pitch lines');lines.position.y=-.006;
  const F=[];PITCH.forEach((a,i)=>{const b=PITCH[(i+1)%4];for(const [p,y] of [[a,0],[b,0],[b,5],[a,0],[b,5],[a,5]])F.push(p[0],y,p[1])});

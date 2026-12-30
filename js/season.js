@@ -113,7 +113,7 @@ export function snowOn(material,{cover=.45,dry=0,scale=1}={}){
  ${dry?`diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.28,1.02,.68),${dry.toFixed(3)}*(1.-uLeaf));`:''}
  if(uSnow>.05){
   vec2 sp=(vSnowP.xz+vSnowP.y*.37)*${scale.toFixed(2)};
-  float sn=texture2D(uSnowNoise,sp/67.).r*.5+texture2D(uSnowNoise,sp/17.+.4).r*.35+texture2D(uSnowNoise,sp/3.7+.7).r*.15+(texture2D(uSnowNoise,sp/.83).r-.5)*.09;
+  float sn=texture2D(uSnowNoise,sp/67.).r*.5+texture2D(uSnowNoise,sp/17.+.4).r*.35+texture2D(uSnowNoise,sp/3.7+.7).r*.15+(texture2D(uSnowNoise,sp/.83).r-.5)*.09+(texture2D(uSnowNoise,sp.yx/389.+.2).r-.5)*.3;   // the last one hides the repeat every 67 m
   float lie=smoothstep(-.014,.03,.30+(.12+.16*${cover.toFixed(3)})*uSnow-sn)*smoothstep(.25,.6,vSnowUp);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.84)*(.86+.28*sn),lie*.94*smoothstep(.05,.15,uSnow));
  }

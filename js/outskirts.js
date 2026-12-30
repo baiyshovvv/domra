@@ -3,10 +3,11 @@
 // tree masses out to the haze. Generated, not mapped: it only has to read as Bishkek at 0.6–2 km in the fog.
 // North is +Z, south −Z (js/sun.js).
 import * as THREE from 'three';
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {facadeMaterial,cityNight} from './city-buildings.js';
 import {groundDetail} from './detail-noise.js';
 import {season,snowOn} from './season.js';
+import {groundTint} from './district.js';
 
 function hash2(x,y,seed){const h=Math.sin(x*127.1+y*311.7+seed*74.7)*43758.5453;return h-Math.floor(h)}
 function noise2(x,y,seed){
@@ -36,7 +37,8 @@ export function createOutskirts(parent,groundMaterial){
    // Multiplies the site ground colour (time of day): lawns, dry patches, built-up grey-beige.
    const f=fbm2(x/180,z/180,21),dry=fbm2(x/420,z/420,23),yard=fbm2(x/55,z/55,25),city=THREE.MathUtils.smoothstep(r,75,140);
    const g=.86+.22*f,tint=Math.max(THREE.MathUtils.smoothstep(dry,.5,.7),city*THREE.MathUtils.smoothstep(yard,.42,.62)*.9);
-   const m=[g*(1+.14*tint),g*(1+.03*tint),g*(1-.2*tint)].map(v=>1+(v-1)*city);   // the site lawn (r < 75 m) stays as it was
+   const zone=r<R0+40?groundTint(x,z):[1,1,1];
+   const m=[g*(1+.14*tint),g*(1+.03*tint),g*(1-.2*tint)].map((v,c)=>1+(v*zone[c]-1)*city);   // the site lawn (r < 75 m) stays as it was
    const far=THREE.MathUtils.smoothstep(r,330,700);   // the ground under the far trees is darker: single crowns on a bright field looked like beads
    col.push(...m.map((v,c)=>v*(1-.06*city)*(1-far*[.42,.3,.38][c])));
   }}
@@ -67,22 +69,23 @@ export function createOutskirts(parent,groundMaterial){
  {const n=box.getAttribute('normal'),c=[];for(let i=0;i<n.count;i++){const top=n.getY(i)>.5;c.push(top?.62:1,top?.6:1,top?.58:1)}box.setAttribute('color',new THREE.Float32BufferAttribute(c,3))}
  const built=[];
  // Microdistricts: clusters of 5- and 9-storey slabs and a few new towers.
- for(let k=0;k<34;k++){
+ for(let k=0;k<58;k++){
   const a=rand()*Math.PI*2,r=700+rand()*1000,cx=Math.cos(a)*r,cz=Math.sin(a)*r,turn=rand()*Math.PI,slabs=4+Math.floor(rand()*7);
   for(let m=0;m<slabs;m++){
-   const tall=rand(),h=tall<.55?15:tall<.9?27:36+rand()*30,len=tall>.9?18+rand()*10:40+rand()*45,w=tall>.9?18+rand()*8:12;
+   const tall=rand(),h=tall<.55?15:tall<.9?27:32+rand()*20,len=tall>.9?18+rand()*10:40+rand()*45,w=tall>.9?18+rand()*8:12;
    const ox=(rand()-.5)*180,oz=(rand()-.5)*180,yaw=turn+(rand()<.5?0:Math.PI/2);
    built.push([cx+ox*Math.cos(turn)-oz*Math.sin(turn),cz+ox*Math.sin(turn)+oz*Math.cos(turn),len,h,w,yaw,tall>.9?2:1]);
   }
  }
  // Private sector: low houses on a loose street grid, thinning with distance.
- for(let k=0;k<3600;k++){
-  const a=rand()*Math.PI*2,r=R0+30+Math.pow(rand(),.8)*1120,x=Math.cos(a)*r,z=Math.sin(a)*r;
-  if(fbm2(x/300,z/300,31)<.36)continue;   // gaps: parks, fields, wide streets
-  const yaw=Math.round(a/(Math.PI/2))*Math.PI/2+(rand()-.5)*.15;
+ const lots=new Set();
+ for(let k=0;k<7600;k++){
+  const a=rand()*Math.PI*2,r=R0+30+Math.pow(rand(),.8)*1120,row=Math.round(Math.sin(a)*r/27),lot=Math.round(Math.cos(a)*r/16),x=lot*16+(rand()-.5)*3,z=row*27+(rand()-.5)*3,key=row*1000+lot;
+  if(lots.has(key)||fbm2(x/300,z/300,31)<.36)continue;lots.add(key);   // rows along the streets, one house on a plot   // gaps: parks, fields, wide streets
+  const yaw=(rand()<.3?Math.PI/2:0)+(rand()-.5)*.1;
   built.push([x,z,8+rand()*7,3.6+rand()*3,7+rand()*5,yaw,0]);
  }
- const WALL=[[0xc9c1b2,0xbdb6aa,0xd2c8b6,0xb7b2a8],[0xd8d2c6,0xc8c4bb,0xbfb5a5,0xd5cfc2],[0xe2ddd3,0xa9b4bb,0xc4c9cc]];
+ const WALL=[[0xc9c1b2,0xbdb6aa,0xd2c8b6,0xb7b2a8],[0xd8d2c6,0xc8c4bb,0xbfb5a5,0xd5cfc2],[0xe2ddd3,0xd9cdb8,0xcfc8bc]];
  const keep=built.filter(([x,z,len,h,w])=>Math.hypot(x,z)>R0+Math.max(len,w)/2+8);
  sectors(keep,box,facadeMaterial(),([x,z,len,h,w,yaw,type])=>{   // same windows and plinth as the OSM district
   const y=outskirtsHeight(x,z)-.6;
@@ -101,6 +104,13 @@ export function createOutskirts(parent,groundMaterial){
  });
  // Tree masses: Bishkek is a very green city — street rows and yard trees between the houses.
  // One crown = a lumpy rounded mass on a short trunk; lobes and the darker underside come from vertex colours.
+ // Near ones: three lumps of different size on a trunk, so the outline is not a ball.
+ const makeTree=()=>{
+  const parts=[[0,.12,0,.8],[.42,-.28,.2,.6],[-.38,-.22,-.28,.64]].map(([x,y,z,k],i)=>makeCrown(1).rotateY(i*2.1).scale(k,k,k).translate(x,y,z));
+  const trunk=new THREE.CylinderGeometry(.07,.11,1.2,4,1,true).deleteAttribute('uv').translate(0,-1.1,0);
+  trunk.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:trunk.attributes.position.count},()=>[.62,.42,.42]).flat(),3));
+  return mergeGeometries([...parts,trunk]);
+ };
  const makeCrown=detail=>{
   const crown=mergeVertices(new THREE.IcosahedronGeometry(1,detail).deleteAttribute('normal').deleteAttribute('uv'));
   const p=crown.getAttribute('position'),c=[];
@@ -112,10 +122,10 @@ export function createOutskirts(parent,groundMaterial){
   crown.setAttribute('color',new THREE.Float32BufferAttribute(c,3));crown.computeVertexNormals();return crown};
  const trees=[];
  for(let k=0;k<6200;k++){
-  const a=rand()*Math.PI*2,r=R0+10+Math.pow(rand(),.85)*1280,x=Math.cos(a)*r,z=Math.sin(a)*r;
-  if(fbm2(x/260,z/260,41)<.3)continue;
+  const a=rand()*Math.PI*2,r=R0+10+Math.pow(rand(),.85)*1280,x=Math.cos(a)*r,z=(Math.round(Math.sin(a)*r/27-.5)+.5)*27;   // between the rows of houses
+  if(fbm2(x/260,z/260,41)<.3||Math.hypot(x,z)<R0+8)continue;
   // Small groups along a direction, like street rows and yard trees.
-  const dir=Math.round(a/(Math.PI/2))*Math.PI/2+Math.PI/2,n=1+Math.floor(rand()*5);
+  const dir=rand()<.75?0:Math.PI/2,n=1+Math.floor(rand()*5);
   for(let q=0;q<n;q++)trees.push([x+Math.cos(dir)*q*6.5+(rand()-.5)*3,z+Math.sin(dir)*q*6.5+(rand()-.5)*3,2.6+rand()*2.8]);
  }
  const leafMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,alphaToCoverage:true,blending:THREE.NoBlending});   // as softCutout in js/season.js
@@ -136,6 +146,7 @@ export function createOutskirts(parent,groundMaterial){
  // Bare crowns: a soft haze, thinner at the edge and ever more even with the distance. Hard holes glittered as white dots.
  if(cut>.001){float w=.07+lp*.9,hole=mix(smoothstep(cut-w,cut+w,gap),.62,smoothstep(.15,.8,lp));
   diffuseColor.a=mix(1.,hole*smoothstep(.0,.62,abs(dot(normalize(vNormal),normalize(vViewPosition)))),min(1.,cut*4.));if(diffuseColor.a<.06)discard;}
+ else if(lp<.6){diffuseColor.a=smoothstep(-.1,.1,abs(dot(normalize(vNormal),normalize(vViewPosition)))-.55*gap*(1.-lp/.6));if(diffuseColor.a<.06)discard;}   // leafy edge
  #endif`);
   sh.uniforms.cityNight=cityNight;sh.uniforms.uLeaf=season.leaf;sh.uniforms.uAutumn=season.autumn;sh.fragmentShader=`varying vec3 vLeaf;varying vec3 vTreeAt;uniform float cityNight,uLeaf,uAutumn;
 float lH(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
@@ -146,9 +157,10 @@ float lN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  const levels=[];
  // detail 2: rounder crowns, up to 480 m from the complex; 1: plain ones beyond.
  function addCrowns(list,detail,district=false){
-  sectors(list,makeCrown(detail),leafMat,([x,z,rad])=>{
-   dummy.position.set(x,outskirtsHeight(x,z)+rad*1.35,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(rad,rad*(1.05+rand()*.5),rad);
-   tmp.setHSL(.205+rand()*.075,.2+rand()*.1,.26+rand()*.1);
+  sectors(list,detail===2?makeTree():makeCrown(1),leafMat,([x,z,rad])=>{
+   const tall=rand()<.16,w=district?(tall?.5:.78+rand()*.5):1;   // some poplars
+   dummy.position.set(x,outskirtsHeight(x,z)+rad*(district&&tall?1.75:1.35),z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(rad*w,rad*(district&&tall?1.65:1.02+rand()*.4),rad*w);
+   tmp.setHSL(.19+rand()*.1,.2+rand()*.13,.27+rand()*.12);
   },mesh=>{mesh.castShadow=district;levels.push(mesh)});
  }
  addCrowns(trees,1);

@@ -46,9 +46,9 @@ float hNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h
   }else if(kind==2.){
    vec2 sheet=vec2(1.12,1.6),id=floor(q/sheet),f=fract(q/sheet);float near=1.-smoothstep(.04,.13,px),mid=1.-smoothstep(.4,1.3,px);
    float t=hHash(id+sd),worn=hNoise(q*vec2(.16,.3)+sd);
-   c*=.74+.34*worn+mid*(t-.5)*.34;
-   c=mix(c,vec3(.17,.14,.12)*(.8+.5*t),smoothstep(.60,.66,worn+(t-.5)*.28)*.75);      // darker, newer or missing sheets
-   c=mix(c,vec3(.62,.60,.56),step(.93,t)*.6*mid);
+   c*=.74+.34*worn+mid*(t-.5)*.16;
+   c=mix(c,vec3(.17,.14,.12)*(.8+.5*t),smoothstep(.60,.66,worn+(t-.5)*.28)*.4);      // darker, newer or missing sheets
+   c=mix(c,vec3(.62,.60,.56),step(.93,t)*.3*mid);
    c*=mix(1.,.80+.3*(.5+.5*sin(q.x*41.9)),near)*(1.-.4*near*(1.-smoothstep(0.,.05,f.y)))*(1.-.25*mid*(1.-smoothstep(0.,.03,f.x)));
   }else if(kind==3.){
    float s=hNoise(vec2(q.x*2.4+sd,q.y*.42)),s2=hNoise(vec2(q.x*7.+sd,q.y*.8)),mid=1.-smoothstep(.2,.7,px);

@@ -186,9 +186,9 @@ export function createBuildings(group,list,blocked){
  const fascia=(a,b,h,n,color)=>quad(R,[[a[0],a[1]-h,a[2]],[b[0],b[1]-h,b[2]],b,a],n,color,()=>R.aR.push(0,0,-1));
 
  const plots=[];let fences=0,balconies=0;
- for(const {p,h,seed,detailed} of list){
+ for(const {p,h,seed,detailed,wall:paint,roof:cover,style:given} of list){   // paint, cover, given — known houses (js/district.js)
   let s=seed>>>0||1;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};r();
-  const low=h<9,k=r(),style=low?HOUSE:h>30?TOWER:BLOCK,pal=low?FACADE.house:FACADE.block,color=col(pal[Math.floor(r()*pal.length)]).map(v=>v*(.92+r()*.12));
+  const low=h<9,k=r(),style=given??(low?HOUSE:h>30?TOWER:BLOCK),pal=low?FACADE.house:FACADE.block,plaster=col(pal[Math.floor(r()*pal.length)]).map(v=>v*(.92+r()*.12)),color=paint?col(paint):plaster;
   let area=0,cx=0,cz=0;p.forEach(([x,z],i)=>{const [u,w]=p[(i+1)%p.length],q=x*w-u*z;area+=q;cx+=(x+u)*q;cz+=(z+w)*q});cx/=3*area;cz/=3*area;
   const sign=Math.sign(area),out=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[1]-a[1])/l*sign,-(b[0]-a[0])/l*sign]};
   // Shape of the roof: gable or hip on a rectangle, a peak on other compact low houses, flat with a parapet elsewhere.
@@ -203,7 +203,7 @@ export function createBuildings(group,list,blocked){
   const top=kind==='flat'?h+.5:h;
   if(!detailed){   // js/neighbours.js draws these; here they only get a yard and a fence
   p.forEach((a,i)=>{const b=p[(i+1)%p.length];if(L[i]>.05)wall(a,b,-.1,top,out(a,b),color,L[i],h,k,style)});
-  const roofs=low?ROOF:SLATE,roofColor=col(roofs[Math.floor(r()*roofs.length)]).map(v=>v*(.85+r()*.3)),trim=r()<.5?[.62,.61,.58]:roofColor.map(v=>v*.7);
+  const roofs=low?ROOF:SLATE,shade=.9+r()*.2,roofColor=col(cover??roofs[Math.floor(r()*roofs.length)]).map(v=>v*shade*(.98+r()*.04)),trim=r()<.5?[.62,.61,.58]:roofColor.map(v=>v*.7);
   if(kind==='flat'){
    flat(p,h+.02,[1,1,1]);
    if(!low){const m=1+Math.floor(Math.max(...L)/28),i=L.indexOf(Math.max(...L)),a=p[i],b=p[(i+1)%p.length],yaw=Math.atan2(b[1]-a[1],b[0]-a[0]),n=out(a,b);
@@ -232,7 +232,7 @@ export function createBuildings(group,list,blocked){
      t.push(t.n[0]*n[0]+t.n[2]*n[1]<0);
     }
    }
-   if(r()<.75){const t=.25+r()*.5,o=(r()-.5)*sh*.3,yaw=Math.atan2(ux[1],ux[0]),x=m0[0]+(m1[0]-m0[0])*t+n1[0]*o,z=m0[1]+(m1[1]-m0[1])*t+n1[1]*o;
+   if(!cover&&r()<.75){const t=.25+r()*.5,o=(r()-.5)*sh*.3,yaw=Math.atan2(ux[1],ux[0]),x=m0[0]+(m1[0]-m0[0])*t+n1[0]*o,z=m0[1]+(m1[1]-m0[1])*t+n1[1]*o;
     boxAt(x,z,h+rise*.4,h+rise+(low?.75:1),.55,low?.55:1.3,yaw,r()<.6?[.45,.27,.21]:[.6,.58,.55])}
   }
   // Blocks: balcony stacks on the long walls, air conditioners

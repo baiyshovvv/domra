@@ -141,9 +141,11 @@ export function createTrees(group,list,options={}){
  const byKind={deciduous:[],blossom:[],conifer:[]};
  for(const tree of list)(byKind[tree.kind]||byKind.deciduous).push(tree);
  const meshes=[];let drawCalls=0,triangles=0;
- for(const [kind,trees] of Object.entries(byKind)){
+ // Trees marked `slim` (far ones) take the light shape: half the cards, larger, no thinnest limbs.
+ const groups=Object.entries(byKind).flatMap(([kind,l])=>[[kind,l.filter(t=>!t.slim),false],[kind,l.filter(t=>t.slim),true]]);
+ for(const [kind,trees,slim] of groups){
   if(!trees.length)continue;
-  const geometry=treeGeometry(kind),mesh=new THREE.InstancedMesh(geometry,materialFor(kind==='conifer'),trees.length);
+  const geometry=treeGeometry(kind,slim),mesh=new THREE.InstancedMesh(geometry,materialFor(kind==='conifer'),trees.length);
   const dummy=new THREE.Object3D(),tint=new THREE.Color();
   trees.forEach((tree,index)=>{
    const height=tree.height||8,spread=options.spread??1;
@@ -151,7 +153,7 @@ export function createTrees(group,list,options={}){
    dummy.scale.set(wide,height,wide);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);mesh.setColorAt(index,tint.setRGB(.9+.22*own,.95+.1*(own*7%1),.86+.2*(own*13%1)));
   });
   mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=false;mesh.frustumCulled=true;
-  mesh.userData.treeKind=kind;group.add(mesh);meshes.push(mesh);drawCalls++;
+  mesh.userData.treeKind=kind;mesh.userData.slim=slim;group.add(mesh);meshes.push(mesh);drawCalls++;
   triangles+=geometry.getAttribute('position').count/3*trees.length;
  }
  return {meshes,drawCalls,triangles,textureCount:1};
@@ -183,7 +185,7 @@ export function districtTreeCells(meshes){
    for(const indices of bins.values()){
     const cell=new THREE.InstancedMesh(tree.geometry,tree.material,indices.length);
     indices.forEach((i,j)=>{tree.getMatrixAt(i,matrix);cell.setMatrixAt(j,matrix);if(tree.instanceColor){tree.getColorAt(i,shade);cell.setColorAt(j,shade)}});
-    cell.userData.treeKind=tree.userData.treeKind;cell.castShadow=tree.castShadow;cell.receiveShadow=tree.receiveShadow;
+    cell.userData.treeKind=tree.userData.treeKind;cell.userData.slim=tree.userData.slim;cell.castShadow=tree.castShadow;cell.receiveShadow=tree.receiveShadow;
     cell.computeBoundingSphere();tree.parent.add(cell);cells.push(cell);
    }
   }
@@ -194,7 +196,7 @@ export function districtTreeCells(meshes){
 const shapes={};
 export function setTreeShape(root,light){
  root.traverse(o=>{
-  const kind=o.userData.treeKind;if(!kind||!!o.userData.light===light)return;
+  const kind=o.userData.treeKind;if(!kind||o.userData.slim||!!o.userData.light===light)return;
   o.userData.full??=o.geometry;o.userData.light=light;
   o.geometry=light?(shapes[kind]??=treeGeometry(kind,true)):o.userData.full;
  });
