@@ -4,8 +4,8 @@
  const box=document.getElementById('film'),video=document.getElementById('film-video'),note=box.querySelector('.film-note');
  const touch=document.documentElement.classList.contains('is-touch');
  function open(){
-  note.hidden=true;video.poster='assets/film/poster.jpg';
-  video.src=`assets/film/domra-${!touch&&innerWidth*devicePixelRatio>1920?1440:1080}.mp4`;
+  note.hidden=true;video.poster='assets/film/poster.jpg?v=2';
+  video.src=`assets/film/domra-${!touch&&innerWidth*devicePixelRatio>1920?1440:1080}.mp4?v=2`;
   document.body.classList.add('film-on');box.showModal();
   video.play().catch(()=>{});   // refused by the browser: its own play button is there
   if(touch)video.requestFullscreen?.().catch(()=>{});   // Android; the iPhone goes full screen by itself (no `playsinline`)
