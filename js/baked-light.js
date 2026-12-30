@@ -22,7 +22,7 @@ export function createBakedLight({renderer}){
  const own={...U,bkOn:{value:0}};   // for the building's own surfaces: from inside only, else its facade would take the light of the rooms
  const DIR_INFO='getDirectionalLightInfo( directionalLight, directLight );';   // the second one has no shadows: it would shine through the walls
  const begin=chunk.replace(SPOTS,`if(bkIn)reflectedLight.directDiffuse=vec3(0.);\n${SPOTS}`).replace(DIR_INFO,DIR_INFO+'\n#if UNROLLED_LOOP_INDEX > 0\nif(bkIn)directLight.color=vec3(0.);\n#endif');
- let current=null,wanted=null;
+ let current=null,wanted=null,within=false;const building=new Set();
 
  async function pixels(url){
   const b=await createImageBitmap(await (await fetch(url)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
@@ -54,11 +54,12 @@ export function createBakedLight({renderer}){
  /** The flat's materials take this light. Before their shaders are built. */
  function patch(root){root?.traverse(o=>patchMaterials([].concat(o.material||[])))}
  function patchMaterials(list,uniforms=U){
+  const here=()=>uniforms===U||within;   // the building's surfaces: their usual shaders until one stands in the flat
   if(!able)return;
   for(const m of list){
-   if(!m.isMeshStandardMaterial||m.userData.baked)continue;m.userData.baked=true;
+   if(!m.isMeshStandardMaterial||m.userData.baked)continue;m.userData.baked=true;if(uniforms!==U)building.add(m);
    const before=m.onBeforeCompile,beforeKey=m.customProgramCacheKey();
-   m.onBeforeCompile=(sh,r)=>{before.call(m,sh,r);Object.assign(sh.uniforms,uniforms);
+   m.onBeforeCompile=(sh,r)=>{before.call(m,sh,r);if(!here())return;Object.assign(sh.uniforms,uniforms);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+HEAD)
      .replace('#include <lights_fragment_begin>',`if(bkOn>.5){bkP=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;bkP.y-=bkFloorY;bkN=inverseTransformDirection(normal,viewMatrix);
       bkIn=bkHere((bkP+bkN*bkCell*.8-bkMin)/bkCell);}\n${begin}`)
@@ -71,12 +72,14 @@ export function createBakedLight({renderer}){
       irradiance*=pow(dot(irradiance,vec3(.3333))+.03,-.24);   // as an eye gets used to a dim corner
       float lit=dot(irradiance,vec3(.3333));radiance*=min(1.,.12+lit*.45);   // no mirrored sky in dark corners
      }`)};
-   m.customProgramCacheKey=()=>beforeKey+'|baked';m.needsUpdate=true;
+   m.customProgramCacheKey=()=>beforeKey+(here()?'|baked':'');m.needsUpdate=true;
   }
  }
  /** On while the flat is shown; `y` — the height of its floor, `inside` — seen from within. */
  function show(on,inside=false,y=U.bkFloorY.value){U.bkOn.value=on&&current?1:0;own.bkOn.value=inside?U.bkOn.value:0;U.bkFloorY.value=y}
+ /** Inside or out: the building's surfaces change their shaders. */
+ function enter(on){if(within===on)return;within=on;for(const m of building)m.needsUpdate=true}
  /** Strength of the lamps (0–1, evening) and of the sky's light in the windows (its colour). */
  function level(lamps,sky,gain){U.bkLamp.value.setScalar(lamps*gain);U.bkSky.value.copy(sky)}
- return {load,patch,patchBuilding:list=>patchMaterials(list,own),show,level,uniforms:U,get on(){return U.bkOn.value>0},get able(){return able}};
+ return {load,patch,enter,patchBuilding:list=>patchMaterials(list,own),show,level,uniforms:U,get on(){return U.bkOn.value>0},get able(){return able}};
 }

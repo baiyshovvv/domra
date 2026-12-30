@@ -2,7 +2,7 @@
 // outside (js/outdoor-walk.js) on paving, decking and the rubber of the playground.
 // Drawn by this file itself, no recordings. A step falls every 0.75 m of the way (longer strides when one hurries), left and
 // right in turn, never twice the same. Quiet; the button [data-steps] turns it off and the browser remembers it.
-const KEY='domra.steps',VARIANTS=6,LENGTH=.42;
+const KEY='domra.steps',VARIANTS=6,LENGTH=.42,RATE=48000;
 // heel and toe of one step: body [Hz, strength], knock of the floor [Hz, width, strength], how fast it dies [s], room around it
 const FLOORS={
  parquet:{body:[118,.2],knock:[340,1,1.5],tap:[1250,.8,.42],die:.034,room:.1},
@@ -30,6 +30,8 @@ function drawStep(rate,{body,knock,tap,die,room},seed){
  return out;
 }
 
+const drawings=new Map(),drawing=(name,i)=>{const key=name+i;if(!drawings.has(key))drawings.set(key,drawStep(RATE,FLOORS[name],Object.keys(FLOORS).indexOf(name)*20+i+1));return drawings.get(key)};
+
 export function createFootsteps(){
  let ctx=null,sounds=null,gain=null,on=true,left=false,way=0,still=0,last=-1;
  try{on=localStorage.getItem(KEY)!=='off'}catch{}
@@ -40,10 +42,12 @@ export function createFootsteps(){
   if(!ctx){
    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
    ctx=new Audio();gain=ctx.createGain();gain.gain.value=.34;gain.connect(ctx.destination);
-   sounds=Object.fromEntries(Object.entries(FLOORS).map(([name,f],k)=>[name,Array.from({length:VARIANTS},(_,i)=>{const d=drawStep(ctx.sampleRate,f,k*20+i+1),b=ctx.createBuffer(1,d.length,ctx.sampleRate);b.copyToChannel(d,0);return b})]));
+   sounds=Object.fromEntries(Object.keys(FLOORS).map(name=>[name,Array.from({length:VARIANTS},(_,i)=>{const d=drawing(name,i),b=ctx.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);return b})]));
   }
   if(ctx.state!=='running')ctx.resume().catch(()=>{});
  }
+ /** Draws the sounds ahead, a few at a time: all at once on entering stopped the page for 0.1 s. */
+ async function prime(){if(on&&!ctx)for(const name in FLOORS)for(let i=0;i<VARIANTS;i++){drawing(name,i);if(i%2)await new Promise(r=>setTimeout(r,8))}}
  function play(floor,strength){
   if(!on||ctx?.state!=='running')return;
   let i;do i=Math.random()*VARIANTS|0;while(i===last);last=i;left=!left;
@@ -51,7 +55,7 @@ export function createFootsteps(){
   const pan=ctx.createStereoPanner?.();src.connect(g);if(pan){pan.pan.value=left?-.13:.13;g.connect(pan);pan.connect(gain)}else g.connect(gain);src.start();
  }
  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-steps]'))return;on=!on;try{localStorage.setItem(KEY,on?'on':'off')}catch{}if(on)wake();else ctx?.suspend();show()});
- return {wake,show,
+ return {wake,prime,show,
   /** Metres walked since the last frame, ms, and what is underfoot (asked only when a foot comes down). */
   walked(d,dt,floor){
    if(d>1e-4&&d<.6){

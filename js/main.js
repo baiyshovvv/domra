@@ -162,7 +162,9 @@ function prepareWalk(now=false){
   .catch(e=>{console.error('walk',e);return false}).then(ok=>{if(alive())job.restore();else ok=false;return ok});
 }
 for(const type of ['pointerdown','wheel','keydown','resize'])addEventListener(type,e=>{if(!e.target.closest?.('#walk-tour'))preparing?.restore()},{capture:true,passive:true});
+const free=()=>loaded&&dayReady&&!preparing&&!opening&&!scrollTour?.touring&&!scrollTour?.starting&&!construction?.on&&!buildOpening&&!stroll?.on&&!strollLoading&&!presentation?.running;
 setInterval(()=>{
+ if(free()&&!document.hidden&&performance.now()-lastMotion>250)explorer?.readyFloor();
  if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening||stroll?.on||strollLoading)return;
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
@@ -316,7 +318,7 @@ loadBuilding(gltf=>{
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
- explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:t=>stage.prepare(t),smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
+ explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:(...how)=>stage.prepare(...how),free,resting:()=>performance.now()-lastMotion>250,indoor:on=>{showIndoor(on);showBuildingShade(!on)},smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
   onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();
@@ -441,7 +443,7 @@ function tick(now){
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
  const touch=quality.touch,rest=now-lastActive;
  const long=rest>10000&&views.activeView!=='courtyard';
- const pause=!still||rest<250?1000/quality.fps:Math.max(touch?(long?333:rest>2500?125:33):long?125:33,stillMs>90?250:0);
+ const pause=stage.busy?33:!still||rest<250?1000/quality.fps:Math.max(touch?(long?333:rest>2500?125:33):long?125:33,stillMs>90?250:0);
  if(now-lastFrame<(pause<17?pause*.65:pause-1))return;   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
  // Frame-time watchers see only full-rate frames (an idle gap is not a slow frame).
  const dt=now-lastFrame;

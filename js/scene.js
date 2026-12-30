@@ -16,6 +16,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  // MSAA: without it the thin facade edges (copper frames on stone, slab edges) stair-step and shimmer while the view
  // turns, worst at the ≤1.15 pixel ratio used on Retina. Measured on Iris Plus 655, apartment view: 66 → 67 ms per frame.
  const renderer=new THREE.WebGLRenderer({canvas,antialias:!lite,alpha:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setClearAlpha(1);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lite?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
+ renderer.debug.checkShaderErrors=/[?&]shaders\b/.test(location.search);   // asking the card for errors stops the page 0.1 s at every new floor and flat; `?shaders` turns it on
  const camera=new THREE.PerspectiveCamera(38,1,1,750);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.065;controls.enablePan=false;controls.minPolarAngle=.08;controls.maxPolarAngle=1.52;controls.minDistance=73;controls.maxDistance=245;controls.autoRotate=false;controls.autoRotateSpeed=.50;
  const visualGroup=new THREE.Group();scene.add(visualGroup);
 
@@ -152,19 +153,26 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  // The graphics card finishes a material only at its first draw (≈0.1 s each on a first visit, seconds for the scene). A few
  // materials at a time, waiting for the card in between, so the page and the loading sign keep moving. It draws one pixel
- // of the real frame, which is why the Explorer covers the view with a snapshot meanwhile.
- async function firstDraws(target,wanted){
-  const mats=new Set();scene.traverseVisible(o=>{if(o.material)[].concat(o.material).forEach(m=>m.visible&&mats.add(m))});
-  const list=[...mats],gl=renderer.getContext(),sm=renderer.shadowMap,auto=sm.autoUpdate,due=sm.needsUpdate,pause=ms=>new Promise(r=>setTimeout(r,ms));
-  const clip=on=>{if(target){target.scissorTest=on;on?target.scissor.set(0,0,1,1):target.scissor.set(0,0,target.width,target.height)}else{renderer.setScissorTest(on);if(on)renderer.setScissor(0,0,1,1)}};
-  for(let i=0,n=1;i<list.length&&held&&wanted();){
-   const t=performance.now(),part=new Set(list.slice(i,i+=n));
-   sm.autoUpdate=sm.needsUpdate=false;for(const m of list)m.visible=part.has(m);
-   try{clip(true);renderer.setRenderTarget(target);renderer.render(scene,camera)}
-   finally{renderer.setRenderTarget(null);clip(false);for(const m of list)m.visible=true;sm.autoUpdate=auto;sm.needsUpdate=due}
-   const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
-   do await pause(4);while(held&&gl.clientWaitSync(f,0,0)===gl.TIMEOUT_EXPIRED&&performance.now()-t<5000);
-   gl.deleteSync(f);n=performance.now()-t<30?n*2:1;
+ // of the real frame, which is why the Explorer covers the view with a snapshot meanwhile. Unseen work (`behind`) needs no
+ // cover: each piece is drawn right before a real frame, which goes over it.
+ const beforeFrame=[],inFrame=f=>new Promise(r=>beforeFrame.push(()=>{f();r()}));
+ async function firstDraws(goal,wanted,list,all,{behind,eye,on,off,rest}){
+  const gl=renderer.getContext(),sm=renderer.shadowMap,pause=ms=>new Promise(r=>setTimeout(r,ms)),go=()=>(behind||held)&&wanted();
+  const clip=(target,on)=>{if(target){target.scissorTest=on;on?target.scissor.set(0,0,1,1):target.scissor.set(0,0,target.width,target.height)}else{renderer.setScissorTest(on);if(on)renderer.setScissor(0,0,1,1)}};
+  for(let i=0,n=1;i<list.length&&go();){
+   const part=new Set(list.slice(i,i+=n));let t=0,f=null;
+   const draw=()=>{
+    if(!go())return;t=performance.now();on();
+    const target=goal(),auto=sm.autoUpdate,due=sm.needsUpdate,shown=all.filter(m=>m.visible);
+    sm.autoUpdate=sm.needsUpdate=false;for(const m of shown)m.visible=part.has(m);
+    try{clip(target,true);renderer.setRenderTarget(target);renderer.render(scene,eye)}
+    finally{renderer.setRenderTarget(null);clip(target,false);for(const m of shown)m.visible=true;sm.autoUpdate=auto;sm.needsUpdate=due;off()}
+    f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+   };
+   if(!behind)draw();else if(await rest())await inFrame(draw);
+   if(!f)return;
+   do await pause(4);while((behind||held)&&gl.clientWaitSync(f,0,0)===gl.TIMEOUT_EXPIRED&&performance.now()-t<5000);
+   gl.deleteSync(f);n=performance.now()-t<(behind?50:30)?n*2:1;
   }
  }
  // New lamps change every lit shader: drawn straight away they froze the page for seconds. The Explorer holds the last
@@ -173,32 +181,45 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  let held=false;
  const dot=new THREE.WebGLRenderTarget(1,1),probe=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial()),probeScene=new THREE.Scene();
  probe.frustumCulled=false;probeScene.add(probe);
- // Like three's compileAsync, which throws and never ends when a material is disposed meanwhile (another apartment chosen).
- async function compiled(materials,wanted){
-  while(wanted()){
-   for(const m of materials){const p=renderer.properties.get(m).currentProgram;if(!p||p.isReady())materials.delete(m)}
-   if(!materials.size)return;
-   await new Promise(r=>setTimeout(r,10));
-  }
- }
- /** `wanted`: asked again and again, false stops the rest (what is built stays built). */
- async function prepare(target=null,wanted=()=>true){
+ // three.js throws a program away with the last material that uses it, so every flat and floor built the same shaders again.
+ // Here they stay for the visit (some 200 small ones).
+ const keptPrograms=new WeakSet(),keepPrograms=()=>renderer.info.programs.filter(p=>{if(keptPrograms.has(p))return false;keptPrograms.add(p);p.usedTimes++;return true});
+ const undrawn=new Set(),seen=new WeakSet();   // programs the card has not drawn with yet; geometries it has
+ /** `wanted`: asked again and again, false stops the rest (what is built stays built). `target`: the buffer or a function giving it.
+  *  `fresh`: only what is new to the card is drawn first. `dress(on)`: puts the scene for a moment into a state
+  *  nobody sees yet (the next floor, flat, room) and back, within one task; the work then goes on unseen, while `resting()` (the
+  *  camera stands still). `eye`: the camera of that view. */
+ async function prepare(target=null,wanted=()=>true,{fresh=false,dress=null,resting=null,eye=camera}={}){
+  const goal=typeof target==='function'?target:()=>target,sm=renderer.shadowMap;let due=false;
+  const on=()=>{if(dress){due=sm.needsUpdate;dress(true)}fillLamps()},off=()=>{if(dress){dress(false);fillLamps();sm.needsUpdate=due}};
+  const rest=async()=>{while(wanted()&&resting&&!resting())await new Promise(r=>setTimeout(r,100));return wanted()};
   try{
-   fillLamps();
-   // compile() does not know a material's clipping planes: it takes the count left by the last drawn object, and built the
-   // wrong shaders for the whole building. So: one group per kind of clipping, each after a one-triangle draw that sets it.
-   const groups=new Map();
-   scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material)){const k=(m.clippingPlanes?.length||0)+'|'+m.clipIntersection;if(!groups.has(k))groups.set(k,{m,objects:new Set()});groups.get(k).objects.add(o)}});
-   const jobs=[];
-   const setClip=m=>{probe.material.clippingPlanes=m.clippingPlanes;probe.material.clipIntersection=m.clipIntersection;renderer.setRenderTarget(dot);renderer.render(probeScene,camera);renderer.setRenderTarget(target)};
-   for(const {m} of groups.values())setClip(m);   // the probe's own shaders first: later they would wait behind all the others
-   for(const {m,objects} of groups.values()){
-    setClip(m);
-    jobs.push(compiled(renderer.compile({traverse:f=>objects.forEach(f),traverseVisible(){}},camera,scene),wanted));
+   const programs=new Set(),list=new Set(),known=new Set(),first=new Set(),all=new Set(),marks=[];
+   keepPrograms();on();
+   try{
+    // compile() does not know a material's clipping planes: it takes the count left by the last drawn object, and built the
+    // wrong shaders for the whole building. So: one group per kind of clipping, each after a one-triangle draw that sets it.
+    const groups=new Map(),target=goal();
+    scene.traverseVisible(o=>{if(o.material)for(const m of [].concat(o.material)){const k=(m.clippingPlanes?.length||0)+'|'+m.clipIntersection;if(!groups.has(k))groups.set(k,{m,objects:new Set()});groups.get(k).objects.add(o)}});
+    const setClip=m=>{probe.material.clippingPlanes=m.clippingPlanes;probe.material.clipIntersection=m.clipIntersection;renderer.setRenderTarget(dot);renderer.render(probeScene,camera);renderer.setRenderTarget(target)};
+    for(const {m} of groups.values())setClip(m);   // the probe's own shaders first: later they would wait behind all the others
+    for(const {m,objects} of groups.values()){setClip(m);renderer.compile({traverse:f=>objects.forEach(f),traverseVisible(){}},eye,scene)}
+    for(const p of keepPrograms()){undrawn.add(p);programs.add(p)}
+    scene.traverseVisible(o=>{for(const m of [].concat(o.material||[])){
+     if(!m.visible)continue;all.add(m);const p=renderer.properties.get(m).currentProgram;if(p)programs.add(p);
+     if(undrawn.has(p)&&!first.has(p)){first.add(p);list.add(m)}else if(!fresh||undrawn.has(p)||!seen.has(o.geometry))known.add(m);else continue;
+     marks.push([p,o.geometry])}});
+   }finally{renderer.setRenderTarget(null);off()}
+   for(const m of list)known.delete(m);
+   for(const end=performance.now()+15000;wanted()&&performance.now()<end;await new Promise(r=>setTimeout(r,10))){
+    for(const p of programs)if(p.isReady())programs.delete(p);
+    if(!programs.size)break;
    }
-   renderer.setRenderTarget(null);
-   await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,15000))]);
-   await firstDraws(target,wanted);
+   if(!await rest())return;
+   if(dress)for(const m of [...list,...known])for(const t of Object.values(m))if(t?.isTexture&&t.image&&t.version&&!renderer.properties.get(t).__webglInit){   // a drawn picture of a megapixel takes a while: one at a time
+    if(!await rest())return;renderer.initTexture(t);await new Promise(r=>setTimeout(r,16))}
+   await firstDraws(goal,wanted,[...list,...known],[...all],{behind:!!dress,eye,on,off,rest});
+   for(const p of keepPrograms())undrawn.delete(p);if(wanted())for(const [p,g] of marks){undrawn.delete(p);seen.add(g)}
   }catch(e){renderer.setRenderTarget(null);console.warn('shader warm-up',e)}
  }
  function setShadowMapSize(n,city=n){
@@ -211,6 +232,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  }
  function render(){
   if(held)return;
+  beforeFrame.shift()?.();
   updateShadows();fillLamps();
   if(!aoEnabled){if(!override?.(scene,camera))renderer.render(scene,camera);glow.draw();closeAlpha();return;}
   if(!post){post=createPost();const s=renderer.getSize(new THREE.Vector2());setSize(s.x,s.y);if(!shadowBox.isEmpty())setAOClipBox(shadowBox);}
@@ -228,5 +250,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},get busy(){return beforeFrame.length>0},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }
