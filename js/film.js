@@ -33,7 +33,7 @@
   }
   media.addEventListener('sourceopen',async()=>{
    URL.revokeObjectURL(url);if(mine!==run)return;
-   try{buffer=media.addSourceBuffer(TYPE);media.duration=LONG;await add(await get('00.mp4'));fill()}catch{lighter()}
+   try{buffer=media.addSourceBuffer(TYPE);media.duration=LONG;await add(await get('00.m4s'));fill()}catch{lighter()}
   },{once:true});
   // Between two pieces loaded out of turn there may be a gap of a few hundredths of a second: step over it.
   const over=()=>{if(!buffer||mine!==run||video.seeking&&video.readyState>1)return;const t=video.currentTime,b=video.buffered;let next=1/0;
