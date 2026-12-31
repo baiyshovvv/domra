@@ -13,7 +13,7 @@ const wheel=(x,z,r=.5,w=.32)=>[paint(new THREE.CylinderGeometry(r,r,w,18).rotate
 const beam=(ax,ay,bx,by,h,w,color,z=0)=>{const L=Math.hypot(bx-ax,by-ay);return paint(new THREE.BoxGeometry(L,h,w).rotateZ(Math.atan2(by-ay,bx-ax)).translate((ax+bx)/2,(ay+by)/2,z),color)};
 
 function chassis(color,axles){
- const p=[box(0,.95,0,8.6,.28,.9,DARK),box(2.35,1.9,0,.6,1.5,1.5,GREY)];for(const x of axles)for(const z of [-1.02,1.02])p.push(...wheel(x,z));
+ const p=[box(0,.95,0,8.6,.28,.9,DARK),box(2.35,1.9,0,.6,1.5,1.5,GREY)];
  for(const x of axles)p.push(box(x,.5,0,.16,.16,2,DARK));
  p.push(side([[2.75,.75],[4.45,.75],[4.5,1.7],[4.2,3.05],[2.75,3.1]],0,2.4,color,.07),
   side([[4.4,1.78],[4.56,1.78],[4.3,2.9],[4.14,2.9]],0,2.05,GLASS,.02),box(3.55,2.3,0,.95,.85,2.45,GLASS),box(4.55,.85,0,.18,.4,2.4,DARK),
@@ -21,26 +21,46 @@ function chassis(color,axles){
   box(1.9,.75,1,1.2,.55,.5,GREY),box(1.9,.75,-1,1.2,.55,.5,GREY),box(-4.25,.95,0,.1,.2,2.2,RED));
  return p;
 }
-const AXLES=[3.6,-1.9,-3.2];
+const AXLES=[3.6,-1.9,-3.2],REAR=-2.55;   // REAR — the point between the rear axles: it follows the path, the front swings out
 function solid(parts,mat){const m=new THREE.Mesh(mergeGeometries(parts),mat);m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.renderOrder=-10;return m}
 
+// Wheels that turn and steer; the body stands on them and leans a little when the truck brakes or turns.
+const wheelAt=(r=.5,w=.32)=>[...wheel(0,0,r,w).map(g=>g.translate(0,-r,0)),...[0,1,2,3,4,5].flatMap(i=>[-1,1].map(s=>paint(new THREE.BoxGeometry(.07,.13,.05).translate(0,r*.38,s*(w/2+.03)).rotateZ(i*Math.PI/3),DARK)))];
+function truck(mat,axles=AXLES){
+ const g=new THREE.Group(),body=new THREE.Group(),wheels=axles.flatMap((x,i)=>(i?[0]:[-1.02,1.02]).map(z=>{
+  const m=solid(i?[-1.02,1.02].flatMap(o=>wheelAt().map(q=>q.translate(0,0,o))):wheelAt(),mat);m.position.set(x,.5,z);g.add(m);return {m,front:!i}}));
+ g.add(body);Object.assign(g.userData,{body,wheels,roll:0,steer:0,pitch:0,lean:0,speed:0});return g;
+}
+/** After the truck has been put in its place: wheels roll by the way made, steer by the turn, the body answers softly. */
+function rideOn(g,dt,x,z,heading){
+ const u=g.userData;if(u.at&&dt>0){
+  const dx=x-u.at[0],dz=z-u.at[1],ds=dx*Math.cos(heading)-dz*Math.sin(heading),turn=Math.atan2(Math.sin(heading-u.at[2]),Math.cos(heading-u.at[2]));
+  if(Math.hypot(dx,dz)<3){
+   const v=ds/dt,k=1-Math.exp(-dt*5),acc=THREE.MathUtils.clamp((v-u.speed)/dt,-3,3);u.speed=v;u.roll-=ds/.5;
+   if(Math.abs(ds)>1e-4)u.steer+=(THREE.MathUtils.clamp(Math.atan(6.15*turn/ds),-.62,.62)-u.steer)*k;
+   u.pitch+=(acc*.009-u.pitch)*k*.6;u.lean+=(THREE.MathUtils.clamp(v*turn/dt*.018,-.03,.03)-u.lean)*k*.6;
+  }}
+ u.at=[x,z,heading];g.rotation.y=heading;u.body.rotation.set(u.lean,0,u.pitch);
+ for(const {m,front} of u.wheels){m.rotation.z=u.roll;if(front)m.rotation.y=u.steer}
+}
+
 function dumpTruck(mat){
- const g=new THREE.Group(),bed=new THREE.Group();g.add(solid(chassis(ORANGE,AXLES),mat));
+ const g=truck(mat),bed=new THREE.Group(),{body}=g.userData;body.add(solid(chassis(ORANGE,AXLES),mat));
  const W=2.45,p=[box(-1,.1,0,5.6,.14,W,GREY),box(1.8,.95,0,.12,1.75,W,ORANGE),box(-3.75,.8,0,.1,1.4,W,ORANGE)];
  for(const z of [-W/2,W/2]){p.push(box(-1,.85,z,5.6,1.45,.1,ORANGE));for(let x=-3.4;x<1.8;x+=.86)p.push(box(x,.85,z*1.03,.12,1.45,.1,0x9c4018))}
  p.push(box(2.3,1.85,0,1.1,.09,W,ORANGE));
- bed.add(solid(p,mat));const heap=solid([paint(new THREE.SphereGeometry(1,14,8,0,Math.PI*2,0,Math.PI/2).scale(2.5,.75,1.1).translate(-1,1.2,0),0x7d6a53)],mat);bed.add(heap);bed.position.y=1.15;g.add(bed);
- g.userData={heap};return g;
+ bed.add(solid(p,mat));const heap=solid([paint(new THREE.SphereGeometry(1,14,8,0,Math.PI*2,0,Math.PI/2).scale(2.5,.75,1.1).translate(-1,1.2,0),0x7d6a53)],mat);bed.add(heap);bed.position.y=1.15;body.add(bed);
+ g.userData.heap=heap;return g;
 }
 function mixer(mat){
- const g=new THREE.Group();g.add(solid([...chassis(WHITE,AXLES),box(2,1.75,0,.9,1.1,1.9,GREEN),box(-3.5,1.7,0,.2,1.5,1.5,GREEN),
-  beam(-3.6,2.9,-4.6,2.1,.1,.7,GREY),beam(-4.5,2.1,-5.1,1.25,.12,.45,GREY),box(-3.7,3.25,0,.8,.5,.95,GREEN),beam(-3.9,.9,-3.9,3,.06,.5,STEEL)],mat));
+ const g=truck(mat),{body}=g.userData;body.add(solid([...chassis(WHITE,AXLES),box(2,1.75,0,.9,1.1,1.9,GREEN),box(-3.5,1.7,0,.2,1.5,1.5,GREEN),
+  beam(-3.6,2.9,-4.5,2.45,.1,.7,GREY),beam(-4.4,2.5,-5.3,2,.12,.45,GREY),box(-3.7,3.25,0,.8,.5,.95,GREEN),beam(-3.9,.9,-3.9,3,.06,.5,STEEL)],mat));
  const pts=[[0,0],[.55,0],[1.15,.75],[1.2,2.1],[1.05,2.9],[.55,4.6],[.5,4.75],[0,4.75]].map(p=>new THREE.Vector2(...p));
  const parts=[paint(new THREE.LatheGeometry(pts,22),WHITE)];
  // Spiral stripes show that the drum turns.
  for(let s=0;s<2;s++)for(let i=0;i<26;i++){const h=.8+i*.085,a=s*Math.PI+i*.19;parts.push(paint(new THREE.BoxGeometry(.03,.13,.34).translate(1.18-(h>2.1?(h-2.1)*.19:0),h,0).rotateY(a),GREEN))}
- const drum=new THREE.Group(),spin=solid(parts,mat);drum.add(spin);drum.rotation.z=Math.PI/2-.24;drum.position.set(1.75,1.85,0);g.add(drum);
- g.userData={spin};return g;
+ const drum=new THREE.Group(),spin=solid(parts,mat);drum.add(spin);drum.rotation.z=Math.PI/2-.24;drum.position.set(1.75,1.85,0);body.add(drum);
+ const flow=solid([box(-5.32,1.72,0,.16,.5,.26,0x8b8d8c)],mat);body.add(flow);Object.assign(g.userData,{spin,flow,rate:0,turn:0});return g;
 }
 function tracks(L,W,color){
  const p=[];for(const z of [-W,W]){p.push(side([[-L,.25],[-L+.25,0],[L-.25,0],[L,.25],[L,.65],[L-.25,.9],[-L+.25,.9],[-L,.65]],z,.55,DARK,.03));for(let x=-L+.35;x<L;x+=.55)p.push(paint(new THREE.CylinderGeometry(.2,.2,.6,10).rotateX(Math.PI/2).translate(x,.3,z),GREY));p.push(box(0,.6,z,L*1.3,.18,.6,color))}
@@ -66,7 +86,7 @@ function bulldozer(mat){
  const blade=solid([side([[2.35,.02],[2.5,.02],[2.42,.5],[2.62,1.2],[2.46,1.2],[2.25,.55]],0,3.5,YELLOW,.02)],mat);g.add(blade);g.userData={blade};return g;
 }
 function pump(mat,root){
- const g=new THREE.Group(),p=[...chassis(WHITE,[3.6,1.6,-1.9,-3.2]),box(-1.2,1.55,0,4.2,.8,2.1,RED),box(-4.35,1.35,0,1,.8,1.5,GREY),paint(new THREE.CylinderGeometry(.5,.62,1.2,16).translate(1.75,2,0),RED)];
+ const g=new THREE.Group(),p=[...[3.6,1.6,-1.9,-3.2].flatMap(x=>[-1.02,1.02].flatMap(z=>wheel(x,z))),...chassis(WHITE,[3.6,1.6,-1.9,-3.2]),box(-1.2,1.55,0,4.2,.8,2.1,RED),box(-4.35,1.35,0,1,.8,1.5,GREY),paint(new THREE.CylinderGeometry(.5,.62,1.2,16).translate(1.75,2,0),RED)];
  for(const x of [2.2,-3.6])for(const z of [-2.7,2.7])p.push(beam(x,1.15,x,1.15+.001,.24,.24,YELLOW),box(x,1.05,z/2,.24,.24,2.7,YELLOW),box(x,.55,z,.18,1.1,.18,STEEL),box(x,.06,z,.8,.1,.8,DARK));
  g.add(solid(p,mat));
  const pipe=[.36,.3,.25,.2,.13].map((w,i)=>{const m=solid([paint(new THREE.BoxGeometry(1,w,w).translate(.5,0,0),i<4?RED:DARK),paint(new THREE.CylinderGeometry(.07,.07,1,8).rotateZ(Math.PI/2).translate(.5,w*.8,0),STEEL)],mat);root.add(m);return m});
@@ -74,35 +94,60 @@ function pump(mat,root){
 }
 
 const TAU=Math.PI*2,mix=(a,b,k)=>a+(b-a)*k,sm=k=>{k=Math.max(0,Math.min(1,k));return k*k*(3-2*k)};
-// Keyed motion: [moment 0–1, value…].
-const keyed=(keys,p)=>{let i=1;while(i<keys.length-1&&keys[i][0]<p)i++;const a=keys[i-1],b=keys[i],k=sm((p-a[0])/(b[0]-a[0]));return a.slice(1).map((v,j)=>mix(v,b[j+1],k))};
+// Keyed motion ([moment 0–1, value…]) round and round, without a stop at every key: the joints of a digger move together, one begins before another ends.
+const flowing=(keys,p)=>{
+ const n=keys.length-1;let i=1;while(i<n&&keys[i][0]<p)i++;const a=keys[i-1],b=keys[i],z=i>1?keys[i-2]:keys[n-1],c=i<n?keys[i+1]:keys[1],h=b[0]-a[0],h0=(a[0]-z[0]+1)%1,h1=(c[0]-b[0]+1)%1,k=(p-a[0])/h;
+ return a.slice(1).map((v,j)=>{const w=b[j+1],d=(w-v)/h,d0=(v-z[j+1])/h0,d1=(c[j+1]-w)/h1,soft=(x,y)=>x*y<=0?0:2*x*y/(x+y),m=soft(d0,d)*h,q=soft(d,d1)*h;
+  return v+k*(m+k*(3*(w-v)-2*m-q+k*(2*(v-w)+m+q)))})};
 // swing, boom, stick, bucket
 const DIG=[[0,0,.10,-1.15,-.5],[.2,0,-.28,-1.0,-.2],[.38,0,-.22,-1.75,-1.35],[.5,0,.35,-1.7,-1.55],[.66,1,.5,-1.45,-1.5],[.76,1,.5,-1.05,-.1],[.86,1,.42,-1.1,-.3],[1,0,.10,-1.15,-.5]];
 // The yard loop of the trucks: a stop at `stop`, then round once.
 const LOOP={x:20.5,z:11.5,rx:10,rz:7};
-function drive(g,u,stopAngle){
- u-=Math.floor(u);const k=u<.3?0:sm((u-.3)/.7),a=stopAngle+k*TAU,{x,z,rx,rz}=LOOP;
- g.position.x=x+Math.cos(a)*rx;g.position.z=z+Math.sin(a)*rz;g.rotation.y=Math.atan2(-Math.cos(a)*rz,-Math.sin(a)*rx);return k;
+// Share of the way at the share k of the time: gathers speed over a, brakes over b.
+const run=(k,a,b)=>{k=Math.max(0,Math.min(1,k));const f=x=>x*x*x-x*x*x*x/2,V=1/(1-a/2-b/2);return V*(k<a?a*f(k/a):k>1-b?1-a/2-b/2-b*f((1-k)/b):k-a/2)};
+function drive(g,dt,u,stopAngle){
+ u-=Math.floor(u);const k=u<.3?0:run((u-.3)/.7,.16,.2),a=stopAngle+k*TAU,{x,z,rx,rz}=LOOP;
+ g.position.x=x+Math.cos(a)*rx;g.position.z=z+Math.sin(a)*rz;rideOn(g,dt,g.position.x,g.position.z,Math.atan2(-Math.cos(a)*rz,-Math.sin(a)*rx));return k;
+}
+// The round of a mixer, seconds: in from the street by the gate and the narrow lane between the pit and the fence, a wait in the yard until
+// the other has gone, backwards to the pump, pouring, and out again. Paths are those of the rear axle [x, z]; invented.
+const way=(...p)=>new THREE.CatmullRomCurve3(p.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal');
+const GATE=[[56,-128],[52.7,-120],[46.4,-107.6],[42,-92],[37.9,-78],[37.1,-71],[38.6,-64.5],[40.8,-58],[41.3,-52],[40.2,-45],[38.5,-37.5],[38.1,-30],[38.1,-20]];   // the small street opposite, across Таш-Кумырская, the drive beside the hedge, the gate
+const IN=way(...GATE,[37.9,-8],[36.2,-1],[31.5,5.6],[26,11.2],[20.4,15.8],[15.2,19],[11.5,22.4],[9.7,25.8],[9.4,29]);
+const BACK=way([9.4,29],[9.4,21],[9.4,14],[9.4,8.4]);
+const OUT=way([9.4,8.4],[9.4,10.6],[10.6,13.6],[13.8,15.6],[18.5,14.8],[25.5,10.8],[31.5,5.6],[36.2,-1],[37.9,-8],...[...GATE].reverse());
+const ROUND=112,LEGS=[[0,32,IN,1,0,.6],[38,47,BACK,-1,.3,.35],[77,108,OUT,1,.6,0]],POUR=[49,75];
+for(const l of LEGS){l[2].arcLengthDivisions=600;l[2].getLengths()}
+function deliver(g,dt,s){
+ s=((s%ROUND)+ROUND)%ROUND;let leg=LEGS[0];for(const l of LEGS)if(s>=l[0])leg=l;
+ const [from,to,path,dir,a,b]=leg,k=run((s-from)/(to-from),a,b),p=path.getPointAt(k),d=path.getTangentAt(k),heading=Math.atan2(-d.z*dir,d.x*dir),u=g.userData;
+ g.position.x=p.x-REAR*Math.cos(heading);g.position.z=p.z+REAR*Math.sin(heading);
+ rideOn(g,dt,p.x,p.z,heading);
+ // The drum mixes slowly on the way and turns the other way, faster, while it pours.
+ const pour=sm((s-POUR[0])/2)*sm((POUR[1]-s)/2),empty=s>POUR[1];u.rate+=(mix(empty?.45:.9,-2.1,pour)-u.rate)*(1-Math.exp(-dt*1.4));u.turn+=u.rate*dt;u.spin.rotation.y=u.turn;
+ u.flow.visible=pour>.5;return s<LEGS[2][1];
 }
 
 export function createMachines(root,mat){
  const list=[],add=(g,...spans)=>{list.push({g,spans});root.add(g);return g};
  const ex1=add(excavator(mat),[.084,.15]),ex2=add(excavator(mat),[.1,.147]),dozer=add(bulldozer(mat),[.1,.147],[.224,.27],[.893,.93]);
- const trucks=[0,1].map(()=>add(dumpTruck(mat),[.082,.15],[.222,.245])),mixers=[0,1].map(()=>add(mixer(mat),[.151,.221],[.246,.49])),pumper=add(pump(mat,root),[.148,.4]);
+ const trucks=[0,1].map(()=>add(dumpTruck(mat),[.082,.15],[.222,.245])),mixers=[0,1].map(()=>add(mixer(mat),[.151,.221],[.246,.4])),pumper=add(pump(mat,root),[.148,.4]);
  ex1.position.set(20.5,.05,.4);ex1.rotation.y=Math.PI/2+.0;ex2.position.set(-8,0,-17);ex2.rotation.y=.7;
  pumper.position.set(9.4,.05,1.2);pumper.rotation.y=Math.PI*.5;
  const v=new THREE.Vector3(),q=new THREE.Vector3();
- function dig(g,p,swing){const [s,b,st,bk]=keyed(DIG,p-Math.floor(p)),d=g.userData;d.top.rotation.y=s*swing;d.boom.rotation.z=b;d.stick.rotation.z=st;d.bucket.rotation.z=bk}
+ function dig(g,p,swing){const [s,b,st,bk]=flowing(DIG,p-Math.floor(p)),d=g.userData;d.top.rotation.y=s*swing;d.boom.rotation.z=b;d.stick.rotation.z=st;d.bucket.rotation.z=bk}
+ let was=null;
  return (t,clock,floor,built)=>{
+  const dt=was===null?0:Math.min(.5,Math.max(0,clock-was));was=clock;
   for(const {g,spans} of list){let k=0;for(const [a,b] of spans)k=Math.max(k,sm((t-a)/.004)*sm((b-t)/.004));g.visible=k>.01;g.scale.setScalar(Math.max(k,.01))}
   if(ex1.visible)dig(ex1,clock/11,Math.PI);
   if(ex2.visible){dig(ex2,clock/9+.4,2.2);ex2.position.y=floor}
-  trucks.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;const k=drive(g,clock/22+i/2,-Math.PI/2);g.userData.heap.scale.y=t>.2?1-k*.99:k>0?1:.05+.95*sm(((clock/22+i/2)%1)/.3)});
-  mixers.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;drive(g,clock/26+i/2,Math.PI*1.18);g.userData.spin.rotation.y=clock*1.5});
+  trucks.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;const k=drive(g,dt,clock/24+i/2,-Math.PI/2);g.userData.heap.scale.y=t>.2?1-k*.99:k>0?1:.05+.95*sm(((clock/24+i/2)%1)/.3)});
+  mixers.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;g.visible=deliver(g,dt,clock+54+i*ROUND/2)});
   if(dozer.visible){
    const p=(clock/12)%1,go=p<.55?sm(p/.55):1-sm((p-.55)/.45),deep=t<.2;
    dozer.rotation.y=deep?.35:t<.5?Math.PI/2:Math.PI;dozer.position.set(...(deep?[-17+go*13*Math.cos(.35),floor,-24-go*13*Math.sin(.35)]:t<.5?[30.5,.05,20-go*9]:[30-go*18,.05,24]));
-   dozer.userData.blade.position.y=p<.55?0:.35;
+   dozer.userData.blade.position.y=.35*sm((p-.53)/.06)*sm((1-p)/.05);
   }
   const {pipe}=pumper.userData;for(const m of pipe)m.visible=pumper.visible;
   if(pumper.visible){

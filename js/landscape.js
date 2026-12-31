@@ -130,7 +130,7 @@ export function createLandscape(visualGroup){
  // Instanced benches & perimeter street lamps (saves ~15 draw calls vs individual meshes).
  const blackMetal=new THREE.MeshStandardMaterial({color:0x343e3a,metalness:.6,roughness:.4});
  const warmWood=new THREE.MeshStandardMaterial({color:0xa9855e,roughness:.76});
- const benchSpots=[[-36,-44,1.57],[35,44,-1.57],[-32,45,0]];
+ const benchSpots=[[-36,-44,1.57],[-32,45,0]];
  const bSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.05,.105),warmWood,benchSpots.length*4);
  const bBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.105,.045),warmWood,benchSpots.length*3);
  const bLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.06,.46,.46),blackMetal,benchSpots.length*4);

@@ -3,6 +3,7 @@
 // Walking itself — js/walk.js (the walker of the flats), the sound of steps — js/footsteps.js. The hour and the season stay.
 import * as THREE from 'three';
 import {roomLens} from './walk.js';
+import {onRubber} from './courtyard.js';
 import {createDissolve} from './transitions.js';
 
 const EYE=1.65,TERRACE=10.3;
@@ -10,8 +11,8 @@ const EYE=1.65,TERRACE=10.3;
 // The start of the facade is across the street, so that both towers stand in the picture from the ground to the roof.
 const PLACES={
  facade:{view:'front',floor:0,box:[-80,32,-88,37],not:[[-26,40,-33.6,40]],cell:.1,pace:1.7,at:[-67,-46],look:[-9,-13],up:.33},
- playground:{view:'courtyard',floor:.05,box:[-3,39,-3,37.2],not:[],cell:.05,at:[12.4,34.8],look:[3,8],up:.2},
- terrace:{view:'terrace',floor:TERRACE,box:[-26,4,-34.6,5.2],not:[],cell:.05,roof:true,at:[-8.6,-4],look:[-13,-30],up:.14}
+ playground:{view:'courtyard',floor:.05,box:[-25.4,36.4,-3,48.9],not:[],cell:.05,at:[-9.4,38.6],look:[2,45],up:.1},
+ terrace:{view:'terrace',floor:TERRACE,box:[-26,4,-34.6,5.2],not:[],cell:.05,roof:true,at:[-1.9,-6.4],look:[-.2,-30],up:.14}
 };
 
 export function createOutdoorWalk({stage,views,camera,controls,explorer,host,scene,onStart=()=>{},onEnd=()=>{}}){
@@ -44,7 +45,7 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
   maps[name]=walker.build({meshes:solids(),openings:[],floorY:floor,cell,box:new THREE.Box3(new THREE.Vector3(x0,0,z0),new THREE.Vector3(x1,0,z1)),
    inside:(x,z)=>x>x0&&x<x1&&z>z0&&z<z1&&!not.some(([a,b,c,d])=>x>a&&x<b&&z>c&&z<d)&&over(x,z)});
  }
- const underfoot=()=>place==='terrace'?'deck':place==='playground'&&[[2.1,13,16.2,35.4],[13.4,30.2,2.35,11.5]].some(([a,b,c,d])=>camera.position.x>a&&camera.position.x<b&&camera.position.z>c&&camera.position.z<d)?'rubber':'paving';
+ const underfoot=()=>place==='terrace'?'deck':place==='playground'&&onRubber(camera.position.x,camera.position.z)?'rubber':'paving';
 
  // The lens of the inside view (js/explorer.js): 75° across, at most 90° up.
  function lens(){camera.fov=roomLens(saved.fov,camera.aspect);camera.updateProjectionMatrix()}

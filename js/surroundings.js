@@ -9,11 +9,11 @@ import {wetGround} from './evening.js';
 import {createBuildings,cityNight} from './city-buildings.js';
 import {createRealHouses,isRealHouse} from './real-houses.js';
 import {createNeighbours} from './neighbours.js';
-import {streetSurfaces,WIDTH,PATHS} from './streets.js';
+import {streetSurfaces,lineMaterial,WIDTH,PATHS} from './streets.js';
 import {createGardens} from './gardens.js';
 import {STREET_EXITS} from './streetscape.js';
 import {createDistrict,realLook,toBlock,toField,inPark,HALL_PLOT} from './district.js';
-import {createUnfinishedHouse,createLandmarks,createStreetHouses,UNFINISHED,LANDMARKS,REPLACED,ADDED,STREET_PLOTS,STREET_CARS} from './photo-houses.js';
+import {createUnfinishedHouse,createLandmarks,createStreetHouses,createOffice,UNFINISHED,LANDMARKS,REPLACED,ADDED,STREET_PLOTS,STREET_CARS} from './photo-houses.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
@@ -123,7 +123,7 @@ export function createSurroundings(group,{light=false,ground}={}){
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
  const homes=createNeighbours(close,(x,z)=>inSite(x,z,2)||inVelodrome(x,z)||streetEdgeClearance(x,z)<.6||nearHouse(x,z,0),streetEdgeClearance);group.add(homes);meshes.push(homes);
- meshes.push(...createDistrict(group),...createUnfinishedHouse(group),...createLandmarks(group),...createStreetHouses(group));
+ meshes.push(...createDistrict(group),...createUnfinishedHouse(group),...createLandmarks(group),...createStreetHouses(group),...createOffice(group,{light}));
  const park=createVelodrome(group);meshes.push(...park.meshes);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
@@ -141,6 +141,7 @@ export function createSurroundings(group,{light=false,ground}={}){
   if(!buffer.position.length)continue;
   const surface=worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide}));if(buffer===carriage)wetGround(surface);
   const mesh=meshFrom(buffer,groundLayer(surface,layer));
+  if(buffer===marks){mesh.geometry.setAttribute('across',new THREE.Float32BufferAttribute(marks.across,2));lineMaterial(surface).watch(mesh)}
   mesh.name=name;group.add(mesh);meshes.push(mesh);
  }
  // Trees from the map: scattered inside the OSM woods and Atatürk park (data.greens, tools/surroundings/build.py) and in

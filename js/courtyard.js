@@ -1,36 +1,33 @@
-// Inner courtyard laid out from the general plan (ГП.АР.pdf, sheets ГП-3 and ГП-5, M1:500) and
-// dressed after the renders (Токтоналиева .pdf: render-06, 07, 08, 15, 16): an L-shaped paved yard
-// between the two towers with kerbed lawn beds, the playground strip along the north-east tower,
-// a fountain plaza (renders only, in the place of the central bed), benches and bollard lights.
-// Measured plan, scene mapping and what is assumed: docs/LANDSCAPE.md, section 8.
+// Inner courtyard after render-06 and the scale model of the company (owner, 2026-12-31): leaf-shaped lawns between curved paths,
+// the fountain plaza in the corner of the towers, the playground round the north end of tower Б, the pergola shaped like a boat by
+// tower А, hedges and low walls on the plot line, the drive outside. It replaced the layout of ГП-3/ГП-5 (rectangular beds).
 import * as THREE from 'three';
 import {onSteps} from './building-base.js';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createCourtyardFeatures} from './courtyard-features.js';
-import {createTrees,getFoliageTexture} from './trees.js';
+import {createTrees} from './trees.js';
 import {createCars} from './cars.js';
 import {groundLayer,asphaltTextures,contactShadowTexture} from './detail-noise.js';
-import {onSeason,snowOn} from './season.js';
+import {leafCardTexture,onSeason,snowOn} from './season.js';
+import {shrubMaterial} from './shrub-geometry.js';
 
-// Plan frame: w = metres west of the north-east tower's yard wall, n = metres north of the
-// south-west tower's yard wall. In this GLB, west is +x and north is +z (see LANDSCAPE.md §8);
-// both walls are 2.6 m from the model centre, and the model is ~3% (x) / ~10% (z) larger than
-// the plan dimensions, so plan metres are stretched to keep beds and doors on the model's walls.
-const WALL=2.6,KX=1.03,KZ=1.1;
+// Benches of the plaza [x, z, turn]: people sit on them (js/people.js).
+export const BENCHES=[1,3].map(i=>{const a=Math.PI/4+i*Math.PI/2,r=7.3;return [7.24+Math.cos(a)*r,6.585+Math.sin(a)*r,-a-Math.PI/2]});
 
 function paverTexture(relief=false,fan=false){
- const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
- g.fillStyle=relief?'#2e2e2e':'#75726b';g.fillRect(0,0,512,512);
+ const c=document.createElement('canvas');c.width=c.height=fan?1024:512;const g=c.getContext('2d');
+ g.fillStyle=relief?'#2e2e2e':'#75726b';g.fillRect(0,0,c.width,c.width);
  let s=7;const r=()=>{s=(s*16807)%2147483647;return s/2147483647};
  if(fan){
-  // Wedges are laid in staggered radial courses around the fountain.
-  for(let ring=0;ring<9;ring++){
-   const inner=ring*45,outer=inner+44,n=Math.max(12,Math.round((inner+outer)*Math.PI/54));
+  // The same setts laid in staggered circles round the fountain, 7.4 m from the middle to the edge.
+  const C=c.width/2,course=C/46;
+  for(let ring=0;ring<46;ring++){
+   const inner=ring*course,outer=inner+course,n=Math.max(8,Math.round((inner+outer)*Math.PI/(course*2.1)/1));
    for(let i=0;i<n;i++){
-    const a0=(i+(ring%2)*.5)/n*Math.PI*2,a1=(i+1+(ring%2)*.5)/n*Math.PI*2;
-    const t=relief?174+Math.floor(r()*34):148+Math.floor(r()*48),w=Math.floor((r()-.5)*10);
+    const a0=(i+(ring%2)*.5)/n*Math.PI*2,a1=(i+1+(ring%2)*.5)/n*Math.PI*2,gap=.7/Math.max(outer,8);
+    const t=relief?172+Math.floor(r()*36):152+Math.floor(r()*46),w=Math.floor((r()-.5)*12);
     g.fillStyle=relief?`rgb(${t},${t},${t})`:`rgb(${t+w},${t-4+Math.floor(w*.5)},${t-12})`;
-    g.beginPath();g.arc(256,256,outer,a0+.008,a1-.008);g.arc(256,256,inner+2.2,a1-.008,a0+.008,true);g.closePath();g.fill();
+    g.beginPath();g.arc(C,C,outer,a0+gap,a1-gap);g.arc(C,C,inner+1.3,a1-gap,a0+gap,true);g.closePath();g.fill();
    }
   }
  }else{
@@ -49,7 +46,7 @@ function paverTexture(relief=false,fan=false){
  if(!relief){
   for(let i=0;i<1800;i++){const v=r()<.5?'rgba(255,255,255,.045)':'rgba(25,22,18,.055)';g.fillStyle=v;g.fillRect(r()*512,r()*512,2,2)}
  }
- const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+ const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
  if(relief)tex.colorSpace=THREE.NoColorSpace;
  return tex;
 }
@@ -71,99 +68,146 @@ function epdmTextures(baseHex,speckleA,speckleB,seed=19){
  return {map,roughnessMap};
 }
 
-function foliageTexture(){
- const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
- g.clearRect(0,0,256,256);
- let s=9127;const rand=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
- for(let i=0;i<48;i++){
-  const a=rand()*Math.PI*2,r=Math.sqrt(rand())*99,x=128+Math.cos(a)*r,y=128+Math.sin(a)*r;
-  const size=13+rand()*17;
-  g.save();g.translate(x,y);g.rotate(rand()*Math.PI*2);g.fillStyle=`rgba(255,255,255,${.75+rand()*.25})`;
-  g.beginPath();g.ellipse(0,0,size*.48,size,0,0,Math.PI*2);g.fill();g.restore();
+const random=seed=>()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
+// A head of small five-petal flowers; white, the plant gives the colour.
+function flowerTexture(){
+ const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),r=random(9127);
+ for(let i=0;i<64;i++){
+  const a=r()*Math.PI*2,d=Math.sqrt(r())*104,size=9+r()*8,turn=r()*6.28,t=190+i;
+  g.save();g.translate(128+Math.cos(a)*d,128+Math.sin(a)*d);g.fillStyle=`rgb(${t},${t},${t})`;
+  for(let q=0;q<5;q++){g.beginPath();g.ellipse(Math.cos(turn+q*1.257)*size*.62,Math.sin(turn+q*1.257)*size*.62,size*.62,size*.44,turn+q*1.257,0,Math.PI*2);g.fill()}
+  g.fillStyle='rgb(214,190,120)';g.beginPath();g.arc(0,0,size*.2,0,Math.PI*2);g.fill();g.restore();
  }
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
 }
+// Small leaves with a lit and a shaded half, the lower ones darker. On a card with sky holes, or as a closed wall of a clipped hedge.
+function paintLeaves(g,S,n,size,spread,seed){
+ const r=random(seed);
+ for(let i=0;i<n;i++){
+  const k=i/n,a=r()*Math.PI*2,d=Math.sqrt(r())*S*.45,X=spread?r()*S:S/2+Math.cos(a)*d,Y=spread?r()*S:S/2+Math.sin(a)*d,l=size*(.75+r()*.6),w=l*(.27+r()*.12),t=(92+130*k+r()*33)|0,turn=r()*6.28;
+  for(const ox of spread?[0,X<l?S:X>S-l?-S:0]:[0])for(const oy of spread?[0,Y<l?S:Y>S-l?-S:0]:[0]){   // a hedge repeats without a seam
+   g.save();g.translate(X+ox,Y+oy);g.rotate(turn);
+   for(const side of [-1,1]){const q=side>0?t:t*.8|0;g.fillStyle=`rgb(${q*.93|0},${q},${q*.84|0})`;g.beginPath();g.moveTo(0,-l/2);g.quadraticCurveTo(side*w*1.5,0,0,l/2);g.fill()}
+   g.restore();if(!ox&&!oy&&spread&&X>=l&&X<=S-l&&Y>=l&&Y<=S-l)break;
+  }
+ }
+}
+let leafCard=null;
+const smallLeaves=()=>leafCard??=leafCardTexture(512,g=>{paintLeaves(g,512,430,34,false,4177);g.fillStyle='#b9c4ae';g.beginPath();g.arc(256,256,12,0,Math.PI*2);g.fill()});
+function hedgeTexture(){   // 1 m repeat
+ const S=512,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.fillStyle='#2b3524';g.fillRect(0,0,S,S);paintLeaves(g,S,2300,25,true,881);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
+}
+
+// Mown grass, 3 m repeat: single blades lying every way over dark roots, in soft patches (render-06).
+function grassTexture(){
+ const S=1024,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),r=random(5521);
+ g.fillStyle='#2c3d1f';g.fillRect(0,0,S,S);g.lineCap='round';
+ const patch=(x,y)=>.5+.25*Math.sin(x/S*12.566+Math.sin(y/S*6.283)*1.4)+.25*Math.sin(y/S*18.85+Math.cos(x/S*6.283)*1.7);
+ for(let i=0;i<30000;i++){
+  const x=r()*S,y=r()*S,t=.62*i/30000+.38*r(),p=patch(x,y),a=r()*6.28,l=7+r()*13;
+  g.strokeStyle=`rgb(${38+t*46+p*13|0},${60+t*56+p*9|0},${26+t*28|0})`;g.lineWidth=1+r()*1.1;
+  g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a)*l*.5+r()*3,y+Math.sin(a)*l*.5+r()*3,x+Math.cos(a+.4)*l,y+Math.sin(a+.4)*l);g.stroke();
+ }
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/3,1/3);t.anisotropy=8;return t;
+}
+// Standing blades for a tuft.
+function tuftTexture(){
+ const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d'),r=random(313);
+ for(let i=0;i<74;i++){const x=16+r()*224,h=50+r()*72,lean=(r()-.5)*44,w=2+r()*2.4,t=.45*i/74+.55*r();g.fillStyle=`rgb(${48+t*50|0},${74+t*56|0},${30+t*30|0})`;g.beginPath();g.moveTo(x-w,128);g.quadraticCurveTo(x+lean*.3,128-h*.6,x+lean,128-h);g.quadraticCurveTo(x+lean*.3+w,128-h*.6,x+w,128);g.fill()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+
+// ── The plan, scene metres [x west, z north], read off render-06 with the camera of that render restored from the facade of the
+//    model (docs/LANDSCAPE.md §9; the scale model of the company shows the same). A shape is a chain of smooth curves joined at
+//    sharp corners.
+const FX=10.7,FZ=11.5,NZ=49,WX=36.5,EX=-25.6;   // the plot line: by the drive, its corner, north, west, east
+const FOUNTAIN=[7.24,6.585];
+const LAWNS={
+ drive:[[[10.3,15.3],[7.6,16.4],[4.6,18.3],[2.2,20.8],[1.3,23.4],[2.3,26.2],[5.4,28.9],[10.3,31.8]],[[10.3,31.8],[10.3,15.3]]],
+ leaf:[[[.3,26.6],[2.7,29.6],[5.9,32.8],[8.2,36.3],[9.5,40.6]],[[9.5,40.6],[6.6,38.5],[3.6,36.0],[1.2,33.2],[.1,30.0],[.3,26.6]]],
+ corner:[[[10.3,15.3],[9.1,13.5],[9.0,11.6],[10.6,10.3],[14.4,9.6],[19.3,11.1]],[[19.3,11.1],[10.3,11.1]],[[10.3,11.1],[10.3,15.3]]],
+ south:[[[21.8,11.1],[18.2,8.6],[15.4,5.6],[15.2,3.4],[17.6,2.3],[21.6,2.0],[25.2,2.3],[27.7,4.0],[30.2,7.2],[33.0,11.1]],[[33.0,11.1],[21.8,11.1]]],
+ west:[[[28.6,-5.6],[31.5,-2.9],[34.0,1.2],[35.4,5.2],[35.7,8.6],[35.3,11.1]],[[35.3,11.1],[36.1,11.1]],[[36.1,11.1],[36.1,-5.6]],[[36.1,-5.6],[28.6,-5.6]]],
+ inner:[[[-2.2,8.6],[-1.5,5.0],[.2,2.0],[2.6,-.4],[5.4,-2.0],[7.4,-2.3]],[[7.4,-2.3],[-2.2,-2.3]],[[-2.2,-2.3],[-2.2,8.6]]],
+ north:[[[-10.6,48.6],[-13.2,47.2],[-15.6,44.2],[-18.6,40.6],[-22.2,38.1],[-25.2,37.4]],[[-25.2,37.4],[-25.2,48.6]],[[-25.2,48.6],[-10.6,48.6]]]
+};
+// The rubber of the playground goes round the north end of the tower.
+// A green island with a tree by the way in from the east street (render-06), just north of the exit of js/streetscape.js.
+const ISLAND=[[[-45.2,35.9],[-45.2,38.4],[-44.3,40.5],[-42.4,41.3],[-40.5,40.5],[-39.6,38.4],[-39.6,35.9]],[[-39.6,35.9],[-45.2,35.9]]];
+const PAD=[[[-24.4,37.1],[-12,37.0],[-1.6,37.0],[1.6,37.1],[4.4,38.6],[7.2,40.6],[9.4,43.2],[10.2,46]],[[10.2,46],[10.2,48.5]],[[10.2,48.5],[-10.4,48.5]],[[-10.4,48.5],[-13.1,47.0],[-15.5,44.0],[-18.5,40.4],[-22.0,37.9],[-24.4,37.1]]];
+const lineOf=chain=>chain.flatMap(run=>{const p=run.length<3?run.map(([x,z])=>new THREE.Vector3(x,0,z)):new THREE.CatmullRomCurve3(run.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal').getPoints(run.length*6);return p.slice(0,-1).map(q=>[q.x,q.z])});
+const within=(line,x,z)=>{let h=false;for(let i=0,j=line.length-1;i<line.length;j=i++){const [ax,az]=line[i],[bx,bz]=line[j];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)h=!h}return h};
+const toLine=(line,x,z)=>{let d=1e9;for(let i=0,j=line.length-1;i<line.length;j=i++){const [ax,az]=line[j],[bx,bz]=line[i],ex=bx-ax,ez=bz-az,t=Math.max(0,Math.min(1,((x-ax)*ex+(z-az)*ez)/(ex*ex+ez*ez||1)));d=Math.min(d,Math.hypot(x-ax-t*ex,z-az-t*ez))}return d};
+const padLine=lineOf(PAD);
+/** Is the point on the rubber of the playground? (the sound of steps, js/outdoor-walk.js) */
+export const onRubber=(x,z)=>within(padLine,x,z);
+// A flat piece of ground, uv in metres.
+function flat(line,y){
+ const g=new THREE.ShapeGeometry(new THREE.Shape(line.map(([x,z])=>new THREE.Vector2(x,-z))));g.rotateX(-Math.PI/2).translate(0,y,0);return g;
+}
+// A kerb along a closed line: its top, `w` wide inwards, and both sides.
+function kerbOf(line,w,h){
+ const p=[],n=line.length;let area=0;for(let i=0;i<n;i++){const [a,b]=line[i],[c,d]=line[(i+1)%n];area+=a*d-c*b}
+ const s=area>0?1:-1,inner=line.map((q,i)=>{const [ax,az]=line[(i+n-1)%n],[bx,bz]=line[(i+1)%n];let ux=q[0]-ax,uz=q[1]-az,vx=bx-q[0],vz=bz-q[1];const a=Math.hypot(ux,uz)||1,b=Math.hypot(vx,vz)||1;ux/=a;uz/=a;vx/=b;vz/=b;
+  let mx=-(uz+vz)*s,mz=(ux+vx)*s;const m=Math.hypot(mx,mz)||1;mx/=m;mz/=m;const k=Math.min(3,1/Math.max(.2,-mx*uz*s+mz*ux*s));return [q[0]+mx*w*k,q[1]+mz*w*k]});
+ const quad=(a,b,c,d)=>p.push(...a,...b,...c,...a,...c,...d);
+ for(let i=0;i<n;i++){const j=(i+1)%n,[a,b]=line[i],[c,d]=line[j],[e,f]=inner[i],[g,q]=inner[j];
+  quad([a,h,b],[c,h,d],[g,h,q],[e,h,f]);quad([a,0,b],[c,0,d],[c,h,d],[a,h,b]);quad([e,h,f],[g,h,q],[g,h-.06,q],[e,h-.06,f])}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.computeVertexNormals();return g;
+}
 
 export function createCourtyard(group,box){
- const ox=(box.min.x+box.max.x)/2-WALL,oz=(box.min.z+box.max.z)/2-WALL;
- // Plan metres (w west, n north) -> scene [x, z]; dw/dn turn plan lengths into scene lengths.
- const at=(w,n)=>[ox+w*KX,oz+n*KZ],dw=w=>w*KX,dn=n=>n*KZ;
- let seed=97531;const rand=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
+ const touch=document.documentElement.classList.contains('is-touch');
+ const before=group.children.length;let seed=97531;const rand=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
  const dummy=new THREE.Object3D();
  const add=(mesh,shadow=true)=>{mesh.castShadow=shadow;mesh.receiveShadow=true;group.add(mesh);return mesh};
+ const many=(geometry,material,list,put,shadow=true)=>{const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,list.length));mesh.count=list.length;list.forEach((q,i)=>{dummy.position.set(0,0,0);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);put(q,dummy,mesh,i);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});return add(mesh,shadow)};
+ const white=g=>g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3));   // shrubMaterial reads colours
+ const block=new THREE.BoxGeometry(1,1,1),tone=new THREE.Color();
+ // [x, y, z, sx, sy, sz, colour, rx, ry, rz]
+ const blocks=(list,material,shadow=true)=>many(block,material,list,([x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0],d,mesh,i)=>{d.position.set(x,y,z);d.rotation.set(rx,ry,rz,'YXZ');d.scale.set(sx,sy,sz);if(c!==undefined)mesh.setColorAt(i,tone.set(c))},shadow);
 
- // ── Paving (ГП-5 "покрытие из брусчатки"): the whole L between the walls and the site line —
- //    west part 40.4 x 12.9 m along the south-west tower, north strip 16.4 x 36.1 m along the other.
- const outline=[[-.5,-.5],[40.4,-.5],[40.4,12.9],[16.4,12.9],[16.4,36.1],[-.5,36.1]];
- const shape=new THREE.Shape(outline.map(([w,n])=>{const [x,z]=at(w,n);return new THREE.Vector2(x,-z)}));
- const paveTex=paverTexture(),paveBump=paverTexture(true);
- paveTex.repeat.set(.5,.5);paveBump.repeat.copy(paveTex.repeat);
- const paving=new THREE.Mesh(new THREE.ShapeGeometry(shape),groundLayer(new THREE.MeshStandardMaterial({map:paveTex,bumpMap:paveBump,bumpScale:.024,roughness:.92}),4));
- paving.rotation.x=-Math.PI/2;paving.position.y=.03;add(paving,false);
-
- // Fountain plaza (renders) inside the central bed of ГП-5 (8.3 x 8.9 m): a fan-laid circle
- // whose corners stay planted.
- const [cx,cz]=at(9.55,8.35),plazaR=4.2;
- const plazaTex=paverTexture(false,true);
- const plaza=new THREE.Mesh(new THREE.CircleGeometry(plazaR,64),new THREE.MeshStandardMaterial({map:plazaTex,bumpMap:paveBump,bumpScale:.014,roughness:.9}));
+ // ── Paving: grey setts from wall to fence; round the fountain they are laid in circles.
+ const COOL=0xe0e2ea,paveTex=paverTexture(),paveBump=paverTexture(true);paveTex.repeat.set(.8,.8);paveBump.repeat.copy(paveTex.repeat);
+ add(new THREE.Mesh(flat([[-2.8,-2.8],[WX,-2.8],[WX,FZ],[FX,FZ],[FX,NZ],[EX,NZ],[EX,34.6],[-2.8,34.6]],.03),groundLayer(new THREE.MeshStandardMaterial({color:COOL,map:paveTex,bumpMap:paveBump,bumpScale:.024,roughness:.92}),4)),false);
+ const [cx,cz]=FOUNTAIN;
+ const plaza=new THREE.Mesh(new THREE.CircleGeometry(7.4,72),groundLayer(new THREE.MeshStandardMaterial({map:paverTexture(false,true),color:COOL,bumpMap:paverTexture(true,true),bumpScale:.02,roughness:.92}),4));
  plaza.rotation.x=-Math.PI/2;plaza.position.set(cx,.036,cz);add(plaza,false);
- const ring=new THREE.Mesh(new THREE.RingGeometry(plazaR,plazaR+.15,64),new THREE.MeshStandardMaterial({color:0x8d877f,roughness:.9}));
- ring.rotation.x=-Math.PI/2;ring.position.set(cx,.037,cz);add(ring,false);
 
- // ── Lawn beds with a 15 cm concrete kerb (ГП-6, section 9-9), plan metres [w0,n0,w1,n1].
- const lawn=snowOn(new THREE.MeshStandardMaterial({color:0x6a8a52,roughness:.97}),{cover:.9,dry:.6,scale:4});
- const kerb=new THREE.MeshStandardMaterial({color:0xd8d0c4,roughness:.85});
- const beds=[
-  [.6,.3,3.4,19],[.3,28.2,2.6,34.3],                    // along the north-east tower
-  [5.4,3.9,6.8,5.3],[12.3,3.9,13.7,5.3],[5.4,11.4,6.8,12.8],[12.3,11.4,13.7,12.8], // corners of the central bed
-  [3.7,.3,10.1,2],                                        // along the south-west tower
-  [5.2,14.9,12.6,17.1],                                   // between the plaza and the playground
-  [5,34.5,12.6,36],                                       // north end of the playground strip
-  [29,2.9,40,4.5],                                        // west, in front of the ТП / ПНС
- ].map(([w0,n0,w1,n1])=>{const [x,z]=at(w0,n0);return [x,z,dw(w1-w0),dn(n1-n0)]});
- const bedKerbs=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),kerb,beds.length);
- const bedLawns=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),lawn,beds.length);
- beds.forEach(([x,z,w,d],i)=>{
-  dummy.rotation.set(0,0,0);dummy.position.set(x+w/2,.09,z+d/2);dummy.scale.set(w+.3,.18,d+.3);dummy.updateMatrix();bedKerbs.setMatrixAt(i,dummy.matrix);
-  dummy.position.y=.11;dummy.scale.set(w,.2,d);dummy.updateMatrix();bedLawns.setMatrixAt(i,dummy.matrix);
- });
- add(bedKerbs,false);add(bedLawns,false);
+ // ── Lawns: leaves with sharp tips, a low kerb round each.
+ const lawns=Object.entries(LAWNS).map(([name,chain])=>({name,line:lineOf(chain)}));
+ const grassMat=snowOn(new THREE.MeshStandardMaterial({color:0xffffff,map:grassTexture(),roughness:.97}),{cover:.75,dry:.6,scale:4});
+ lawns.push({name:'island',line:lineOf(ISLAND)});
+ add(new THREE.Mesh(mergeGeometries(lawns.map(l=>flat(l.line,.12))),grassMat),false);
+ add(new THREE.Mesh(mergeGeometries(lawns.map(l=>kerbOf(l.line,.12,.15))),new THREE.MeshStandardMaterial({color:0xcfc8bc,roughness:.85,side:THREE.DoubleSide})),false);
 
- // ── Trees: the shared leaf-card generator (js/trees.js, also used for the street trees), placed on the
- //    tree symbols of ГП-5 that fall in beds; pink = flowering (render-08, 15, 16).
+ // ── Trees where render-06 and the scale model have them; pink — flowering.
  const pink='blossom',green='deciduous';
+ const deep=[.60,.80,.50],fresh=[.98,1.28,.46],CROWNS=[[1,1,0],[.95,.76,1.3],[1.03,.58,2.5],[.9,.95,3.6],[.98,.84,4.7],[.86,.66,5.6]].slice(0,touch?3:6);   // several crowns in one: as thick as in the render
  const trees=[
-  [2,2.5,.85,green],[2,8.5,.8,pink],[2,14,.85,green],[1.5,30,.8,green],[1.5,33.4,.75,pink],
-  [6.1,4.6,.8,pink],[13,4.6,.85,pink],[6.1,12.1,.85,pink],
-  [5.9,16.2,.8,green],[11.9,16.2,.8,pink],[8.4,35.3,.8,green],[11.6,35.3,.75,pink],
-  [31,3.7,.9,green],[35,3.7,.85,pink],[39,3.7,.9,green],
- ].map(([w,n,s,kind])=>{const [x,z]=at(w,n);return {x,z,y:.15,height:6.2*s,kind}});
+  [6.7,19.6,7.6,deep],[3.0,23.0,4.9,deep],[6.2,26.6,5.4,pink],[2.9,32.6,7.0,deep],[-.2,.0,6.0,pink],[11.0,12.4,5.0,pink],
+  [20.4,6.9,8.2,deep],[25.0,4.2,5.4,pink],[29.2,8.6,5.0,deep],[33.6,-3.6,8.2,fresh],[-22.6,43.6,8.6,deep],[-17.8,45.6,5.4,deep],[-42.4,38.2,7.0,deep],
+  [23.4,24.6,10.4,fresh],[30.4,32.0,9.6,deep],[25.2,40.2,8.8,fresh],[28.6,23.4,8.6,deep],[22.0,31.6,8.4,deep],[33.0,26.0,8.8,fresh],[21.6,36.6,7.4,fresh],[32.6,39.4,9.0,deep]
+ ].flatMap(([x,z,height,look],i)=>CROWNS.map(([h,spread,turn],q)=>({x,z,y:.1,height:height*h,spread,rotation:i*2.4+turn,kind:look===pink?pink:green,look,q})));
  const {meshes:treeMeshes}=createTrees(group,trees);
- // trees.js blossoms are a pale salmon; the courtyard renders show raspberry-pink crowns, so tint them.
- for(const mesh of treeMeshes)if(mesh.userData.treeKind==='blossom'){
-  const tint=new THREE.Color();
-  // Linear RGB multiplier turns the salmon base into the raspberry of render-08.
-  for(let i=0;i<mesh.count;i++){const k=.9+rand()*.2;mesh.setColorAt(i,tint.setRGB(1.35*k,.5*k,.98*k))}
+ // Raspberry pink blossoms, deep green limes and two fresh light ones (render-06, 08).
+ for(const mesh of treeMeshes){
+  const own=trees.filter(t=>t.kind===mesh.userData.treeKind);
+  own.forEach((t,i)=>{const k=(.9+rand()*.2)*(t.q?.86:1),[r,g,b]=t.look===pink?[1.22,.33,.90]:t.look;mesh.setColorAt(i,tone.setRGB(r*k,g*k,b*k))});
   mesh.instanceColor.needsUpdate=true;
  }
 
- // ── Shrubs and flowers fill the beds (render-07, 08, 16): green mounds, burgundy perennials, drifts of raspberry and white
- const shrubGeo=new THREE.IcosahedronGeometry(1,2),pos=shrubGeo.attributes.position;
- for(let i=0;i<pos.count;i++){
-  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-  const noise=1+.08*Math.sin(x*17+y*11)*Math.cos(z*19-y*7)+.035*Math.sin(x*37+z*31);
-  pos.setXYZ(i,x*noise,y*noise*.85,z*noise);
- }
- pos.needsUpdate=true;shrubGeo.computeVertexNormals();
+ // ── Shrubs and flowers.
  // A bush is a dark core with leaf cards standing out of it; the normals point outwards, so it is lit as one soft volume.
  // Tall ones (thujas) use the same leaves.
  function bushGeometry(cards,size,upright=false){
   const p=[],nr=[],u=[],c=[],v=new THREE.Vector3(),m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),o=new THREE.Vector3(),one=new THREE.Vector3();
   const put=(g,matrix,shade)=>{const s=g.index?g.toNonIndexed():g,P=s.attributes.position,U=s.attributes.uv;
    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(matrix);p.push(v.x,v.y,v.z);
-    if(shade===null){u.push(.5,.5);c.push(.32,.34,.32)}else{u.push(U.getX(i),U.getY(i));c.push(shade,shade,shade)}
+    if(shade===null){u.push(.5,.5);c.push(.36,.38,.36)}else{u.push(U.getX(i),U.getY(i));c.push(shade,shade,shade)}
     v.y=v.y*.8+.15;v.normalize();nr.push(v.x,v.y,v.z)}};
-  put(new THREE.IcosahedronGeometry(1,1),m.makeScale(.74,.74,.74),null);
+  put(new THREE.IcosahedronGeometry(1,1),m.makeScale(.62,.62,.62),null);
   const card=new THREE.PlaneGeometry(1,1);
   for(let i=0;i<cards;i++){
    const y=upright?rand()*2-1:-.35+rand()*1.35,a=i*2.399+rand()*.5,r=Math.sqrt(Math.max(0,1-y*y));   // even spiral over the surface
@@ -175,315 +219,202 @@ export function createCourtyard(group,box){
   for(const [n,d,k] of [['position',p,3],['normal',nr,3],['uv',u,2],['color',c,3]])g.setAttribute(n,new THREE.Float32BufferAttribute(d,k));
   return g;
  }
- const leafy=()=>new THREE.MeshStandardMaterial({color:0xffffff,map:getFoliageTexture(true),alphaTest:.3,side:THREE.DoubleSide,vertexColors:true,roughness:.92});
- const MAX_SHRUBS=520,MAX_FLOWERS=2600;
- const shrubs=new THREE.InstancedMesh(bushGeometry(46,.62),snowOn(leafy(),{cover:.55,dry:.2,scale:4}),MAX_SHRUBS);
- const leafTex=foliageTexture();   // petal texture for the flower cards
- const flowerMat=new THREE.MeshStandardMaterial({map:leafTex,color:0xffffff,side:THREE.DoubleSide,alphaTest:.42,transparent:false,roughness:1});
+ const MAX_SHRUBS=1100,MAX_FLOWERS=4200;
+ const shrubs=new THREE.InstancedMesh(bushGeometry(touch?40:66,touch?.62:.52),shrubMaterial({cover:.55,dry:.2,scale:4},smallLeaves()),MAX_SHRUBS);
+ const flowerMat=new THREE.MeshStandardMaterial({map:flowerTexture(),color:0xffffff,side:THREE.DoubleSide,alphaTest:.42,transparent:false,roughness:1});   // petal cards
  const flowers=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),flowerMat,MAX_FLOWERS);
  const greens=[0x4f6f3c,0x5e7d45,0x44623a,0x6c8a4c,0x3d5a3c],reds=[0x7a2f42,0x6a2838];
- const petals=[[0xd81f6d,0xe8488c,0xc2185b],[0xffffff,0xf4eef6,0xe9e4f4],[0xf08fb8,0xe667a0,0xf7bdd6]];
+ const petals=[[0xd0243f,0xe04a5c,0xb81c3c],[0xffffff,0xf6f3f2,0xece9f2],[0xe88fb0,0xd9608f,0xf3bfd2]];
+ {   // the inside of the crowns: without it the sky and the paving show through them from above; summer only
+  const inner=trees.filter(t=>!t.q).flatMap(t=>[[t,.58,.25,.17],[t,.78,.18,.17]]),m=many(bushGeometry(touch?40:66,.5),shrubMaterial({cover:.3},smallLeaves()),inner,([t,y,r,h],d,mesh,i)=>{
+   const H=t.height,k=.9+rand()*.2,c=t.look===pink?[1.0,.27,.62]:t.look===fresh?[.52,.72,.20]:[.27,.42,.20];d.position.set(t.x,y*H,t.z);d.rotation.set(0,rand()*6.28,0);d.scale.set(r*H*k,h*H,r*H*k);mesh.setColorAt(i,tone.setRGB(...c))},false);
+  m.frustumCulled=false;onSeason(s=>{m.count=s.leaf.value>.95&&s.autumn.value<.12&&s.spring.value<.3?inner.length:0});
+ }
  let si=0,fi=0;
- // Point at distance t along a bed edge, `inset` metres inside it.
- const edge=([u,v,w,d],t,inset)=>t<w?[u+t,v+inset]:t<w+d?[u+w-inset,v+t-w]:t<2*w+d?[u+w-(t-w-d),v+d-inset]:[u+inset,v+d-(t-2*w-d)];
- for(const bed of beds){
-  const [u,v,w,d]=bed,step=.92,nx=Math.max(1,Math.round((w-.5)/step)),nz=Math.max(1,Math.round((d-.5)/step));
-  // The whole bed is planted, lower towards the edge; one burgundy group in every few metres.
-  for(let i=0;i<nx;i++)for(let j=0;j<nz&&si<MAX_SHRUBS;j++){
-   const x=u+.25+(i+.5)*(w-.5)/nx+(rand()-.5)*.3,z=v+.25+(j+.5)*(d-.5)/nz+(rand()-.5)*.3;
-   const rim=i===0||j===0||i===nx-1||j===nz-1,red=Math.sin(x*.9+z*.35)*Math.cos(z*.8-x*.3)>.52&&!rim;
-   const sz=(rim?.36:.5)+rand()*.16;
-   dummy.position.set(x,.2+sz*.45,z);dummy.scale.set(sz*1.35,sz*(red?1.25:.95),sz*1.35);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
-   const pal=red?reds:greens;
-   shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(pal[Math.floor(rand()*pal.length)]).multiplyScalar(red?1.7:2.3));si++;
-  }
-  // Flowers in drifts of one colour, 2–3 m long, along the edge.
-  const per=2*(w+d);
-  for(let i=0;i<Math.min(420,Math.floor(per*13))&&fi<MAX_FLOWERS;i++){
-   const t=rand()*per,drift=Math.floor(t/2.4+u);if((drift*7+Math.floor(v))%5===0)continue;   // gaps of plain green
-   const [x,z]=edge(bed,t,Math.min(.05+rand()*.7,Math.min(w,d)/2)),pal=petals[Math.abs(drift)%3];
-   dummy.position.set(x,.5+rand()*.34,z);const k=.2+rand()*.16;dummy.scale.set(k,k,1);dummy.rotation.set(-.9+rand()*1.1,rand()*6.28,rand()*1.2);dummy.updateMatrix();
-   flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(pal[Math.floor(rand()*3)]));fi++;
-  }
- }
- // Low planting along the tower walls, on the dark strip between the paving and the stone (render-10); doors stay clear.
- const wallRow=(from,to,skip,point)=>{for(let t=from;t<to&&si<MAX_SHRUBS;t+=.72){
-  if(t>skip[0]&&t<skip[1])continue;
-  const [x,z]=point(t+rand()*.2),sz=.27+rand()*.1;
-  if(onSteps(x,z,.3))continue;
-  dummy.position.set(x,.08+sz*.5,z);dummy.scale.set(sz*1.3,sz,sz*1.3);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
-  shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si,new THREE.Color(greens[Math.floor(rand()*5)]).multiplyScalar(2.3));si++;
-  for(let i=0;i<5&&fi<MAX_FLOWERS;i++){const k=.16+rand()*.12;
-   dummy.position.set(x+(rand()-.5)*.6,.3+rand()*.2,z+(rand()-.5)*.6);dummy.scale.set(k,k,1);dummy.rotation.set(-.9+rand(),rand()*6.28,rand());dummy.updateMatrix();
-   flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi,new THREE.Color(petals[t%7<4?1:0][Math.floor(rand()*3)]));fi++}
- }};
- wallRow(19.4,27.8,[21.6,29],t=>at(-.15,t));wallRow(29.2,35.8,[0,0],t=>at(-.15,t));
- wallRow(10.6,40,[18,25.2],t=>at(t,-.15));
- shrubs.count=si;flowers.count=fi;add(shrubs,false);add(flowers,false);onSeason(s=>{flowers.visible=s.leaf.value>.5});
-
- // Columnar evergreens (thujas) in planters flank the tower doors on ГП-5 and the mouth of the north strip.
- // The door pairs stand 3 m either side of the door (owner, 2026-11-17: at 1.5 m they hid the entrances).
- const planters=[[.9,22.4],[.9,28.4],[18.6,.9],[24.6,.9],[15.9,13.5],[15.9,18.5]].map(([w,n])=>{const p=at(w,n);while(onSteps(...p,.45))p[n===.9?1:0]+=.1;return p});   // clear of the entrance steps
- const potMat=new THREE.MeshStandardMaterial({color:0xb9ad9b,roughness:.88});   // square stone tubs (render-08)
- const coniferMat=snowOn(leafy(),{cover:.5,dry:.15});
- const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.52,.42,.68,4).rotateY(Math.PI/4),potMat,planters.length);
- const conifers=new THREE.InstancedMesh(bushGeometry(60,.5,true),coniferMat,planters.length*4);
- const thujaPalette=[0x2c4d36,0x355c3e,0x3f6845,0x274430];
- let ci=0;
- planters.forEach(([x,z],i)=>{
-  dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.position.set(x,.36,z);dummy.updateMatrix();pots.setMatrixAt(i,dummy.matrix);
-  const layers=[[1.18,.48,.62],[1.78,.41,.66],[2.38,.31,.62],[2.90,.20,.52]];
-  for(const [y,rx,ry] of layers){
-   const k=.88+rand()*.22;
-   dummy.position.set(x+(rand()-.5)*.06,y,z+(rand()-.5)*.06);
-   dummy.rotation.set((rand()-.5)*.15,rand()*6.28,(rand()-.5)*.15);
-   dummy.scale.set(rx*k,ry*k,rx*k);dummy.updateMatrix();
-   conifers.setMatrixAt(ci,dummy.matrix);
-   conifers.setColorAt(ci++,new THREE.Color(thujaPalette[Math.floor(rand()*thujaPalette.length)]).multiplyScalar(2.1+rand()*.5));
-  }
- });
- add(pots,false);add(conifers,true);
-
- // ── Benches round the fountain, backs to the planted corners (render-15)
- const wood=new THREE.MeshStandardMaterial({color:0xa9805d,roughness:.75});
- const darkMetal=new THREE.MeshStandardMaterial({color:0x353b3a,metalness:.6,roughness:.4});
- const benchR=3.7;
- // Timber slats on a dark frame with armrests (render-15). Each part: [x, y, z, sx, sy, sz, tilt].
- const SLATS=[...[-.23,-.115,0,.115,.23].map(z=>[0,.52,z,1.8,.04,.09,0]),...[0,1,2,3].map(i=>[0,.64+i*.115,-.29-i*.03,1.8,.09,.035,-.25])];
- const FRAME=[-.78,.78].flatMap(x=>[[x,.25,.24,.05,.5,.05,0],[x,.25,-.24,.05,.5,.05,0],[x,.48,0,.05,.04,.56,0],[x,.8,-.345,.05,.62,.04,-.25],[x,.74,-.04,.05,.035,.56,0],[x,.62,.22,.05,.24,.04,0]]);
- const unit=new THREE.BoxGeometry(1,1,1),benchWood=new THREE.InstancedMesh(unit,wood,4*SLATS.length),benchFrame=new THREE.InstancedMesh(unit,darkMetal,4*FRAME.length);
- const benchPivot=new THREE.Object3D(),benchPart=new THREE.Object3D();
- for(let i=0;i<4;i++){
-  const a=Math.PI/4+i*Math.PI/2;benchPivot.position.set(cx+Math.cos(a)*benchR,0,cz+Math.sin(a)*benchR);benchPivot.rotation.y=-a-Math.PI/2;benchPivot.updateMatrix();
-  for(const [mesh,parts] of [[benchWood,SLATS],[benchFrame,FRAME]])parts.forEach(([x,y,z,sx,sy,sz,tilt],j)=>{
-   benchPart.position.set(x,y,z);benchPart.rotation.set(tilt,0,0);benchPart.scale.set(sx,sy,sz);benchPart.updateMatrix();
-   mesh.setMatrixAt(i*parts.length+j,new THREE.Matrix4().multiplyMatrices(benchPivot.matrix,benchPart.matrix))});
- }
- add(benchWood);add(benchFrame);
-
- // ── Playgrounds (ГП-5, item 4): EPDM rubber granule coating in warm sand with yellow-green fields (render-10).
- const epdmMain=epdmTextures('#c39468','rgba(222,188,162,0.34)','rgba(92,54,40,0.30)',19);
- const epdmSpot=epdmTextures('#dcdad2','rgba(255,255,255,0.30)','rgba(70,66,56,0.24)',37);epdmSpot.map.repeat.set(1,1);epdmSpot.roughnessMap.repeat.set(1,1);
- const rubber=new THREE.MeshStandardMaterial({map:epdmMain.map,roughnessMap:epdmMain.roughnessMap,roughness:.95});
- const rubber2=groundLayer(new THREE.MeshStandardMaterial({vertexColors:true,map:epdmSpot.map,roughnessMap:epdmSpot.roughnessMap,roughness:.95}),6);
- const pads=[[4.6,17.1,15.2,34.5],[15.5,4.5,31.8,12.8]].map(([w0,n0,w1,n1])=>{const [x,z]=at(w0,n0);return [x,z,dw(w1-w0),dn(n1-n0)]});
- const rubberPads=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.08,1),rubber,pads.length);
- pads.forEach(([x,z,w,d],i)=>{dummy.rotation.set(0,0,0);dummy.position.set(x+w/2,.06,z+d/2);dummy.scale.set(w,1,d);dummy.updateMatrix();rubberPads.setMatrixAt(i,dummy.matrix)});
- add(rubberPads,false);
- const [px,pz]=at(9.9,26.5);
- // Flowing fields of yellow-green, pale sand and terracotta in the rubber, cut by the edges of the pads (render-10).
- {
-  const FIELD={green:0xa2a35c,pale:0xe2cf9a,terra:0xb0603f},[p0,p1]=pads,[sx,sz]=at(22.8,7.8);
-  const fields=[   // [pad, colour, points of a closed curve, x and z as shares of the pad]
-   [p0,'pale',[[-.1,.02],[.45,.06],[.62,.24],[.42,.40],[.16,.46],[-.1,.38]]],
-   [p0,'green',[[-.1,.06],[.36,.09],[.50,.24],[.33,.35],[.10,.40],[-.1,.33]]],
-   [p0,'pale',[[1.1,.44],[.72,.47],[.44,.60],[.50,.80],[.78,.93],[1.1,.92]]],
-   [p0,'green',[[1.1,.49],[.77,.52],[.55,.63],[.60,.77],[.82,.87],[1.1,.86]]],
-   [p0,'terra',[[-.1,.70],[.14,.68],[.27,.80],[.20,.95],[.08,1.1],[-.1,1.1]]],
-   [p1,'pale',[[-.1,.52],[.10,.50],[.22,.66],[.24,.86],[.14,1.1],[-.1,1.1]]],
-   [p1,'pale',[[.30,.12],[.46,-.1],[.66,.06],[.68,.52],[.55,.86],[.36,.72]]],
-   [p1,'green',[[.34,.18],[.47,.02],[.62,.12],[.63,.50],[.53,.75],[.39,.64]]],
-   [p1,'terra',[[.80,-.1],[.78,.16],[.88,.32],[1.1,.34],[1.1,-.1]]]
-  ];
-  const position=[],color=[],uv=[],tone=new THREE.Color();
-  for(const [[x,z,w,d],name,curve] of fields){
-   const line=new THREE.CatmullRomCurve3(curve.map(([u,v])=>new THREE.Vector3(u*w,0,v*d)),true).getPoints(72);
-   const edge=line.map(p=>new THREE.Vector2(THREE.MathUtils.clamp(p.x,0,w),-THREE.MathUtils.clamp(p.z,0,d)));
-   const g=new THREE.ShapeGeometry(new THREE.Shape(edge)).toNonIndexed(),P=g.attributes.position;tone.set(FIELD[name]);
-   const y=name==='green'?.108:.104;
-   for(let i=0;i<P.count;i++){const X=x+P.getX(i),Z=z-P.getY(i);position.push(X,y,Z);color.push(tone.r,tone.g,tone.b);uv.push(X/2,Z/2)}
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(position.map((_,i)=>i%3===1?1:0),3));
-  add(new THREE.Mesh(g,rubber2),false);
-  // Red rubber domes to climb and jump over (render-10).
-  const domes=[[px-1.5,pz+5.6,.62],[px+.3,pz+6.6,.45],[px+3.4,pz-6.6,.5],[sx-5.9,sz+2.6,.5]];
-  const dome=new THREE.InstancedMesh(new THREE.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0xa04a42,roughness:.85}),domes.length);
-  domes.forEach(([x,z,r],i)=>{dummy.position.set(x,.09,z);dummy.rotation.set(0,0,0);dummy.scale.set(r,r*.62,r);dummy.updateMatrix();dome.setMatrixAt(i,dummy.matrix)});add(dome);
- }
- // Timber parts of both play towers and the bridge share one instanced box.
- const playWood=new THREE.MeshStandardMaterial({color:0xcbb09c,roughness:.8});
- const boxes=[];
- const part=(x,y,z,sx,sy,sz,rx=0,rz=0)=>boxes.push([x,y,z,sx,sy,sz,rx,rz]);
- // Slatted towers (render-10): posts, upright slats with a slanting top line, a slatted lean-to roof.
- function playTower(x,z,h){
-  const R=.95,top=h+2.1;
-  for(const [dx,dz] of [[-R,-R],[R,-R],[-R,R],[R,R]])part(x+dx,(top+(dx>0?.35:0))/2,z+dz,.13,top+(dx>0?.35:0),.13);
-  part(x,h,z,2*R,.1,2*R);
-  for(let i=1;i<10;i++){
-   const d=-R+i*.19,cut=.95+.55*i/10;
-   for(const s of [-1,1])part(x+d,h+cut/2-.12,z+s*R,.075,cut,.04);          // two sides, rising to one corner
-   part(x-R,h+.36,z+d,.04,.95,.075);                                         // the low side; the fourth is the way on
-   if(i%2)part(x+d,h*.5,z-R,.075,h,.04);
-   part(x+d,top+.03+.35*i/10,z,.1,.05,2*R+.3);                               // roof
-  }
-  for(const s of [-1,1]){part(x,h*.52,z+s*R,Math.hypot(2*R,h*.8),.09,.05,0,s*Math.atan2(h*.8,2*R));part(x,top-.12,z+s*R,2*R,.09,.05,0,.18)}
- }
- playTower(px-2.4,pz-2,1.6);playTower(px+1.6,pz-2.6,2.4);
- part(px-.4,2.0,pz-2.3,2.4,.08,.9,0,.33);
- part(px-2.4,.85,pz-.6,.6,1.9,.08,-.35);
- const playParts=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),playWood,boxes.length);
- boxes.forEach(([x,y,z,sx,sy,sz,rx,rz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,0,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();playParts.setMatrixAt(i,dummy.matrix)});
- add(playParts);
- const steel=new THREE.MeshStandardMaterial({color:0xb4babd,metalness:.7,roughness:.3});
- const pts=[];for(let i=0;i<=40;i++){const t=i/40,a=t*Math.PI*2.6;pts.push(new THREE.Vector3(px+1.6+Math.cos(a)*1.25+2.0,2.4*(1-t)+.35,pz-2.6+Math.sin(a)*1.25+1.2))}
- pts[0].set(px+2.5,2.4,pz-2.6);
- add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.38,12,false),steel));
-
- // West pad equipment in calm DOMRA eco-palette (warm wood, graphite, muted copper/terracotta, dark forest green).
- const kit=[],KIT={wood:0xb2835b,graphite:0x343a3a,copper:0xa86446,green:0x2b4d3e,sand:0xd4c3a3};
- const kbox=(x,y,z,sx,sy,sz,c,rx=0,rz=0)=>kit.push([x,y,z,sx,sy,sz,c,rx,rz]);
- const shadowQuads=[];
- for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;shadowQuads.push([cx+Math.cos(a)*benchR,cz+Math.sin(a)*benchR,2.2,1.0,-a-Math.PI/2])}
- for(const [pxp,pzp] of planters)shadowQuads.push([pxp,pzp,1.25,1.25,0]);
- {
-  const [x0,z0]=at(15.5,4.5),[x1,z1]=at(31.8,12.8);
-  // Swings: centred in open play space (>=2.4 m from all fences, 4.5 m swing clearance along Z).
-  // Closed symmetrical A-frames: legs meet exactly at crossbar y=H, with horizontal side braces & dual hangers.
-  const sx=x0+3.9,sz=(z0+z1)/2,H=2.35,S=.72,L=Math.hypot(H,S),ang=Math.atan2(S,H),span=1.5;
-  for(const dx of [-span,span]){
-   for(const s of [-1,1])kbox(sx+dx,H/2,sz+s*(S/2),.095,L,.095,KIT.wood,-s*ang);
-   kbox(sx+dx,.68,sz,.07,.07,2*S*(1-.68/H),KIT.graphite);
-   kbox(sx+dx,H,sz,.16,.14,.16,KIT.graphite);
-  }
-  kbox(sx,H,sz,span*2+.36,.10,.10,KIT.graphite);
-  for(const dx of [-.68,.68]){
-   for(const c of [-.24,.24])kbox(sx+dx+c,(H+.52)/2,sz,.022,H-.52,.022,KIT.graphite);
-   kbox(sx+dx,.52,sz,.56,.05,.24,dx<0?KIT.copper:KIT.wood);
-  }
-  // Climbing cube 2.4 m in graphite + warm timber rungs + forest-green accent top bars.
-  const cxk=x0+7.8,czk=z0+dn(3.2);
-  for(const a of [-1.2,1.2])for(const b of [-1.2,1.2])kbox(cxk+a,1.2,czk+b,.085,2.4,.085,KIT.graphite);
-  for(const y of [.8,1.6,2.4])for(const a of [-1.2,1.2]){
-   const c=y>2?KIT.copper:KIT.wood;
-   kbox(cxk,y,czk+a,2.4,.06,.06,c);kbox(cxk+a,y,czk,.06,.06,2.4,c);
-  }
-  kbox(cxk,2.42,czk,2.3,.05,.06,KIT.green);kbox(cxk,2.42,czk,.06,.05,2.3,KIT.green);
-  // Sandbox with a warm timber border.
-  const bxk=x1-4.2,bzk=z1-2.4;
-  kbox(bxk,.13,bzk,2.8,.06,2.8,KIT.sand);
-  for(const s of [-1,1]){kbox(bxk+s*1.45,.15,bzk,.18,.3,3.08,KIT.wood);kbox(bxk,.15,bzk+s*1.45,2.72,.3,.18,KIT.wood)}
-  // Springers in DOMRA eco-palette (copper, warm wood, forest green).
-  [[x1-6.5,z0+1.6,KIT.copper],[x1-4.6,z0+1.6,KIT.wood],[x1-2.7,z0+1.6,KIT.green]].forEach(([x,z,c])=>{kbox(x,.25,z,.08,.5,.08,KIT.graphite);kbox(x,.6,z,.75,.3,.28,c)});
-  // Benches facing the pad from its south edge.
-  for(const x of [x0+9.4,x0+12.4]){
-   for(const d of [-.165,-.055,.055,.165])kbox(x,.48,z0+.55+d,1.6,.04,.085,KIT.wood);
-   for(const i of [0,1,2])kbox(x,.62+i*.115,z0+.32-i*.03,1.6,.09,.035,KIT.wood,-.25);
-   for(const d of [-.7,.7])kbox(x+d,.23,z0+.5,.06,.46,.36,KIT.graphite);
-   shadowQuads.push([x,z0+.55,2.0,.85,0]);
-  }
-  // Low fence (0.9 m): posts every ~1.6 m and two rails; open on the east side towards the fountain.
-  const sides=[[x0,z0,x1,z0],[x1,z0,x1,z1],[x1,z1,x0,z1],[x0,z1,x0,z0+dn(5.2)],[x0,z0+dn(2.2),x0,z0]];
-  for(const [ax,az,bx,bz] of sides){
-   const len=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.round(len/1.6)),alongX=Math.abs(bx-ax)>Math.abs(bz-az);
-   for(let i=0;i<=n;i++)kbox(ax+(bx-ax)*i/n,.45,az+(bz-az)*i/n,.06,.9,.06,KIT.graphite);
-   for(const y of [.35,.82])kbox((ax+bx)/2,y,(az+bz)/2,alongX?len:.04,.04,alongX?.04:len,KIT.graphite);
-  }
- }
- const kitMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72,metalness:.12}),kit.length);
- kit.forEach(([x,y,z,sx,sy,sz,c,rx,rz],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,0,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();kitMesh.setMatrixAt(i,dummy.matrix);kitMesh.setColorAt(i,new THREE.Color(c))});
- add(kitMesh);
-
- // Soft baked contact shadows under courtyard benches and planters (1 instanced draw call).
- const csMat=new THREE.MeshBasicMaterial({map:contactShadowTexture(),transparent:true,opacity:.52,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6});
- const csMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),csMat,shadowQuads.length);
- shadowQuads.forEach(([x,z,sx,sz,yaw],i)=>{dummy.position.set(x,.045,z);dummy.rotation.set(0,yaw,0);dummy.scale.set(sx,1,sz);dummy.updateMatrix();csMesh.setMatrixAt(i,dummy.matrix)});
- add(csMesh,false);
-
- // ── Driveway outside the plot (ГП-3/ГП-5: asphalt проезд round the north-west corner), with a kerb on
- //    the plot line, a dashed centre line, guest parking bays along the far side and bollards on the line.
- {
-  const drive=[[16.4,12.9],[40.4,12.9],[42.5,12.9],[42.5,42],[-2.5,42],[-2.5,36.1],[16.4,36.1]].map(([w,n])=>{const [x,z]=at(w,n);return new THREE.Vector2(Math.min(x,41.6),-z)});
-  const asp=asphaltTextures();
-  const asphalt=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(drive)),groundLayer(new THREE.MeshStandardMaterial({map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92}),4));
-  asphalt.rotation.x=-Math.PI/2;asphalt.position.y=.02;add(asphalt,false);
-  const lines=[];
-  const [kx0,kz0]=at(16.4,12.9),[kx1,kz1]=at(16.4,36.1),[kx2]=at(40.4,0),[kx3]=at(-.5,0);
-  // Kerb along the plot line (west edge of the north strip, north edge of both parts).
-  lines.push([kx0+.08,.1,(kz0+kz1)/2,.16,.2,kz1-kz0,0xcfc8bc],[(kx0+kx2)/2,.1,kz0-.08,kx2-kx0,.2,.16,0xcfc8bc],[(kx3+kx0)/2,.1,kz1+.08,kx0-kx3,.2,.16,0xcfc8bc]);
-  // Dashed centre line: slightly muted weathered light-grey.
-  const midX=(kx0+41.6)/2-1.5,midZ=kz1+(at(0,42)[1]-kz1)/2,PAINT_MARK=0xcbc6bc;
-  for(let z=kz0+1.5;z<midZ-1;z+=3)lines.push([midX,.035,z,.12,.01,1.5,PAINT_MARK]);
-  for(let x=kx3+1;x<midX-1;x+=3)lines.push([x,.035,midZ,1.5,.01,.12,PAINT_MARK]);
-  // Guest parking bays (2.5 m) on the far side of the strip.
-  for(let z=kz0+2;z<=kz1-2;z+=2.5)lines.push([39.1,.035,z,5,.01,.1,PAINT_MARK]);
-  const marks=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),groundLayer(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88}),5),lines.length);
-  lines.forEach(([x,y,z,sx,sy,sz,c],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();marks.setMatrixAt(i,dummy.matrix);marks.setColorAt(i,new THREE.Color(c))});
-  add(marks,false);
- }
-
- // ── Parked cars in the guest bays (~50% occupancy, shared realistic car generator with contact shadows).
- {
-  let cs=4242;const r=()=>{cs=(1664525*cs+1013904223)>>>0;return cs/4294967296};
-  const [,bz0]=at(16.4,12.9),[,bz1]=at(16.4,36.1),cars=[];
-  for(let z=bz0+2;z+2.5<=bz1-2+1e-6;z+=2.5)if(r()<.50)cars.push([39.1+(r()-.5)*.22,z+1.25+(r()-.5)*.10,(r()<.5?0:Math.PI)+(r()-.5)*.06]);
-  if(cars.length)createCars(group,cars,4242);
- }
-
- // ── Plot fence (render-06, 08: stone piers with a dark metal railing, a clipped hedge inside) on the plot line
- //    that the kerb above follows. Gate openings (2.4 m, middle of each run) are an assumption: the plan shows none.
- {
-  const [fx0,fz0]=at(16.4,12.9),[,fz1]=at(16.4,36.1),[fx2]=at(40.4,0),[fx3]=at(-.5,0);
-  // runs: [x0,z0,x1,z1, inside normal x, inside normal z]
-  const runs=[[fx0,fz0,fx0,fz1,-1,0],[fx0,fz0,fx2,fz0,0,-1],[fx3,fz1,fx0,fz1,0,-1]];
-  const piers=[],bars=[],hedge=[];
-  for(const [x0,z0,x1,z1,nx,nz] of runs){
-   const L=Math.hypot(x1-x0,z1-z0),ux=(x1-x0)/L,uz=(z1-z0)/L,gap0=L/2-1.2,gap1=L/2+1.2,along=Math.abs(ux)>.5;
-   const P=t=>[x0+ux*t,z0+uz*t];
-   const n=Math.max(2,Math.round(L/3.2));
-   for(let i=0;i<=n;i++){const t=L*i/n;if(t>gap0+.3&&t<gap1-.3)continue;piers.push(P(t))}
-   piers.push(P(gap0),P(gap1));
-   for(const [a,b] of [[0,gap0],[gap1,L]]){
-    const len=b-a,[cx,cz]=P((a+b)/2);
-    for(const y of [.16,1.18])bars.push([cx,y,cz,along?len:.05,.05,along?.05:len]);   // bottom and top rails
-    for(let t=a+.14;t<b-.1;t+=.14){const [px,pz]=P(t);bars.push([px,.66,pz,.022,1.0,.022])}   // pickets
-    const [hx,hz]=P((a+b)/2);hedge.push([hx+nx*.55,hz+nz*.55,along?len:.7,along?.7:len]);
+ const shrub=(x,z,sz,red=false,y=.1)=>{if(si>=MAX_SHRUBS)return;
+  dummy.position.set(x,y+sz*.45,z);dummy.scale.set(sz*1.35,sz*(red?1.2:.95),sz*1.35);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
+  const pal=red?reds:greens;shrubs.setMatrixAt(si,dummy.matrix);shrubs.setColorAt(si++,tone.set(pal[Math.floor(rand()*pal.length)]).multiplyScalar(red?1.7:2.3))};
+ const bloom=(x,y,z,pal)=>{if(fi>=MAX_FLOWERS)return;const k=.18+rand()*.16;
+  dummy.position.set(x,y,z);dummy.scale.set(k,k,1);dummy.rotation.set(-.9+rand()*1.1,rand()*6.28,rand()*1.2);dummy.updateMatrix();
+  flowers.setMatrixAt(fi,dummy.matrix);flowers.setColorAt(fi++,tone.set(pal[Math.floor(rand()*3)]))};
+ // The lawns stay open in the middle; dense planting follows their curved edges in groups of one kind: dark shrubs behind, small red and
+ // white flowers in front. The beds in the corner, at the north end and by the boat are planted all over (render-06).
+ const FULL={inner:.86,north:1.15,west:1.2};
+ for(const {name,line} of lawns){
+  const fence=(x,z)=>Math.abs(x-10.3)<.5||Math.abs(z-11.1)<.5&&x>10||x>35.7||z>48||x<-24.8&&x>-30,step=FULL[name];
+  if(step){const X=line.map(p=>p[0]),Z=line.map(p=>p[1]);
+   for(let x=Math.min(...X)+.4;x<Math.max(...X);x+=step)for(let z=Math.min(...Z)+.4;z<Math.max(...Z);z+=step){const a=x+(rand()-.5)*.5,b=z+(rand()-.5)*.5;if(within(line,a,b)&&toLine(line,a,b)>.45&&!onSteps(a,b,.3))shrub(a,b,(name==='inner'?.4:.46)+rand()*.38,rand()<.12)}}
+  if(name==='island'){for(let i=0;i<9;i++)shrub(-42.4+(rand()-.5)*2.4,38.2+(rand()-.5)*1.6,.4+rand()*.3);continue}
+  let t=0;
+  for(let i=0;i<line.length;i++){
+   const [ax,az]=line[i],[bx,bz]=line[(i+1)%line.length],L=Math.hypot(bx-ax,bz-az);
+   for(let s=0;s<L;s+=.16){t+=.16;
+    const x=ax+(bx-ax)*s/L,z=az+(bz-az)*s/L;if(fence(x,z))continue;
+    let nx=-(bz-az)/L,nz=(bx-ax)/L;if(!within(line,x+nx*.3,z+nz*.3)){nx=-nx;nz=-nz}
+    const drift=Math.floor(t/2.1),patch=(drift*7+name.length)%6,far=.25+rand()*.55,X=x+nx*far,Z=z+nz*far,boat=name==='west'||name==='south'&&x>25.5;
+    if(patch===5&&!boat||!within(line,X,Z)||onSteps(X,Z,.3))continue;
+    if(rand()<.3)shrub(x+nx*(1+rand()*.5),z+nz*(1+rand()*.5),.32+rand()*.3,patch===1&&rand()<.3);
+    if(patch<3||boat)for(let q=0;q<2;q++)bloom(X+(rand()-.5)*.3,.26+rand()*.2,Z+(rand()-.5)*.3,petals[boat?Math.floor(t/.9)%2:drift%5===2?2:drift%2]);
    }
   }
-  const stone=new THREE.MeshStandardMaterial({color:0xe9e2d4,roughness:.7});
-  const pier=new THREE.InstancedMesh(new THREE.BoxGeometry(.42,1.45,.42),stone,piers.length);
-  piers.forEach(([x,z],i)=>{dummy.position.set(x,.725,z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();pier.setMatrixAt(i,dummy.matrix)});
-  const caps=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.08,.52),stone,piers.length);
-  piers.forEach(([x,z],i)=>{dummy.position.set(x,1.49,z);dummy.updateMatrix();caps.setMatrixAt(i,dummy.matrix)});
-  const rail=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x26282a,roughness:.45,metalness:.6}),bars.length);
-  bars.forEach(([x,y,z,sx,sy,sz],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();rail.setMatrixAt(i,dummy.matrix)});
-  // A dense clipped hedge: leaves in two rows round a dark core (it was a plain green box).
-  const core=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x1c2b1a,roughness:1}),hedge.length),rows=[];
-  hedge.forEach(([x,z,sx,sz],i)=>{
-   dummy.position.set(x,.42,z);dummy.scale.set(Math.max(.3,sx-.4),.76,Math.max(.3,sz-.4));dummy.updateMatrix();core.setMatrixAt(i,dummy.matrix);
-   const along=sx>sz,L=along?sx:sz,n=Math.max(2,Math.round(L/.42));
-   for(let k=0;k<n;k++)for(const y of [.34,.78]){const t=((k+.5)/n-.5)*(L-.3);rows.push([x+(along?t:0),y,z+(along?0:t)])}
-  });
-  const hedges=new THREE.InstancedMesh(bushGeometry(26,.78),shrubs.material,rows.length);
-  rows.forEach(([x,y,z],i)=>{const k=.94+rand()*.14;dummy.position.set(x,y,z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(.36*k,.34*k,.36*k);dummy.updateMatrix();hedges.setMatrixAt(i,dummy.matrix);hedges.setColorAt(i,new THREE.Color(greens[i%5]).multiplyScalar(1.75+rand()*.3))});
-  dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
-  add(pier);add(caps);add(rail);add(core);add(hedges,false);
+ }
+ // White hydrangeas behind the boat and at the north fence.
+ for(const [x0,x1,z0,z1,n] of [[33.4,35.8,8.6,10.7,30],[-21.2,-15.2,46.6,48.0,22],[31.8,34.6,-5.0,-3.2,12]])for(let i=0;i<n;i++){const x=x0+rand()*(x1-x0),z=z0+rand()*(z1-z0),y=.5+rand()*.3;if(i%3===0)shrub(x,z,.6);for(let q=0;q<4;q++)bloom(x+(rand()-.5)*.24,y+rand()*.16,z+(rand()-.5)*.24,petals[1])}
+ // The garden of the neighbours under its trees.
+ for(let i=0;i<60;i++){const e=i%4,a=rand();shrub(e<2?19.6+a*16:e===2?19.7+rand()*2:33.6+rand()*2,e===0?20.6+rand()*2:e===1?41+rand()*2:20.6+a*22,.6+rand()*.6)}
+ // Standing blades of grass, seen when one walks here; computers only.
+ if(!touch){
+  const blades=new THREE.PlaneGeometry(.34,.13).translate(0,.06,0),two=mergeGeometries([blades,blades.clone().rotateY(1.57)]),up=two.attributes.normal;for(let i=0;i<up.count;i++)up.setXYZ(i,0,1,0);
+  const spots=[];for(const {name,line} of lawns){const X=line.map(p=>p[0]),Z=line.map(p=>p[1]),x0=Math.min(...X),x1=Math.max(...X),z0=Math.min(...Z),z1=Math.max(...Z);for(let i=0,n=(x1-x0)*(z1-z0)*13;i<n;i++){const x=x0+rand()*(x1-x0),z=z0+rand()*(z1-z0);if(within(line,x,z)&&toLine(line,x,z)>.2)spots.push([x,z])}}
+  many(white(two),shrubMaterial({cover:.75,dry:.6,scale:4},tuftTexture()),spots,([x,z],d)=>{const k=.7+rand()*.6;d.position.set(x,.11,z);d.rotation.y=rand()*3.14;d.scale.set(k,k,k)},false);
+ }
+ // Bigger bushes in groups on the lawns (scale model).
+ for(const [x,z,s,red] of [[8.9,21.4,.62],[9.2,22.6,.5,1],[4.6,24.6,.55],[8.4,28.6,.5,1],[17.8,5.0,.6],[22.6,8.9,.62,1],[24,9.4,.5],[31.0,10.1,.55],[27.2,6.2,.55,1],[34.9,-1.4,.7],[35.2,3.0,.6],[-20.2,42.6,.8],[-24.2,40.4,.7],[-24,46.6,.75],[-15.4,46.8,.6,1],[-20.6,47.6,.7],[1.4,30.2,.5],[5.6,35.4,.5,1],[13.6,10.3,.45,1]])for(let i=0;i<5;i++)shrub(x+(rand()-.5)*1.3,z+(rand()-.5)*1.1,s*(.75+rand()*.4),!!red&&rand()<.7);
+ // Low planting along the tower walls, on the dark strip between the paving and the stone (render-06, 10); doors stay clear.
+ const wallRow=(from,to,skip,point)=>{for(let t=from;t<to;t+=.72){
+  if(t>skip[0]&&t<skip[1])continue;
+  const [x,z]=point(t+rand()*.2);if(onSteps(x,z,.3))continue;
+  shrub(x,z,.25+rand()*.1,false,.02);if(rand()<.35)for(let i=0;i<4;i++)bloom(x+(rand()-.5)*.6,.3+rand()*.2,z+(rand()-.5)*.6,petals[t%7<4?1:0]);
+ }};
+ wallRow(9.2,34,[18.2,26],t=>[-2.45,t]);wallRow(21,26.6,[0,0],t=>[t,-2.45]);wallRow(-24.6,-4.6,[0,0],t=>[t,35.5]);
+ shrubs.count=si;flowers.count=fi;add(shrubs,false);add(flowers,false);flowers.frustumCulled=false;onSeason(s=>{flowers.count=s.leaf.value>.5?fi:0});   // not `visible`: that belongs to js/construction.js
+
+ // Thujas in square stone tubs stand either side of both doors (owner, 2026-11-17: clear of the entrances).
+ const planters=[[-1.6,17.4],[-1.6,26.8],[7.8,-1.6],[21.6,-1.6]];
+ many(new THREE.CylinderGeometry(.52,.42,.68,4).rotateY(Math.PI/4),new THREE.MeshStandardMaterial({color:0xb9ad9b,roughness:.88}),planters,([x,z],d)=>d.position.set(x,.36,z),false);
+ const thujaPalette=[0x2c4d36,0x355c3e,0x3f6845,0x274430];
+ many(bushGeometry(60,.5,true),shrubMaterial({cover:.5,dry:.15},smallLeaves()),planters.flatMap(p=>[[1.18,.48,.62],[1.78,.41,.66],[2.38,.31,.62],[2.90,.20,.52]].map(l=>[...p,...l])),([x,z,y,rx,ry],d,mesh,i)=>{
+  const k=.88+rand()*.22;d.position.set(x,y,z);d.rotation.set(0,rand()*6.28,0);d.scale.set(rx*k,ry*k,rx*k);mesh.setColorAt(i,tone.set(thujaPalette[i%4]).multiplyScalar(2.1+rand()*.5))});
+
+ // ── Benches: two on the plaza, one on the path, two on the playground. Timber slats on a dark frame with armrests (render-15).
+ const wood=new THREE.MeshStandardMaterial({color:0xa9805d,roughness:.75});
+ const darkMetal=new THREE.MeshStandardMaterial({color:0x353b3a,metalness:.6,roughness:.4});
+ const SLATS=[...[-.23,-.115,0,.115,.23].map(z=>[0,.52,z,1.8,.04,.09,0]),...[0,1,2,3].map(i=>[0,.64+i*.115,-.29-i*.03,1.8,.09,.035,-.25])];
+ const FRAME=[-.78,.78].flatMap(x=>[[x,.25,.24,.05,.5,.05,0],[x,.25,-.24,.05,.5,.05,0],[x,.48,0,.05,.04,.56,0],[x,.8,-.345,.05,.62,.04,-.25],[x,.74,-.04,.05,.035,.56,0],[x,.62,.22,.05,.24,.04,0]]);
+ const benches=[...BENCHES,[4.5,30.2,-.75],[-11.6,46.6,2.75],[8.6,46.9,Math.PI*1.25]];   // [x, z, turn]: the seat looks along its +z
+ const pivot=new THREE.Object3D(),piece=new THREE.Object3D();
+ for(const [parts,material] of [[SLATS,wood],[FRAME,darkMetal]]){
+  const mesh=new THREE.InstancedMesh(block,material,benches.length*parts.length);
+  benches.forEach(([x,z,turn],i)=>{pivot.position.set(x,0,z);pivot.rotation.y=turn;pivot.updateMatrix();parts.forEach(([px,y,pz,sx,sy,sz,tilt],j)=>{piece.position.set(px,y,pz);piece.rotation.set(tilt,0,0);piece.scale.set(sx,sy,sz);piece.updateMatrix();mesh.setMatrixAt(i*parts.length+j,piece.matrix.premultiply(pivot.matrix))})});
+  add(mesh);
+ }
+ many(new THREE.CylinderGeometry(.22,.2,.78,14),darkMetal,benches.map(([x,z,a])=>[x+Math.cos(a)*1.4,z-Math.sin(a)*1.4]),([x,z],d)=>d.position.set(x,.42,z));   // litter bins
+
+ // ── Playground (render-06, 10): warm sand rubber with pointed yellow-green leaves, three slatted towers with a steel slide,
+ //    a jumping disc, red domes, pull-up bars.
+ const scaled=(t,k)=>{t.map.repeat.set(k,k);t.roughnessMap.repeat.set(k,k);return t},epdm=scaled(epdmTextures('#cf9562','rgba(226,190,160,0.34)','rgba(92,54,40,0.30)',19),.55),spot=scaled(epdmTextures('#dcdad2','rgba(255,255,255,0.30)','rgba(70,66,56,0.24)',37),.5);
+ add(new THREE.Mesh(flat(padLine,.1),new THREE.MeshStandardMaterial({map:epdm.map,roughnessMap:epdm.roughnessMap,roughness:.95})),false);
+ add(new THREE.Mesh(kerbOf(padLine,.08,.105),new THREE.MeshStandardMaterial({color:0xa9a297,roughness:.9,side:THREE.DoubleSide})),false);
+ {
+  const leaves=[   // [colour, chain]
+   [0xb3b56c,[[[1.9,38.0],[4.6,40.2],[6.8,43.2],[8.0,47.4]],[[8.0,47.4],[5.0,46.2],[2.7,43.6],[1.6,40.8],[1.9,38.0]]]],
+   [0xd9cc83,[[[2.6,46.0],[-.6,47.6],[-5.2,47.9]],[[-5.2,47.9],[-3.0,45.8],[2.6,46.0]]]],
+   [0xb3b56c,[[[-8.6,38.0],[-12.4,38.4],[-15.8,40.4]],[[-15.8,40.4],[-13.4,42.0],[-10.6,41.0],[-8.6,38.0]]]],
+   [0xd9cc83,[[[-9.2,46.9],[-10.8,45.0],[-11.4,42.6]],[[-11.4,42.6],[-9.0,43.8],[-9.2,46.9]]]]
+  ].map(([c,chain])=>{const g=flat(lineOf(chain),.104),n=g.attributes.position.count,a=new Float32Array(n*3);tone.set(c);for(let i=0;i<n;i++)tone.toArray(a,i*3);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g});
+  add(new THREE.Mesh(mergeGeometries(leaves),groundLayer(new THREE.MeshStandardMaterial({vertexColors:true,map:spot.map,roughnessMap:spot.roughnessMap,roughness:.95}),6)),false);
+  many(new THREE.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0xa04a42,roughness:.85}),[[4.3,41.9,.55],[2.3,39.5,.42],[8.7,45.4,.45]],([x,z,r],d)=>{d.position.set(x,.09,z);d.scale.set(r,r*.62,r)});
+  for(const [r,h,c] of [[1.15,.16,0x6d3344],[.74,.2,0xd9c24a],[.36,.24,0x6d3344]]){const disc=new THREE.Mesh(new THREE.CylinderGeometry(r,r+.05,h,40),new THREE.MeshStandardMaterial({color:c,roughness:.85}));disc.position.set(5.9,.1+h/2,39.9);add(disc)}
+ }
+ const boxes=[],WOOD=0xcfb3a2,ROOF=0x9d6b65,part=(x,y,z,sx,sy,sz,rx=0,rz=0,c=WOOD)=>boxes.push([x,y,z,sx,sy,sz,c,rx,0,rz]);
+ function playTower(x,z,h){   // tall posts, upright slats, a slatted roof with a ridge
+  const R=1.3,top=h+1.75;
+  for(const dx of [-R,R])for(const dz of [-R,R]){part(x+dx,(top+.25)/2,z+dz,.15,top+.25,.15);part(x+dx,top+.3,z+dz,.2,.1,.2)}
+  part(x,h,z,2*R,.1,2*R);part(x,h*.5,z,2*R,.08,2*R*.5);
+  for(let d=-R+.16;d<R-.05;d+=.17){
+   const cut=1.05+.25*Math.sin(d*3);
+   for(const s of [-1,1]){part(x+d,h+cut/2-.1,z+s*R,.085,cut,.04);if(s<0||h>3)part(x+d,h*.42,z+s*R,.085,h*.62,.04)}
+   part(x-R,h+cut/2-.1,z+d,.04,cut,.085);if(d>0)part(x+R,h+cut/2-.1,z+d,.04,cut,.085);
+  }
+  for(const s of [-1,1]){
+   for(let q=0;q<8;q++){const t=(q+.5)/8;part(x+s*R*1.08*t,top+.95-.85*t,z,.13,.035,2*R+.25,0,-s*.55,ROOF)}
+   for(const e of [-1,1])part(x+s*R*.54,top+.49,z+e*R,1.65,.1,.07,0,-s*.55);
+   part(x,h*.5,z+s*R,Math.hypot(2*R,h*.8),.09,.05,0,s*Math.atan2(h*.8,2*R));part(x,top,z+s*R,2*R,.1,.06);part(x+s*R,top,z,.06,.1,2*R);
+  }
+ }
+ playTower(.8,45.2,3.3);playTower(-.4,40.5,2.8);playTower(-4.8,42.9,2.3);
+ part(.2,3.05,42.85,.95,.08,2.15,-.23);part(-2.6,2.55,41.7,2.0,.08,.95,0,.25);                       // bridges
+ for(const s of [-.47,.47]){part(.2+s,3.75,42.85,.05,.07,2.15,-.23);part(-2.6,3.2,41.7+s,2.0,.07,.05,0,.25)}
+ part(-6.75,1.15,42.9,.08,2.9,1.2,0,-.42);for(let i=0;i<7;i++)part(-7.25+i*.15,.3+i*.33,42.9,.1,.06,1.2);   // a climbing board
+ blocks(boxes,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}));
+ const steel=new THREE.MeshStandardMaterial({color:0xb4babd,metalness:.7,roughness:.3,side:THREE.DoubleSide});
+ const slide=new THREE.CatmullRomCurve3([[1.9,3.85,45.2],[3.0,3.7,45.5],[4.3,3.1,46.5],[5.5,2.4,46.4],[6.1,1.75,45.2],[6.4,1.15,44.0],[7.1,.72,43.0],[8.2,.5,42.2]].map(p=>new THREE.Vector3(...p)));
+ add(new THREE.Mesh(new THREE.TubeGeometry(slide,90,.47,18,false),steel));
+ blocks([[4.5,1.25,46.55],[6.3,.42,44.4]].map(([x,y,z])=>[x,y,z,.09,2*y,.09]),darkMetal);
+ {   // pull-up bars of three heights and a pair of parallel bars
+  const bars=[];for(const [x,z,h] of [[-15.6,40.2,2.5],[-14.0,40.9,2.2],[-12.4,41.6,1.8],[-10.8,42.3,1.5]])bars.push([x,h/2+.05,z,.09,h,.09,0x343a3a]);
+  for(const [x,z,h] of [[-14.8,40.55,2.42],[-13.2,41.25,1.75],[-11.6,41.95,1.45]])bars.push([x,h,z,1.75,.05,.05,0x343a3a,0,-.41,0]);
+  for(const s of [0,.62]){bars.push([-18.6+s*.4,1.2,39.0-s*.9,2.0,.05,.05,0xa86446,0,-.41,0]);for(const e of [-.9,.9])bars.push([-18.6+s*.4+e*.917,.65,39.0-s*.9+e*.4,.07,1.15,.07,0x343a3a])}
+  blocks(bars,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6,metalness:.3}));
  }
 
- // ── ТП and ПНС (ГП-5, items 6-7): small stone-clad service pavilions in the west corner.
- const service=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xd9d1c4,roughness:.8}),2);
- [[34.9,10.6,39.2,12.5,2.6],[32.8,5.1,39,9,3.2]].forEach(([w0,n0,w1,n1,h],i)=>{const [x,z]=at(w0,n0);dummy.rotation.set(0,0,0);dummy.position.set(x+dw(w1-w0)/2,h/2,z+dn(n1-n0)/2);dummy.scale.set(dw(w1-w0),h,dn(n1-n0));dummy.updateMatrix();service.setMatrixAt(i,dummy.matrix)});
- add(service);
+ // ── The plot line (render-06, the scale model): clipped hedges between low light walls, no railings. On the east side a gate.
+ {
+  const stone=new THREE.MeshStandardMaterial({color:0xe0e0e0,roughness:.8}),walls=[],caps=[],hedge=[];
+  // [x0,z0,x1,z1,'wall'|'hedge']
+  const runs=[
+   [FX,FZ,FX,14.6,1],[FX,14.6,FX,21.8,0],[FX,21.8,FX,25.6,1],[FX,25.6,FX,32.9,0],[FX,32.9,FX,37,1],[FX,37,FX,45.4,0],[FX,45.4,FX,NZ,1],
+   [FX,FZ,13,FZ,1],[13,FZ,20.4,FZ,0],[20.4,FZ,25,FZ,1],[25,FZ,33.6,FZ,0],[33.6,FZ,WX,FZ,1],
+   [FX,NZ,8,NZ,1],[8,NZ,-3,NZ,0],[-3,NZ,-7,NZ,1],[-7,NZ,-21.5,NZ,0],[-21.5,NZ,EX,NZ,1],
+   [WX,FZ,WX,8.6,1],[WX,8.6,WX,-3.2,0],[WX,-3.2,WX,-6,1],[EX,NZ,EX,45,1],[EX,45,EX,38.8,0]];
+  for(const [x0,z0,x1,z1,wall] of runs){
+   const x=(x0+x1)/2,z=(z0+z1)/2,lx=Math.abs(x1-x0),lz=Math.abs(z1-z0),t=.24;
+   if(wall){walls.push([x,.46,z,lx+t,.92,lz+t]);caps.push([x,.95,z,lx+t+.08,.07,lz+t+.08])}
+   else{walls.push([x,.14,z,lx||t,.28,lz||t]);hedge.push([x,z,lx,lz])}
+  }
+  blocks(walls,stone);blocks(caps,new THREE.MeshStandardMaterial({color:0x4a4b4a,roughness:.7}));
+  // A clipped hedge: closed walls of small leaves, single shoots standing out of them.
+  const clipped=hedge.map(([x,z,lx,lz])=>{const w=Math.max(.72,lx),d=Math.max(.72,lz),h=.98,g=new THREE.BoxGeometry(w,h,d),u=g.attributes.uv;for(let i=0;i<24;i++)u.setXY(i,u.getX(i)*(i<8?d:w),u.getY(i)*(i>7&&i<16?d:h));return g.translate(x,.12+h/2,z)});
+  add(new THREE.Mesh(mergeGeometries(clipped),snowOn(new THREE.MeshStandardMaterial({map:hedgeTexture(),color:0x768e5e,roughness:.95}),{cover:.6,dry:.2,scale:4})));
+  const shoots=hedge.flatMap(([x,z,lx,lz])=>{const L=Math.max(lx,lz),n=Math.round(L*(touch?7:16));return Array.from({length:n},()=>{const t=(rand()-.5)*L,o=(rand()-.5)*.72,top=rand()<.55,side=rand()<.5?-.36:.36,a=top?o:side;return [x+(lx?t:a),top?1.1:.2+rand()*.9,z+(lx?a:t)]})});
+  many(white(new THREE.PlaneGeometry(.26,.26)),shrubMaterial({cover:.5,dry:.2,scale:4},smallLeaves()),shoots,([x,y,z],d,mesh,i)=>{d.position.set(x,y,z);d.rotation.set(-1+rand()*1.2,rand()*6.28,rand()*6);mesh.setColorAt(i,tone.set(0x5f7a48).multiplyScalar(.75+rand()*.5))},false);
+  const gate=[];for(const z of [35.9,38.7])gate.push([EX,.85,z,.12,1.7,.12]);for(let z=36.1;z<38.6;z+=.14)gate.push([EX,.8,z,.025,1.35,.025]);for(const y of [.2,1.45])gate.push([EX,y,37.3,.05,.05,2.7]);
+  blocks(gate,darkMetal);
+ }
 
- // ── Bollard lights round the plaza and along the paths by the towers
- const bollardPos=[];
- for(let i=0;i<4;i++){const a=i*Math.PI/2;bollardPos.push([cx+Math.cos(a)*(plazaR-.25),cz+Math.sin(a)*(plazaR-.25)])}
- for(const n of [3,7,11,15,19,23,27.5,31.5])bollardPos.push(at(4.1,n));
- for(const w of [12,16,20,25,30,35])bollardPos.push(at(w,2.5));
- // On the plot line facing the driveway.
- for(const n of [15.5,21,25,29,33])bollardPos.push(at(16.1,n));
- const posts=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.08,.75,10),darkMetal,bollardPos.length);
+ // ── The drive round the yard of the neighbours: asphalt without markings, pavements along the plot; behind it their light wall with
+ //    piers, a lawn and big trees (render-06). The north and west legs lead to the existing exits.
+ {
+  const asp=asphaltTextures(),X0=12.4,X1=18.2,Z0=13.4,Z1=19.3,XW0=37.9,XW1=41.6,ZN0=44.6,ZN1=49.8,asphalt=groundLayer(new THREE.MeshStandardMaterial({color:0xb4b4bc,map:asp.map,roughnessMap:asp.roughnessMap,roughness:.92}),4);
+  const outer=[[X0,Z0],[XW0,Z0],[XW0,2],[XW1,2],[XW1,ZN1],[X0,ZN1]],yard=[[X1,Z1],[XW0,Z1],[XW0,ZN0],[X1,ZN0]];
+  const shape=new THREE.Shape(outer.map(([x,z])=>new THREE.Vector2(x,-z)));shape.holes.push(new THREE.Path(yard.map(([x,z])=>new THREE.Vector2(x,-z))));
+  add(new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,.022,0),asphalt),false);
+  const kerb=0x85878c,k=(x0,z0,x1,z1)=>[(x0+x1)/2,.07,(z0+z1)/2,Math.abs(x1-x0)+.14,.14,Math.abs(z1-z0)+.14,kerb];
+  const lines=[k(X0,Z0,X0,ZN1),k(X0,Z0,XW0,Z0),k(XW0,Z0,XW0,2),k(X1,Z1,XW0,Z1),k(X1,Z1,X1,ZN0),k(XW0,Z1,XW0,ZN0),k(X1,ZN0,XW0,ZN0)];
+  blocks(lines,groundLayer(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88}),5),false);
+  const pave=new THREE.MeshStandardMaterial({color:COOL,map:paveTex,bumpMap:paveBump,bumpScale:.024,roughness:.92});
+  add(new THREE.Mesh(mergeGeometries([flat([[FX,FZ],[WX+1.4,FZ],[WX+1.4,Z0],[X0,Z0],[X0,ZN1],[FX,ZN1]],.05),flat([[WX,-6],[XW0,-6],[XW0,FZ],[WX,FZ]],.05)]),groundLayer(pave,5)),false);
+  const YX0=X1+.5,YX1=XW0-1.4,YZ0=Z1+.5,YZ1=ZN0-.5;
+  add(new THREE.Mesh(flat([[YX0,YZ0],[YX1,YZ0],[YX1,YZ1],[YX0,YZ1]],.06),grassMat),false);
+  add(new THREE.Mesh(flat([[YX1,Z1],[XW0,Z1],[XW0,ZN0],[YX1,ZN0]],.05),groundLayer(pave,5)),false);
+  const wall=[],piers=[],rails=[],sand=0xd8c3a0;
+  for(const [x0,z0,x1,z1] of [[YX0,YZ0,YX1,YZ0],[YX0,YZ0,YX0,YZ1],[YX1,YZ0,YX1,YZ1],[YX0,YZ1,YX1,YZ1]]){
+   const lx=x1-x0,lz=z1-z0,L=lx+lz,n=Math.round(L/6);wall.push([(x0+x1)/2,.8,(z0+z1)/2,lx||.18,1.6,lz||.18,sand]);
+   rails.push([(x0+x1)/2,2.02,(z0+z1)/2,lx||.04,.04,lz||.04]);for(let t=.2;t<L;t+=.22)rails.push([x0+(lx?t:0),1.82,z0+(lx?0:t),.02,.46,.02]);
+   for(let i=0;i<=n;i++)piers.push([x0+lx*i/n,z0+lz*i/n]);
+  }
+  blocks([...wall,...piers.map(([x,z])=>[x,1.05,z,.5,2.1,.5,0xe3d3b6])],new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85}));
+  many(new THREE.ConeGeometry(.42,.24,4).rotateY(Math.PI/4),new THREE.MeshStandardMaterial({color:0xe9e1d2,roughness:.8}),piers,([x,z],d)=>d.position.set(x,2.22,z));
+  blocks(rails,darkMetal,false);
+  createCars(group,[[40.6,27,Math.PI/2],[40.6,34.5,-Math.PI/2]],4242);
+ }
+
+ // ── Low lights along the paths, lamps where render-06 has them.
+ const bollardPos=[[-.6,10.4],[-.9,14.6],[-.4,20],[.9,28.2],[3.9,33.8],[14.2,1.2],[24.0,.6],[28.6,2.2],[33.6,9.6],[1.0,2.8],[5.2,-1.0],[12.8,3.0],[-6,36.3],[-13,36.3],[-20,36.3]];
+ many(new THREE.CylinderGeometry(.07,.08,.75,10),darkMetal,bollardPos,([x,z],d)=>d.position.set(x,.4,z));
  const capMat=new THREE.MeshStandardMaterial({color:0xfff1d8,emissive:0xffcf8a,emissiveIntensity:0});
- const caps=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.075,.12,10),capMat,bollardPos.length);
- bollardPos.forEach(([x,z],i)=>{dummy.scale.set(1,1,1);dummy.rotation.set(0,0,0);dummy.position.set(x,.4,z);dummy.updateMatrix();posts.setMatrixAt(i,dummy.matrix);dummy.position.y=.84;dummy.updateMatrix();caps.setMatrixAt(i,dummy.matrix)});
- add(posts);add(caps,false);
+ many(new THREE.CylinderGeometry(.075,.075,.12,10),capMat,bollardPos,([x,z],d)=>d.position.set(x,.84,z),false);
+ const lamps=[[8.4,14.6],[15.2,8.9],[-.2,24.9],[9.7,44.0],[-16.4,38.0],[5.4,34.4],[26.6,1.6]];
 
- // Park lamps on the main paths (positions assumed: the plan shows no lighting).
- const lamps=[[4.2,6],[4.2,16],[3.6,29],[14.6,2.4],[27,2.4],[14.6,8.4],[14.6,13.6]].map(([w,n])=>at(w,n));
- const features=createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards:bollardPos,lamps});
+ // Soft baked contact shadows under benches and tubs (1 draw call).
+ many(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:contactShadowTexture(),transparent:true,opacity:.52,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6}),
+  [...benches.map(([x,z,a])=>[x,z,2.2,1,a]),...planters.map(([x,z])=>[x,z,1.25,1.25,0])],([x,z,sx,sz,a],d)=>{d.position.set(x,onRubber(x,z)?.115:.045,z);d.rotation.y=a;d.scale.set(sx,1,sz)},false);
+
+ const features=createCourtyardFeatures(group,{cx,cz,bollards:bollardPos,lamps});
+ for(const o of group.children.slice(before))o.userData.yard=true;
  function setNight(strength){   // follows the sun, not the clock: in June it is still light at 19:30
   capMat.emissiveIntensity=.05+3.2*strength;
   features.setNight(strength);
  }
- return {setNight,update:features.update,jet:features.jet,fountain:new THREE.Box3(new THREE.Vector3(cx-2.6,.2,cz-2.6),new THREE.Vector3(cx+2.6,3.8,cz+2.6))};   // the moving water
+ return {setNight,update:features.update,jet:features.jet,fountain:new THREE.Box3(new THREE.Vector3(cx-3,.2,cz-3),new THREE.Vector3(cx+3,3.8,cz+3))};   // the moving water
 }

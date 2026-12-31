@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {brickSurface,PLAIN,BRICK,PLASTER,SHEET,GLASS} from './real-houses.js';
 import {groundLayer} from './detail-noise.js';
 import {snowOn} from './season.js';
+import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 
 const X=55,Z=42,W=12.6,L=23.2,FH=3.1,N=5,H=N*FH+1.4;   // x across, z along; H — the eave
 const PLOT={x0:51,x1:72,z0:38.5,z1:69};
@@ -125,7 +126,7 @@ export function createUnfinishedHouse(group){
 }
 
 /** OSM outlines drawn here instead of js/city-buildings.js. */
-export const LANDMARKS=new Set([233812649,106670409]);
+export const LANDMARKS=new Set([233812649,106670409,106655322]);
 export function createLandmarks(group){
  const {poly,box,face,mesh}=builder();
  // ── Round house: body on the OSM outline, a taller drum in front, the dome
@@ -178,15 +179,26 @@ export function createLandmarks(group){
 
 // ── Toktonalieva street north of the complex as it is in 2026: 2GIS map and photos sent by the owner (2026-12-30). OSM is older here.
 // 107 — new office block (white fins, red portal, blue louvres), 103 — four storeys with a round bay; between them a car park where the
-// old house 105 stood; the new 105 is behind 107 (no photo: drawn as an ordinary house by js/neighbours.js). Street sides follow the photos.
+// old house 105 stood; the new 105 is behind 107 (createOffice). Street sides follow the photos.
 /** OSM houses that are no longer there: old 107, old 105, 5; 103 is drawn here. */
 export const REPLACED=new Set([106655350,106655321,106669109,106655431]);
 export const ADDED=[{id:106655322,p:[[-17,77.5],[-2,77.5],[-2,92.5],[-17,92.5]],t:{building:'apartments','building:levels':'3','addr:housenumber':'105'}}];
 const rect=(x0,x1,z0,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
 /** Plots without trees, sheds and gardens. */
-export const STREET_PLOTS=[rect(-40.4,-20,73.6,91.4),rect(-40.4,-19.5,91.4,107.4),rect(-40.4,-20.5,107.4,125.6)];
+export const STREET_PLOTS=[rect(-40.4,-20,73.6,91.4),rect(-40.4,-19.5,91.4,107.4),rect(-40.4,-20.5,107.4,125.6),rect(-19.4,.6,74.6,95.4)];
 /** Parked cars: x, z, turn. */
 export const STREET_CARS=[[-35.6,94.4,1.57],[-30.2,94.4,-1.57],[-24.9,94.4,1.57],[-33,104.4,-1.57],[-24.9,104.4,1.57]];
+function louvres(x,z0,z1,y0,y1,white,blue){
+ const g=new THREE.PlaneGeometry(z1-z0,y1-y0).rotateY(-Math.PI/2).translate(x,(y0+y1)/2,(z0+z1)/2),m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7,transparent:true,side:THREE.DoubleSide});
+ const rgb=h=>{const c=new THREE.Color(h);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`};
+ m.customProgramCacheKey=()=>'louvres-107';
+ m.onBeforeCompile=s=>{
+  s.vertexShader='varying float vUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\n vUp=(position.y-${y0.toFixed(3)})/.262;`);
+  // over(v): how much of a blade lies below v; its difference over a pixel is the share of the blade in it.
+  s.fragmentShader='varying float vUp;\nfloat over(float v,float period,float width){return floor(v/period)*width+min(mod(v,period),width);}\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ float px=max(fwidth(vUp),.004),lo=vUp-px*.5,hi=vUp+px*.5,all=(over(hi,1.,.5)-over(lo,1.,.5))/px,pale=(over(hi-1.+4.,4.,.57)-over(lo-1.+4.,4.,.57))/px;
+ all=max(all,pale);diffuseColor=vec4(mix(${rgb(blue)},${rgb(white)},clamp(pale/max(all,.001),0.,1.)),clamp(all,0.,1.));`)};
+ const mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;mesh.name='louvres of 107';return mesh}
 export function createStreetHouses(group){
  const {poly,box,face,mesh}=builder();
  const sides=(x0,x1,z0,z1)=>({east:face(z1-z0,(t,y,d)=>[x0-d,y,z0+t],[-1,0,0]),west:face(z1-z0,(t,y,d)=>[x1+d,y,z0+t],[1,0,0]),
@@ -207,8 +219,9 @@ export function createStreetHouses(group){
   east.glass(S+1.6,L-1.6,.2,2.7,-.3,31);
   east.block(a+.1,b-.1,y0-.15,y0,-.3,1.35,FRAME);for(const t of [a+.15,(a+b)/2,b-.25])east.block(t,t+.1,y0,y1,1.15,1.27,FRAME);
   for(const t of [a+.4,b-1])east.block(t,t+.6,0,y0,.3,.9,0x303236);
-  for(let i=0,y=y0;y<y1;i++,y+=.262){const w=i%4===1;east.block(a,b,y,y+(w?.15:.13),1.27,w?1.42:1.36,w?0xe4e3df:BLUE);
-   if(i%2)for(const t of [a,b-.09])east.block(t,t+.09,y,y+.14,-.3,1.27,w?0xe4e3df:BLUE)}
+  // The louvres are one sheet: blades of 13 cm ran like ants from afar (owner, 2026-12-31), the shader blends them by the size of a pixel.
+  group.add(louvres(x0-1.36,z0+a,z0+b,y0,y1,0xe4e3df,BLUE));
+  for(const t of [a,b-.09])east.block(t,t+.09,y0,y1,-.3,1.27,BLUE);
   // Other walls: white panels, rows of windows
   for(const [F,sd] of [[south,5],[north,60],[west,110]]){
    F.plate(0,F.len,0,H,0,WHITE,PLASTER);for(let y=3.6;y<H;y+=3.62)F.plate(0,F.len,y-.03,y+.03,.02,0xa9a7a2);
@@ -277,4 +290,66 @@ export function createStreetHouses(group){
  for(let x=-38;x<=-22;x+=2.7)for(const [a,b] of [[92,97],[101.8,106.8]])poly([[x-.06,.02,a],[x+.06,.02,a],[x+.06,.02,b],[x-.06,.02,b]],[0,1,0],0xc8c4ba);
  box(-40.7,-40.3,0,1.1,96.2,96.6,0xb9bdc0);for(let i=0;i<5;i++)box(-40.55,-40.45,.95,1.05,96.6+i*.95,97.55+i*.95,i%2?0xa8383c:0xe0dfdb);
  const m=mesh('Toktonalieva 103 and 107');group.add(m);return [m,...yards];
+}
+
+// ── The new 105 behind 107 (owner, 2026-12-31): four storeys in the manner of a business centre the owner showed — a brick arcade with green
+// awnings, a white grid of tall windows above, a glazed slit with a diagonal net over the entrance, a loggia column, an open white frame
+// round the roof garden. Its outline is the map of 2GIS, sizes and sides are invented; no lettering.
+export function createOffice(group,{light=false}={}){
+ const {poly,box,face,mesh}=builder(),[x0,x1,z0,z1]=[-17,-2,77.5,92.5],S=15,G=4.6,FH=3.5,T=G+3*FH,WHITE=0xe2ddd2,SHADE=0xcfc9bd,BRICKW=0x8a4532,DEEP=0x6d3527,DARK=0x24282a,GREEN=0x1d5c47,BAND=0x59677a;
+ const F={south:face(S,(t,y,d)=>[x0+t,y,z0-d],[0,0,-1]),north:face(S,(t,y,d)=>[x1-t,y,z1+d],[0,0,1]),east:face(S,(t,y,d)=>[x0-d,y,z0+t],[-1,0,0]),west:face(S,(t,y,d)=>[x1+d,y,z0+t],[1,0,0])};
+ const N=light?8:14;
+ // A bay of the arcade [a, b]: brick with an arched opening, dark glazing behind it, an awning in the arch.
+ const arch=(f,a,b,seed)=>{
+  const c=(a+b)/2,r=(b-a)/2-.42,spring=2.35,top=G-.55,P=i=>{const g=Math.PI*i/N;return [c-Math.cos(g)*r,spring+Math.sin(g)*Math.min(r,1.45)]},D=-.45;
+  f.plate(a,c-r,.35,top,0,BRICKW,BRICK);f.plate(c+r,b,.35,top,0,BRICKW,BRICK);
+  for(let i=0;i<N;i++){const [t0,y0]=P(i),[t1,y1]=P(i+1);
+   poly([f.to(t0,y0,0),f.to(t1,y1,0),f.to(t1,top,0),f.to(t0,top,0)],f.n,BRICKW,BRICK,[[t0,y0],[t1,y1],[t1,top],[t0,top]]);
+   const rim=(t,y,k)=>[c+(t-c)*k,spring+(y-spring)*k],[u0,v0]=rim(t0,y0,1.13),[u1,v1]=rim(t1,y1,1.13);poly([f.to(t0,y0,.05),f.to(t1,y1,.05),f.to(u1,v1,.05),f.to(u0,v0,.05)],f.n,DEEP,BRICK);
+   const mid=[f.to(c,spring,0),f.to((t0+t1)/2,(y0+y1)/2,0)],inwards=mid[0].map((v,j)=>v-mid[1][j]);poly([f.to(t0,y0,.05),f.to(t1,y1,.05),f.to(t1,y1,D),f.to(t0,y0,D)],inwards,DEEP,BRICK);
+   const q=(t,k)=>f.to(t,spring-.12,.06+k*.95),s0=Math.sin(Math.PI*i/N),s1=Math.sin(Math.PI*(i+1)/N),out=f.n.map((v,j)=>j===1?.9:v);for(const e of [1,-1])poly([f.to(t0,y0,.06),f.to(t1,y1,.06),q(t1,s1),q(t0,s0)],out.map(v=>v*e),i%2?GREEN:0x236a53,PLASTER)}
+  for(const [t,k] of [[c-r,1],[c+r,-1]]){const n=f.to(k,0,0).map((v,j)=>v-f.to(0,0,0)[j]);poly([f.to(t,.35,.0),f.to(t,.35,D),f.to(t,spring,D),f.to(t,spring,0)],n,DEEP,BRICK)}
+  f.plate(c-r,c+r,.35,top,D,DARK);const n=3,w=2*r/n;for(let i=0;i<n;i++){f.glass(c-r+i*w+.04,c-r+(i+1)*w-.04,.55,2.2,D+.04,seed+i);f.glass(c-r+i*w+.04,c-r+(i+1)*w-.04,2.3,3.5,D+.04,seed+i+9)}
+ };
+ // The white grid over [a, b]: n tall windows; two storeys under one order, the third on its own.
+ const grid=(f,a,b,n,seed)=>{
+  const w=(b-a)/n,D=-.38;f.plate(a,b,G,T,D,DARK);
+  for(let i=0;i<=n;i++){const p=i===0||i===n?.3:i%2?.17:.24,t=a+i*w;f.block(Math.max(a,t-p),Math.min(b,t+p),G,T,D,i%2?.02:.1,i%2?SHADE:WHITE,PLASTER)}
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++){const y=G+k*FH;f.glass(a+i*w+.2,a+(i+1)*w-.2,y+(k===1?.35:.45),y+FH-(k?.45:.3),D+.05,seed+i*7+k*31);if(k===0)f.plate(a+i*w+.17,a+(i+1)*w-.17,y+FH-.3,y+FH+.35,D+.08,BAND)}
+ };
+ const belts=(f,a,b)=>{f.block(a,b,G-.55,G-.2,-.1,.12,DEEP,BRICK);f.block(a,b,G-.2,G+.35,-.4,.2,WHITE,PLASTER);f.block(a,b,G+2*FH-.28,G+2*FH+.28,-.4,.16,WHITE,PLASTER);f.block(a,b,T-.35,T+.3,-.4,.28,WHITE,PLASTER)};
+ for(const [name,f] of Object.entries(F)){
+  const sd=name.length*13+name.charCodeAt(0);f.plate(0,S,0,.35,.04,0x5f5a55);
+  if(name==='south'||name==='north'){   // two wings and the slit between them
+   const A=6.1,B=S-A;for(const [a,b] of [[0,A],[B,S]]){for(let i=0;i<2;i++)arch(f,a+(b-a)*i/2,a+(b-a)*(i+1)/2,sd+i*5+a);grid(f,a,b,4,sd+a);belts(f,a,b)}
+   const D=-1.1,W=B-A;f.plate(A,B,0,T+.3,D,0x39434a);for(const [t,k] of [[A,1],[B,-1]]){const n=f.to(k,0,0).map((v,j)=>v-f.to(0,0,0)[j]);poly([f.to(t,0,D),f.to(t,0,0),f.to(t,G,0),f.to(t,G,D)],n,BRICKW,BRICK);poly([f.to(t,G,D),f.to(t,G,.02),f.to(t,T+.3,.02),f.to(t,T+.3,D)],n,WHITE,PLASTER)}
+   const cw=W/2,rows=7,ch=(T-G+.9)/rows;for(let j=0;j<rows;j++)for(let i=0;i<2;i++){const a=A+i*cw,y=G-.7+j*ch;f.glass(a+.02,a+cw-.02,y+.02,y+ch-.02,D+.05,sd+j*3+i);
+    for(const [p,q] of [[a,a+cw],[a+cw,a]]){const e=.045;poly([f.to(p,y-e,D+.12),f.to(q,y+ch-e,D+.12),f.to(q,y+ch+e,D+.12),f.to(p,y+e,D+.12)],f.n,WHITE)}}
+   f.block(A-.5,B+.5,3.25,3.6,D,1.5,0x3a3d3f);for(let i=0;i<4;i++)f.glass(A+.15+i*(W-.3)/4+.03,A+.15+(i+1)*(W-.3)/4-.03,.1,3.1,D+.05,sd+60+i);
+  }else{
+   for(let i=0;i<5;i++)arch(f,i*3,i*3+3,sd+i*5);
+   grid(f,0,6,4,sd);grid(f,9,S,4,sd+50);
+   const D=-1.4;f.plate(6,9,G,T,D,0x4a4f52);   // loggias in the middle bay
+   for(const [t,k] of [[6,1],[9,-1]]){const n=f.to(k,0,0).map((v,j)=>v-f.to(0,0,0)[j]);poly([f.to(t,G,D),f.to(t,G,.02),f.to(t,T,.02),f.to(t,T,D)],n,WHITE,PLASTER)}
+   for(let k=0;k<3;k++){const y=G+k*FH;f.block(6,9,y-.1,y+.16,D,.06,WHITE,PLASTER);f.glass(6.3,7.4,y+.2,y+2.8,D+.05,sd+k*9);f.glass(7.6,8.7,y+.2,y+2.8,D+.05,sd+k*9+4);f.block(6.05,8.95,y+1.12,y+1.18,-.02,.03,0x33383a);for(let t=6.15;t<8.9;t+=.18)f.plate(t,t+.03,y+.16,y+1.12,0,0x33383a)}
+   belts(f,0,S);
+  }
+  // The open frame round the roof garden: posts, a beam, a glass rail between them.
+  const top=T+2.75,skip=(name==='south'||name==='north')?t=>t>6.1&&t<8.9:()=>false;
+  for(let i=0;i<=6;i++){const t=.2+i*(S-.4)/6;if(!skip(t))f.block(t-.2,t+.2,T+.3,top,-.42,.02,WHITE,PLASTER)}
+  for(const [a,b] of name==='south'||name==='north'?[[0,6.1],[8.9,S]]:[[0,S]]){f.block(a,b,top,top+.42,-.42,.06,WHITE,PLASTER);f.glass(a+.3,b-.3,T+.35,T+1.25,-.2,sd+3)}
+ }
+ poly([[x0,T+.1,z0],[x1,T+.1,z0],[x1,T+.1,z1],[x0,T+.1,z1]],[0,1,0],0xa39c90);
+ const m={x:(x0+x1)/2,z:(z0+z1)/2};box(m.x-3.2,m.x+3.2,T+.1,T+3,m.z-3.4,m.z+3.4,0xd6d1c7,PLASTER);box(m.x-3.5,m.x+3.5,T+3,T+3.2,m.z-3.7,m.z+3.7,WHITE);
+ for(const s of [-1,1])for(let i=0;i<2;i++){poly([[m.x+s*3.23,T+.4,m.z-2.6+i*2.8],[m.x+s*3.23,T+.4,m.z-.3+i*2.8],[m.x+s*3.23,T+2.5,m.z-.3+i*2.8],[m.x+s*3.23,T+2.5,m.z-2.6+i*2.8]],[s,0,0],0xffffff,GLASS,[[0,0],[1,0],[1,1],[0,1]],i*7+s)}
+ for(const [a,b] of [[-1.2,.6],[1,-1.4]])box(m.x+a-.7,m.x+a+.7,T+3.2,T+4.1,m.z+b-.5,m.z+b+.5,0xb4b7b8);
+ const house=mesh('Toktonalieva 105');group.add(house);
+ // Greenery on the roof and by the arcade
+ const spots=[];let q=917;const r=()=>{q=(1664525*q+1013904223)>>>0;return q/4294967296};
+ for(let i=0;i<40;i++){const t=.9+r()*(S-1.8),e=i%4,d=1+r()*.6;spots.push([e===0?x0+d:e===1?x1-d:x0+t,T+.5,e===2?z0+d:e===3?z1-d:z0+t,.45+r()*.55])}
+ for(let i=0;i<26;i++){const t=r()*S,e=i%3;if(e===2&&t>5&&t<10)continue;spots.push([e===0?x0-1.1:e===1?x1+1.1:x0+t,.3,e===2?z0-1.2:z0+t,.35+r()*.25])}
+ const green=new THREE.InstancedMesh(createShrubGeometry(),shrubMaterial({cover:.5}),spots.length),d=new THREE.Object3D(),c=new THREE.Color();
+ spots.forEach(([x,y,z,k],i)=>{d.position.set(x,y+k*.4,z);d.scale.set(k*1.2,k,k*1.2);d.rotation.y=r()*6.28;d.updateMatrix();green.setMatrixAt(i,d.matrix);green.setColorAt(i,c.set([0x5d7a44,0x6c8a4c,0x4f6f3c][i%3]))});green.castShadow=true;group.add(green);
+ const yard=new THREE.Mesh(new THREE.PlaneGeometry(20,20.8).rotateX(-Math.PI/2),groundLayer(new THREE.MeshStandardMaterial({color:0xa7a197,roughness:.96}),1));yard.position.set(-9.4,-.02,85);yard.receiveShadow=true;yard.name='yard of Toktonalieva 105';group.add(yard);
+ return [house,green,yard];
 }

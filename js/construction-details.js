@@ -103,7 +103,7 @@ export function createDetails(root,mat,{levels,lite=false,gone}){
  cover.castShadow=cover.receiveShadow=true;cover.frustumCulled=false;cover.renderOrder=-10;root.add(cover);
  // Pines of the street, only while the site stands: afterwards the planting of the project takes their place.
  const pines=new THREE.Group();root.add(pines);
- if(!lite)createTrees(pines,Array.from({length:9},(_,i)=>({x:-27+i*7.4+(i%3)*.8,z:-41.9-(i%2)*.5,height:9.5+((i*37)%5)*.8,kind:'conifer'})),{spread:.86});
+ if(!lite)createTrees(pines,Array.from({length:8},(_,i)=>({x:-27+i*7.4+(i%3)*.8,z:-41.9-(i%2)*.5,height:9.5+((i*37)%5)*.8,kind:'conifer'})),{spread:.86});
 
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(),pos=new THREE.Vector3(),sm=k=>{k=Math.max(0,Math.min(1,k));return k*k*(3-2*k)};
  return {

@@ -260,7 +260,7 @@ function buildSite(root,mats){
  });
  parts.push(field(root,mats.gold,lines));
  // Fence with a gate on the south side, cabins and stacks of blocks and steel.
- const fence=[],post=[],P=2.6,gate=(x,z)=>z<z0+1&&x>30&&x<37;
+ const fence=[],post=[],P=2.6,gate=(x,z)=>z<z0+1&&x>33&&x<40;
  const run=(ax,az,bx,bz)=>{const n=Math.round(Math.hypot(bx-ax,bz-az)/P);for(let i=0;i<n;i++){const x=lerp(ax,bx,(i+.5)/n),z=lerp(az,bz,(i+.5)/n);if(gate(x,z))continue;const h=Math.abs(bx-ax)>1;fence.push({x,z,y:.1,w:h?P-.06:.06,d:h?.06:P-.06,h:2.1,t0:-1,t1:-.5});post.push({x:lerp(ax,bx,i/n),z:lerp(az,bz,i/n),y:0,w:.09,d:.09,h:2.3,t0:-1,t1:-.5})}};
  run(x0,z0,x1,z0);run(x1,z0,x1,z1);run(x1,z1,x0,z1);run(x0,z1,x0,z0);
  const box=(x,z,w,h,d,t=.02,y=.05)=>({x,z,y,w,h,d,t0:t,t1:t+.015}),cabins=[],glass=[],pallets=[],steel=[];
@@ -342,7 +342,7 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
  <div class="build-stages" role="group" aria-label="Этапы">${STAGES.map((s,i)=>`<button type="button" data-stage="${i}"><i>${i+1}</i>${s.name}</button>`).join('')}</div></div></div>`;
  host.append(panel);
  const $=s=>panel.querySelector(s),name=$('.build-name'),text=$('.build-text'),meta=$('.build-meta'),slider=$('.build-slider'),playButton=$('.build-play'),auto=$('.build-auto'),chips=[...panel.querySelectorAll('[data-stage]')];
- let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,touched=0,calendar=[],yearShown='';
+ let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,pace=1,working=false,touched=0,calendar=[],yearShown='';
 
  function build(){
   const root=new THREE.Group();root.name='construction';root.visible=false;
@@ -366,8 +366,9 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
   // Everything of the finished yard and streets inside the fence: hidden till the last stage.
   const yard=[],b=new THREE.Box3(),s=new THREE.Vector3();
   for(const o of visualGroup.children){
-   if(o===building||!o.visible||o.isLight)continue;b.setFromObject(o);if(b.isEmpty())continue;
-   const inside=b.min.x>-41.4&&b.max.x<42&&b.min.z>-45.5&&b.max.z<45.5;
+   const own=o.userData.yard;   // everything of js/courtyard.js, the green island by the street too
+   if(o===building||o.isLight||!o.visible&&!own)continue;b.setFromObject(o);if(b.isEmpty()&&!own)continue;
+   const inside=own||b.min.x>-41.4&&b.max.x<42.6&&b.min.z>-45.5&&b.max.z<50.6;
    if(inside||/^(people|streetscape)$/.test(o.name))yard.push({o,high:b.getSize(s).y,y:o.scale.y,low:b.min.y>5});
   }
   yard.sort((p,q)=>(p.low-q.low)||p.high-q.high);
@@ -431,11 +432,13 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   panel.classList.toggle('is-quiet',playing&&now-touched>3000);
   apply();
   // Machines and the crane work on while the timeline stands; on phones they rest with it.
-  if(t<1&&(moving||!quality.touch)){clock+=step/1000*(playing?speed:1);scene.crane(t,Math.max(...scene.built),clock);scene.machines(t,clock,depthAt(t),scene.built[0]);scene.details.move(clock);if(t<.93)shadowDue=true}
+  // Left alone for two minutes they come to a soft stop, so that the computer rests; `working` keeps the picture smooth (js/main.js).
+  pace+=((moving||!quality.touch&&now-touched<120000?1:0)-pace)*(1-Math.exp(-step/500));if(pace<.01)pace=0;working=t<1&&pace>0;
+  if(working){clock+=step/1000*pace*(playing?speed:1);scene.crane(t,Math.max(...scene.built),clock);scene.machines(t,clock,depthAt(t),scene.built[0]);scene.details.move(clock);if(t<.93)shadowDue=true}
   if(auto.checked&&place(step))moving=true;
   // Shadows of the whole district are dear: a few times a second while things move, and once when they stop.
   const idle=!moving&&wasMoving;wasMoving=moving;
-  if(idle||shadowDue&&now-shadowAt>(quality.touch?600:260)){shadowDue=false;shadowAt=now;onShadow(idle)}
+  if(idle||shadowDue&&now-shadowAt>(quality.touch?600:30)){shadowDue=false;shadowAt=now;onShadow(idle)}
  }
  async function start(){
   if(on||starting)return;starting=true;
@@ -477,5 +480,5 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   const i=d?.current-1;if(!(i>=0&&i<STAGES.length))return;
   chips[i].classList.add('is-now');chips[i].insertAdjacentHTML('beforeend','<b>сейчас</b>');if(d.date)chips[i].title='По состоянию на '+d.date.split('-').reverse().join('.');
  }).catch(()=>{});
- return {start,stop,update,go,seek(v){glide=null;setPlaying(false);t=clamp(v)},get on(){return on},get starting(){return starting},get moving(){return on&&moving},get t(){return t}};
+ return {start,stop,update,go,seek(v){glide=null;setPlaying(false);t=clamp(v)},get on(){return on},get starting(){return starting},get moving(){return on&&moving},get working(){return on&&working},get t(){return t}};
 }

@@ -1,9 +1,7 @@
 // Courtyard features from the renders (docs/LANDSCAPE.md, steps L4–L6):
-// L4 multi-jet fountain in a stone basin (render-15, 16), L5 the curved timber pergola on black
-// Y-columns with a wavy slatted bench (render-07), litter bins by the benches,
-// L6 park lamps with flat heads (render-14, 15) and baked light pools for the evening.
-// The general plan shows none of these, so their places are assumed: the fountain sits in the central
-// bed of ГП-5, the pergola on the bed south of it; lamp spots come from courtyard.js (docs/LANDSCAPE.md §8).
+// L4 multi-jet fountain in a stone basin (render-15, 16), L5 the pergola shaped like a boat with a wavy bench and the bench with two
+// wings on the plaza (render-06, 07, 08), L6 park lamps with flat heads (render-14, 15) and baked light pools for the evening.
+// Places — render-06, see js/courtyard.js.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -85,15 +83,15 @@ function basinTexture(){
 }
 function mosaicTexture(){
  const S=512,N=48,k=S/N,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');let s=411;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
- g.fillStyle='#3f7f86';g.fillRect(0,0,S,S);
+ g.fillStyle='#5f8f84';g.fillRect(0,0,S,S);
  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
   const d=Math.hypot(i+.5-N/2,j+.5-N/2)/(N/2),t=r()*26-13,deep=1-.34*Math.min(1,d*d);   // the shade of the rim
-  g.fillStyle=`rgb(${(44+t)*deep|0},${(126+t)*deep|0},${(136+t)*deep|0})`;g.fillRect(i*k+.8,j*k+.8,k-1.4,k-1.4);
+  g.fillStyle=`rgb(${(92+t)*deep|0},${(146+t)*deep|0},${(134+t)*deep|0})`;g.fillRect(i*k+.8,j*k+.8,k-1.4,k-1.4);
  }
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
 
-export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,lamps}){
+export function createCourtyardFeatures(group,{cx,cz,bollards,lamps}){
  const dummy=new THREE.Object3D();
  const add=(mesh,shadow=true,parent=group)=>{mesh.castShadow=shadow;mesh.receiveShadow=true;parent.add(mesh);return mesh};
  const polar=(r,a,y=0)=>new THREE.Vector3(cx+Math.cos(a)*r,y,cz+Math.sin(a)*r);
@@ -102,16 +100,16 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
 
  // ── L4 Fountain: stone basin with a seat-height rim, a central drum, a crown of jets,
  //    an outer ring of arcs and foam where they land. Modelled at 1.43:1 in a local group, then scaled
-//    to a 5 m basin with a 0.7 m rim, the size measured against people and benches in render-15.
- const fountain=new THREE.Group();fountain.position.set(cx,0,cz);fountain.scale.set(.7,.95,.7);group.add(fountain);
+//    to a 5.8 m basin with a 0.7 m rim, the size measured against people and benches in render-15.
+ const fountain=new THREE.Group();fountain.position.set(cx,0,cz);fountain.scale.set(.83,.95,.83);group.add(fountain);
  const addF=(mesh,shadow=true)=>add(mesh,shadow,fountain);
  const rippleTex=waterRippleTexture();
  const water=new THREE.MeshStandardMaterial({map:mosaicTexture(),bumpMap:rippleTex,bumpScale:.035,roughness:.07,metalness:.14,envMapIntensity:1.75,transparent:true,opacity:.92,emissive:0x6bc2d6,emissiveIntensity:0});
  const rim=new THREE.Mesh(mergeGeometries([   // straight walls of cut blocks under a flat coping (render-15)
   new THREE.CylinderGeometry(3.42,3.42,.62,96,1,true).translate(0,.31,0),
   new THREE.CylinderGeometry(3.52,3.52,.13,96,1,true).translate(0,.685,0),
-  (g=>{const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,(i%97)/96,p.getY(i)>0?.5:.4);return g.rotateX(-Math.PI/2).translate(0,.75,0)})(new THREE.RingGeometry(3.02,3.52,96,1)),
-  (g=>{g.scale(-1,1,1);const q=g.attributes.normal;for(let i=0;i<q.count;i++)q.setXYZ(i,-q.getX(i),-q.getY(i),-q.getZ(i));return g.translate(0,.55,0)})(new THREE.CylinderGeometry(3.02,3.02,.4,96,1,true))
+  (g=>{const p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,(i%97)/96,p.getY(i)>0?.5:.4);return g.rotateX(-Math.PI/2).translate(0,.75,0)})(new THREE.RingGeometry(2.82,3.52,96,1)),
+  (g=>{g.scale(-1,1,1);const q=g.attributes.normal;for(let i=0;i<q.count;i++)q.setXYZ(i,-q.getX(i),-q.getY(i),-q.getZ(i));return g.translate(0,.55,0)})(new THREE.CylinderGeometry(2.82,2.82,.4,96,1,true))
  ]),new THREE.MeshStandardMaterial({map:basinTexture(),roughness:.78}));addF(rim);
  const pool=new THREE.Mesh(new THREE.CircleGeometry(3.1,72),water);pool.rotation.x=-Math.PI/2;pool.position.set(0,.38,0);addF(pool,false);
  const drum=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.42,40),stone);drum.position.set(0,.5,0);addF(drum);
@@ -133,49 +131,37 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
  const foamMat=foamMaterial();
  const foam=new THREE.Mesh(new THREE.RingGeometry(1.35,2.25,72,3),foamMat);foam.rotation.x=-Math.PI/2;foam.position.set(0,.4,0);addF(foam,false);
 
- // ── L5 Curved pergola facing the fountain: timber slats on a black steel frame, Y-columns,
- //    LED strip under the inner beam, and a wavy slatted bench beneath it.
- // South of the fountain on the bed by the south-west tower, so it frames the plaza instead of hiding it
- // from the courtyard side (render-07: backed by planting, facing the open paving).
- const PA=-Math.PI/2,R=7,a0=PA-.4,a1=PA+.4,TOP=3.05,HALF=1.25;
- const timber=new THREE.MeshStandardMaterial({color:0xa9744a,roughness:.7});
- const slatCount=20;
+ // ── L5 The pergola shaped like a boat (render-06, 07, the scale model): two dark curved beams meeting at the tips, timber slats
+ //    across, a keel on black Y-columns, a wavy bench beneath that ends in a round seat at the bow.
+ const A=new THREE.Vector3(27.2,0,-1.7),B=new THREE.Vector3(35.8,0,8.0),long=A.distanceTo(B),dir=B.clone().sub(A).normalize(),side=new THREE.Vector3(-dir.z,0,dir.x),TOP=3.05,yaw=Math.atan2(-dir.z,dir.x);
+ const half=t=>2.42*Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,t))),.8),spot=(t,o,y)=>A.clone().addScaledVector(dir,t*long).addScaledVector(side,o).setY(y),lift=t=>TOP+.35*Math.pow(2*t-1,2);
+ const bronze=new THREE.MeshStandardMaterial({color:0x4a2f20,metalness:.45,roughness:.45}),timber=new THREE.MeshStandardMaterial({color:0x6f4124,roughness:.65}),slatCount=21;
  const slats=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),timber,slatCount);
- for(let i=0;i<slatCount;i++){
-  const a=a0+(i+.5)/slatCount*(a1-a0),p=polar(R,a,TOP);
-  dummy.position.copy(p);dummy.rotation.set(0,-a+.42,0);dummy.scale.set(2*HALF+.5,.13,.2);dummy.updateMatrix();slats.setMatrixAt(i,dummy.matrix);
- }
+ for(let i=0;i<slatCount;i++){const t=.035+.93*(i+.5)/slatCount;dummy.position.copy(spot(t,0,lift(t)));dummy.rotation.set(0,yaw,0);dummy.scale.set(.27,.07,2*half(t));dummy.updateMatrix();slats.setMatrixAt(i,dummy.matrix)}
  add(slats);
- const beamPts=r=>{const pts=[];for(let i=0;i<=24;i++)pts.push(polar(r,a0-.03+i/24*(a1-a0+.06),TOP+.12));return new THREE.CatmullRomCurve3(pts)};
- add(new THREE.Mesh(new THREE.TubeGeometry(beamPts(R+HALF),48,.12,6,false),black));
- add(new THREE.Mesh(new THREE.TubeGeometry(beamPts(R-HALF),48,.08,6,false),black));
- const ledMat=new THREE.MeshStandardMaterial({color:0xfff3df,emissive:0xffd9a0,emissiveIntensity:0});
- const ledPts=[];for(let i=0;i<=24;i++)ledPts.push(polar(R-HALF+.12,a0+i/24*(a1-a0),TOP-.02));
- add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ledPts),48,.03,4,false),ledMat),false);
- // Y-columns: a trunk splitting into two arms that hold the inner and outer beams.
- const col=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.085,1,8),black,9);
- const up=new THREE.Vector3(0,1,0);let ci=0;
+ {   // clear glass over the slats
+  const p=[],put=(t,s)=>p.push(...spot(t,s*half(t),lift(t)+.09).toArray());for(let i=0;i<32;i++){const a=i/32,b=(i+1)/32;put(a,-1);put(a,1);put(b,1);put(a,-1);put(b,1);put(b,-1)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.computeVertexNormals();
+  add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xb9c4c8,transparent:true,opacity:.16,roughness:.08,metalness:.2,side:THREE.DoubleSide,depthWrite:false})),false);
+ }
+ const rail=(s,drop,r,mat,shadow=true)=>add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({length:33},(_,i)=>{const t=i/32;return spot(t,s*Math.max(0,half(t)-(drop?.12:0)),lift(t)-drop)})),64,r,6,false),mat),shadow);
+ rail(1,0,.11,bronze);rail(-1,0,.11,bronze);rail(0,.1,.08,bronze);
+ const ledMat=new THREE.MeshStandardMaterial({color:0xfff3df,emissive:0xffd9a0,emissiveIntensity:0});rail(1,.13,.03,ledMat,false);rail(-1,.13,.03,ledMat,false);
+ const col=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.085,1,8),black,12),up=new THREE.Vector3(0,1,0);let ci=0;
  const strut=(s,e)=>{dummy.position.copy(s).add(e).multiplyScalar(.5);dummy.quaternion.setFromUnitVectors(up,e.clone().sub(s).normalize());dummy.scale.set(1,s.distanceTo(e),1);dummy.updateMatrix();col.setMatrixAt(ci++,dummy.matrix)};
- for(const a of [a0+.07,(a0+a1)/2,a1-.07]){
-  const fork=polar(R,a,2.05);strut(polar(R,a,0),fork);strut(fork,polar(R-HALF+.05,a,TOP+.1));strut(fork,polar(R+HALF-.05,a,TOP+.1));
- }
+ for(const t of [.2,.5,.8]){const fork=spot(t,0,1.95);strut(spot(t,0,0),fork);strut(fork,spot(t,half(t)-.05,lift(t)));strut(fork,spot(t,.05-half(t),lift(t)));strut(fork,spot(t,0,lift(t)-.1))}
  add(col);
- // Wavy bench: vertical birch boards along the arc; the wave rises into a backrest in places.
- const benchWood=new THREE.MeshStandardMaterial({color:0xd8b48b,roughness:.65});
- const boards=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),benchWood,120);
- const rb=R-.55,b0=a0+.04,b1=a1-.04,nb=Math.round(rb*(b1-b0)/.075);
- let bi=0;
- for(let i=0;i<nb&&bi<120;i++){
-  const a=b0+i/(nb-1)*(b1-b0),t=i/(nb-1);
-  const h=.44+.08*Math.sin(t*Math.PI*6)+Math.max(0,Math.sin(t*Math.PI*2.2-.6))*.32;
-  dummy.position.copy(polar(rb,a,h/2));dummy.rotation.set(0,-a,0);dummy.scale.set(.6,h,.045);dummy.updateMatrix();boards.setMatrixAt(bi++,dummy.matrix);
+ // Wavy benches of upright birch boards: one along the keel of the boat, two wings like an open book on the plaza (render-06, 08).
+ const benchWood=new THREE.MeshStandardMaterial({color:0xc4aa8a,roughness:.65}),planks=[];
+ const wave=t=>.44+.05*Math.sin(t*Math.PI*6)+Math.max(0,Math.sin(t*Math.PI*2.2-.6))*.30;
+ for(let i=0;i<76;i++){const t=i/75,p=spot(.27+.46*t,-.95+.35*Math.sin(t*Math.PI*2),0);planks.push([p.x,p.z,wave(t),yaw,.62])}
+ for(let i=0;i<30;i++){const a=i/30*Math.PI*2,p=spot(.86,0,0);planks.push([p.x+Math.cos(a)*.62,p.z+Math.sin(a)*.62,.45,-a+Math.PI/2,.42])}
+ for(const s of [-1,1])for(let i=0;i<44;i++){   // the wings follow the circle of the plaza and rise towards their ends
+  const t=i/43,a=-Math.PI*.75+s*(.03+t*.36),r=8.0-.55*Math.sin(t*Math.PI),p=polar(r,a);planks.push([p.x,p.z,.40+.10*Math.sin(t*Math.PI)+.42*t*t,-a+Math.PI/2,1.15*Math.sin(Math.PI*(.16+.72*t))]);
  }
- boards.count=bi;add(boards);
-
- // Litter bins next to the fountain benches (render-15).
- const bins=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.2,.78,14),darkMetal,4);
- for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2+.33;dummy.position.copy(polar(benchR,a,.39));dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();bins.setMatrixAt(i,dummy.matrix)}
- add(bins);
+ const boards=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),benchWood,planks.length);
+ planks.forEach(([x,z,h,turn,deep],i)=>{dummy.position.set(x,h/2+.02,z);dummy.rotation.set(0,turn,0);dummy.scale.set(.05,h,deep);dummy.updateMatrix();boards.setMatrixAt(i,dummy.matrix)});
+ add(boards);
 
  // ── L6 Park lamps with flat heads, glowing lenses and baked light pools on the paving.
  const lampSpots=lamps.map(([x,z])=>new THREE.Vector3(x,0,z));
@@ -194,14 +180,14 @@ export function createCourtyardFeatures(group,{cx,cz,benchR,darkMetal,bollards,l
  add(poles);add(heads);add(lenses,false);
 
  const poolMat=new THREE.MeshBasicMaterial({map:glowTexture(),color:0xffc77a,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8});
- const spots=[...lampSpots.map(p=>[p.x,p.z,5.2]),...bollards.map(([x,z])=>[x,z,1.8]),[...polar(R-.4,PA).toArray().filter((_,i)=>i!==1),4.5]];
+ const spots=[...lampSpots.map(p=>[p.x,p.z,5.2]),...bollards.map(([x,z])=>[x,z,1.8]),[...spot(.5,0,0).toArray().filter((_,i)=>i!==1),7]];
  const pools=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),poolMat,spots.length);
  spots.forEach(([x,z,s],i)=>{dummy.position.set(x,.075,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(s,s,1);dummy.updateMatrix();pools.setMatrixAt(i,dummy.matrix)});
  add(pools,false);pools.renderOrder=2;
 
  // Two real lights only: the fountain glow and the warm pergola light.
  const fountainLight=new THREE.PointLight(0x9fdcff,0,11,1.6);fountainLight.position.set(cx,1.2,cz);group.add(fountainLight);
- const pergolaLight=new THREE.PointLight(0xffc98a,0,8,1.8);pergolaLight.position.copy(polar(R-.6,PA,2.6));group.add(pergolaLight);
+ const pergolaLight=new THREE.PointLight(0xffc98a,0,8,1.8);pergolaLight.position.copy(spot(.5,0,2.6));group.add(pergolaLight);
 
  function setNight(s){
   water.emissiveIntensity=.42*s;basinGlowMat.opacity=.55*s;jetMat.uniforms.uNight.value=arcMat.uniforms.uNight.value=foamMat.uniforms.uNight.value=s;

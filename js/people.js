@@ -10,16 +10,16 @@ const FOUNTAIN=[7.24,6.585],SEAT=.54,TERRACE=10.29;
 // Looks from one point at another: a figure faces its own +z.
 const face=(x,z,tx,tz)=>Math.atan2(tx-x,tz-z);
 const bench=(i,off)=>{   // a place on bench i of the fountain, `off` metres from its middle
- const a=Math.PI/4+i*Math.PI/2,r=3.72,c=Math.cos(a),s=Math.sin(a);
+ const a=Math.PI/4+i*Math.PI/2,r=7.32,c=Math.cos(a),s=Math.sin(a);
  return [FOUNTAIN[0]+c*r-s*off,FOUNTAIN[1]+s*r+c*off,face(c,s,0,0)];
 };
 // name: [x, z, turn, height of the floor]
 const PLACES={
  talk1:[11.9,7.7,face(11.9,7.7,12.5,8.55),.03],listen1:[12.5,8.55,face(12.5,8.55,11.9,7.7),.03],
  sit1:[...bench(1,-.4),'seat'],sit2:[...bench(3,.35),'seat'],
- mother:[15.6,4.1,face(15.6,4.1,16.3,4.75),.1],girl:[16.3,4.75,face(16.3,4.75,15.6,4.1),.1],
- father:[14.5,5.6,face(14.5,5.6,15.4,6.3),.1],boy:[15.4,6.3,face(15.4,6.3,14.5,5.6),.1],
- talk2:[-9.6,-16.6,face(-9.6,-16.6,-10.4,-17.2),TERRACE],listen2:[-10.4,-17.2,face(-10.4,-17.2,-9.6,-16.6),TERRACE],idle1:[-11.4,-25.2,2.6,TERRACE],
+ mother:[1.0,38.6,face(1.0,38.6,1.7,39.25),.1],girl:[1.7,39.25,face(1.7,39.25,1.0,38.6),.1],
+ father:[4.4,43.9,face(4.4,43.9,5.0,42.9),.1],boy:[5.0,42.9,face(5.0,42.9,4.4,43.9),.1],
+ talk2:[-1.9,-10.6,face(-1.9,-10.6,-1.5,-11.5),TERRACE],listen2:[-1.5,-11.5,face(-1.5,-11.5,-1.9,-10.6),TERRACE],idle1:[-15.6,-2.7,2.6,TERRACE],
  walk1:[-28.5,-6.2,Math.PI,-.03],walk2:[-28.7,-20.5,0,-.03],wait1:[-28.4,-12.6,-2.2,-.03],
  walk3:[-9.5,-36.4,-Math.PI/2,-.03],walk4:[4.2,-36.7,Math.PI/2,-.03]
 };

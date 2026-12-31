@@ -175,7 +175,7 @@ export function createNeighbours(list,blocked,clear){
     const e=T.faces.length&&[[0,0],[L,0],[L,W],[0,W]].map(c=>{const t=T.at(c[0],0,c[1]);return [t[0]+t[2],c]}).sort((x,y)=>x[0]-y[0])[0][1].map((t,i)=>t?[L,W][i]-1:1),R=2.5,M=16;
     for(let i=0;i<M;i++){const g=i/M*6.2832,h=(i+1)/M*6.2832,p0=[e[0]+Math.cos(g)*R,e[1]+Math.sin(g)*R],p1=[e[0]+Math.cos(h)*R,e[1]+Math.sin(h)*R],n=[Math.cos((g+h)/2),0,Math.sin((g+h)/2)];
      const strip=(y0,y1,hex,kn)=>T.poly([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]],n,hex,kn,kn===GLASS?[[0,0],[1,0],[1,1],[0,1]]:[[i,y0],[i+1,y0],[i+1,y1],[i,y1]],i*3.1);
-     for(let f=0;f<o.floors;f++){const y=.45+f*o.fh;strip(y-.5,y+.75,o.wall,PLASTER);strip(y+.75,y+2.7,0xffffff,GLASS);strip(y+2.7,y+o.fh,0xe3dccb);if(!(i%2))T.box(p0[0]-.11,p0[0]+.11,y+.75,y+2.7,p0[1]-.11,p0[1]+.11,0xe3dccb)}
+     for(let f=0;f<o.floors;f++){const y=.45+f*o.fh;strip(f?y:-.05,y+.75,o.wall,PLASTER);strip(y+.75,y+2.7,0xffffff,GLASS);strip(y+2.7,y+o.fh,0xe3dccb);if(!(i%2))T.box(p0[0]-.11,p0[0]+.11,y+.75,y+2.7,p0[1]-.11,p0[1]+.11,0xe3dccb)}
      T.poly([[e[0],H+.35,e[1]],[p0[0]*1.0,H+.35,p0[1]],[p1[0],H+.35,p1[1]]],[0,1,0],0x86847f);strip(H,H+.35,0xe3dccb)}
    }
    roof(T,H,index?{...o,roof:o.roof==='attic'?'flat':o.roof,front:false,rise:o.rise&&Math.min(o.rise,1.6)}:o,front);

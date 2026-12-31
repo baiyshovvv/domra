@@ -75,7 +75,7 @@ const CAPTIONS={
  terrace:['Терраса на крыше стилобата','Перголы, зелень и места для отдыха'],
  explorer:['Выбор квартиры','Башня, этаж и планировка в 3D']
 };
-let captionTimer=0,captionKey='front',loaded=false,courtyard=null,presentation=null;
+let captionTimer=0,captionKey='front',loaded=false,courtyard=null,columnLights=null,presentation=null;
 function showCaption(key,[title,text],facts=false){
  if(key===captionKey&&captionTitle.textContent===title){status.textContent=text;return}
  captionKey=key;clearTimeout(captionTimer);caption.classList.add('is-changing');
@@ -324,14 +324,14 @@ loadBuilding(gltf=>{
  };
  landscape.createFacadeLights(modelBox);
  const before=visualGroup.children.length;courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
- daylight.onNight(createFacadeLights().setNight);
+ columnLights=createFacadeLights(visualGroup);daylight.onNight(columnLights.setNight);
  daylight.onNight(createPodiumRoof(visualGroup,modelBox,{light:quality.touch}).setNight);newYear.dress([street.root,...visualGroup.children.slice(before)]);
  setHour(currentHour);
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:(...how)=>stage.prepare(...how),free,resting:()=>performance.now()-lastMotion>250,indoor:on=>{showIndoor(on);showBuildingShade(!on)},smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
-  onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
+  onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);columnLights.show(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
@@ -342,6 +342,13 @@ loadBuilding(gltf=>{
    captionFacts.classList.toggle('keep',i===0||i===7);
   },
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
+ // «Квартиры и цены» under the picture: loaded when the page comes near it; a flat opens in the 3D above.
+ const near=new IntersectionObserver(e=>{if(!e.some(q=>q.isIntersecting))return;near.disconnect();
+  import('./sales.js').then(m=>m.createSales({open3D(t,n,i){
+   if(stroll?.on||construction?.on||scrollTour?.touring||buildOpening||strollLoading)return;
+   scrollTo({top:0,behavior:'smooth'});opening?.back();explorer.open();explorer.pickTower(t);explorer.pickFloor(n);
+   let tries=0;const pick=()=>{const s=explorer.state;if(s.tower!==t||s.floor!==n||s.apartment||tries++>60)return;explorer.pickApartment(i);if(!explorer.state.apartment)setTimeout(pick,120)};pick();
+  }})).catch(e=>console.error('sales',e))},{rootMargin:'1200px'});near.observe(document.getElementById('flats'));
  // The walk goes from START_HOUR to the blue hour in the flat, whatever the hour was, and gives that hour back.
  let hourBefore=START_HOUR;
  scrollTour=createScrollTour({views,camera,controls,explorer,quality,makeReady:()=>prepareWalk(true),
@@ -381,14 +388,14 @@ loadBuilding(gltf=>{
    buildLoading??=import('./construction.js').then(({createConstruction})=>createConstruction({stage,views,camera,controls,host,building,visualGroup,quality,
     makeReady:async show=>{
      coverPicture();stage.hold(true);buildSign.classList.add('is-on');await new Promise(r=>setTimeout(r,60));
-     try{setHour(BUILD_HOUR);showBuildingShade(false);show();await stage.prepare()}
+     try{setHour(BUILD_HOUR);showBuildingShade(false);columnLights.show(false);show();await stage.prepare()}
      finally{buildSign.classList.remove('is-on');stage.hold(false);requestAnimationFrame(()=>uncoverPicture())}
     },
     onStart:()=>{hourBuild=hour;newYear.show(false)},
-    onEnd:()=>{newYear.show(true);showBuildingShade(true);setHour(hourBuild);views.select('front',false);stage.refreshShadows();lastMotion=performance.now()},
+    onEnd:()=>{newYear.show(true);showBuildingShade(true);columnLights.show(true);setHour(hourBuild);views.select('front',false);stage.refreshShadows();lastMotion=performance.now()},
     onShadow:city=>stage.refreshShadows(city)}));
    construction=await buildLoading;if(!scrollTour?.touring&&!scrollTour?.starting&&explorer.state.state==='off'){preparing?.restore();await construction.start()}
-  }catch(e){console.error('construction',e);buildLoading=null;showBuildingShade(true);setHour(hour)}
+  }catch(e){console.error('construction',e);buildLoading=null;showBuildingShade(true);columnLights.show(true);setHour(hour)}
   finally{buildOpening=false;buildSign.classList.remove('is-on')}
  });
  // The guided tour has no button (owner, 2026-12-22): the P key starts it, any click or Esc stops it.
@@ -474,7 +481,7 @@ function tick(now){
  if(!loaded||document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;   // before the building is in, the loading screen covers all: drawing under it stopped the page for 2 s while shaders were built
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
  const touch=quality.touch,rest=now-lastTouch,indoors=explorer&&explorer.state.state!=='off';
- const pause=stage.busy?33:!still||rest<250?1000/quality.fps:Math.max(indoors&&rest<2500?33:water||rest>(touch?2500:10000)?(touch?333:250):125,late>40?250:0);
+ const pause=stage.busy||still&&construction?.working?33:!still||rest<250?1000/quality.fps:Math.max(indoors&&rest<2500?33:water||rest>(touch?2500:10000)?(touch?333:250):125,late>40?250:0);
  if(now-lastFrame<(pause<17?pause*.65:pause-1)){
   if(water&&still&&late<=40&&!stage.unseen(courtyard.jet)&&now-lastPatch>=(touch||rest>20000?65:32)){lastPatch=now;courtyard.update(now/1000);if(!stage.patch(water))water=null}
   return;

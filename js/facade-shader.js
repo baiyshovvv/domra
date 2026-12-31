@@ -44,7 +44,7 @@ function inject(material,key,parts){
 // Warm cream travertine: soft cloudy tone, fine horizontal slab joints, ambient shading
 // in recesses and under cornices, a little grime only at the very base, night uplights.
 export function applyStone(material){
- inject(material,'domra-stone-v3',{
+ inject(material,'domra-stone-v4',{
   map_fragment:`
    vec3 sP=vDomraPos*0.001;
    float sY=sP.y;
@@ -79,7 +79,7 @@ export function applyStone(material){
     float sH=sY-sBase;
     float sReach=sBase<1.0?1.8:1.3;
     float sWash=smoothstep(0.0,0.12,sH)*exp(-sH/sReach)*(1.0-smoothstep(sReach*1.6,sReach*2.4,sH));
-    totalEmissiveRadiance+=vec3(1.0,0.56,0.22)*diffuseColor.rgb*sWash*sSide*domraUplight*0.85;
+    totalEmissiveRadiance+=vec3(1.0,0.56,0.22)*diffuseColor.rgb*sWash*sSide*domraUplight*0.3;
    }
   `,
   aomap_fragment:`

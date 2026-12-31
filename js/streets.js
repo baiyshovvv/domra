@@ -8,12 +8,14 @@ const BIG=t=>t==='primary'||t==='secondary',STREET=t=>BIG(t)||t==='tertiary'||t=
 export const pavement=t=>BIG(t)?3:1.5;
 const KERB_FAR=330,KERB_HIGH=150,ZEBRA_FAR=420;
 
-/** roads: OSM ways {p,t}; skip(x,z) — the plot; noKerb(x,z) — exits of the plot. → {shoulder,carriage,paths,marks,kerb}: {position,normal}. */
+/** roads: OSM ways {p,t}; skip(x,z) — the plot; noKerb(x,z) — exits of the plot. → {shoulder,carriage,paths,marks,kerb}: {position,normal};
+ *  marks also has `across`: from the middle of the line to the vertex, for lineMaterial. */
 export function streetSurfaces(roads,skip,noKerb){
- const buf=()=>({position:[],normal:[]}),shoulder=buf(),carriage=buf(),paths=buf(),marks=buf(),kerb=buf();
+ const buf=()=>({position:[],normal:[]}),shoulder=buf(),carriage=buf(),paths=buf(),marks={...buf(),across:[]},kerb=buf();
  const tri=(t,a,b,c,y)=>{const up=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<0;for(const q of up?[a,b,c]:[a,c,b]){t.position.push(q[0],y,q[1]);t.normal.push(0,1,0)}};
  const strip=(t,a,b,w,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;const ox=-dz/l*w/2,oz=dx/l*w/2;
-  const q=[[a[0]-ox,a[1]-oz],[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],[b[0]-ox,b[1]-oz]];tri(t,q[0],q[1],q[2],y);tri(t,q[0],q[2],q[3],y)};
+  const q=[[a[0]-ox,a[1]-oz],[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],[b[0]-ox,b[1]-oz]];tri(t,q[0],q[1],q[2],y);tri(t,q[0],q[2],q[3],y);
+  if(t.across)for(let i=t.across.length/2;i<t.position.length/3;i++){const [x,,z]=t.position.slice(i*3,i*3+3),s=Math.sign((x-a[0])*ox+(z-a[1])*oz);t.across.push(ox*s,oz*s)}};
  const disc=(t,c,r,y)=>{for(let i=0;i<16;i++){const a=i/8*Math.PI,b=(i+1)/8*Math.PI;tri(t,c,[c[0]+Math.cos(a)*r,c[1]+Math.sin(a)*r],[c[0]+Math.cos(b)*r,c[1]+Math.sin(b)*r],y)}};
  // Kerb stone between a and b; n points to the road. Near the complex it is a real stone, 11 cm high.
  const stone=(a,b,n)=>{
@@ -114,4 +116,18 @@ export function streetSurfaces(roads,skip,noKerb){
   }
  }
  return {shoulder,carriage,paths,marks,kerb};
+}
+
+/** Lines on the road far away are thinner than a pixel, and their edges ran like ants when the camera moved (owner, 2026-12-31):
+ *  a line is drawn at least 1.2 pixels wide and as much paler, so the same amount of paint is seen. */
+export function lineMaterial(material){
+ const size={value:new THREE.Vector2(1,1)};Object.assign(material,{transparent:true,depthWrite:false});
+ const before=material.onBeforeCompile,key=material.customProgramCacheKey()+'|line';material.customProgramCacheKey=()=>key;
+ material.onBeforeCompile=(sh,r)=>{before.call(material,sh,r);sh.uniforms.uSize=size;
+  sh.vertexShader='attribute vec2 across;uniform vec2 uSize;varying float vPale;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ vec3 aim=vec3(across.x,0.,across.y);vec4 c0=projectionMatrix*modelViewMatrix*vec4(position-aim,1.),c1=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ float wide=length((c1.xy/max(c1.w,.1)-c0.xy/max(c0.w,.1))*uSize),grow=max(1.,1.2/max(wide,.02));transformed+=aim*(grow-1.);vPale=1./grow;`);
+  sh.fragmentShader='varying float vPale;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.a*=vPale;')};
+ const buffer=new THREE.Vector2();
+ return {material,watch(mesh){mesh.onBeforeRender=r=>{r.getDrawingBufferSize(buffer);size.value.copy(buffer)}}};
 }
