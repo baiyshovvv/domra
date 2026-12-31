@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-const YELLOW=0xe0a21a,DARK=0x23272a,GREY=0x6d7377,GLASS=0x16242c,WHITE=0xe9eae6,ORANGE=0xc4531f,GREEN=0x2f6b52,RED=0xa8201a,STEEL=0x9aa0a3;
+const YELLOW=0xe0a21a,DARK=0x23272a,GREY=0x6d7377,GLASS=0x16242c,WHITE=0xe9eae6,ORANGE=0xd9701c,GREEN=0x2f6b52,RED=0xa8201a,STEEL=0x9aa0a3;
 const paint=(g,color)=>{g=g.index?g.toNonIndexed():g;g.deleteAttribute('uv');const c=new THREE.Color(color),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)c.toArray(a,i*3);return g.setAttribute('color',new THREE.BufferAttribute(a,3))};
 const box=(x,y,z,w,h,d,color)=>paint(new THREE.BoxGeometry(w,h,d).translate(x,y,z),color);
 // A side outline pushed across the machine, with a small chamfer.
@@ -47,10 +47,10 @@ function rideOn(g,dt,x,z,heading){
 function dumpTruck(mat){
  const g=truck(mat),bed=new THREE.Group(),{body}=g.userData;body.add(solid(chassis(ORANGE,AXLES),mat));
  const W=2.45,p=[box(-1,.1,0,5.6,.14,W,GREY),box(1.8,.95,0,.12,1.75,W,ORANGE),box(-3.75,.8,0,.1,1.4,W,ORANGE)];
- for(const z of [-W/2,W/2]){p.push(box(-1,.85,z,5.6,1.45,.1,ORANGE));for(let x=-3.4;x<1.8;x+=.86)p.push(box(x,.85,z*1.03,.12,1.45,.1,0x9c4018))}
+ for(const z of [-W/2,W/2]){p.push(box(-1,.85,z,5.6,1.45,.1,ORANGE));for(let x=-3.4;x<1.8;x+=.86)p.push(box(x,.85,z*1.03,.12,1.45,.1,0xb0560f))}
  p.push(box(2.3,1.85,0,1.1,.09,W,ORANGE));
  bed.add(solid(p,mat));const heap=solid([paint(new THREE.SphereGeometry(1,14,8,0,Math.PI*2,0,Math.PI/2).scale(2.5,.75,1.1).translate(-1,1.2,0),0x7d6a53)],mat);bed.add(heap);bed.position.y=1.15;body.add(bed);
- g.userData.heap=heap;return g;
+ Object.assign(g.userData,{heap,bed});return g;
 }
 function mixer(mat){
  const g=truck(mat),{body}=g.userData;body.add(solid([...chassis(WHITE,AXLES),box(2,1.75,0,.9,1.1,1.9,GREEN),box(-3.5,1.7,0,.2,1.5,1.5,GREEN),
@@ -100,15 +100,9 @@ const flowing=(keys,p)=>{
  return a.slice(1).map((v,j)=>{const w=b[j+1],d=(w-v)/h,d0=(v-z[j+1])/h0,d1=(c[j+1]-w)/h1,soft=(x,y)=>x*y<=0?0:2*x*y/(x+y),m=soft(d0,d)*h,q=soft(d,d1)*h;
   return v+k*(m+k*(3*(w-v)-2*m-q+k*(2*(v-w)+m+q)))})};
 // swing, boom, stick, bucket
-const DIG=[[0,0,.10,-1.15,-.5],[.2,0,-.28,-1.0,-.2],[.38,0,-.22,-1.75,-1.35],[.5,0,.35,-1.7,-1.55],[.66,1,.5,-1.45,-1.5],[.76,1,.5,-1.05,-.1],[.86,1,.42,-1.1,-.3],[1,0,.10,-1.15,-.5]];
-// The yard loop of the trucks: a stop at `stop`, then round once.
-const LOOP={x:20.5,z:11.5,rx:10,rz:7};
+const DIG=[[0,0,.10,-1.15,-.5],[.2,0,-.28,-1.0,-.2],[.38,0,-.22,-1.75,-1.35],[.5,0,.42,-1.7,-1.55],[.66,1,.72,-1.45,-1.5],[.76,1,.72,-1.1,-.1],[.86,1,.66,-1.15,-.3],[1,0,.10,-1.15,-.5]];
 // Share of the way at the share k of the time: gathers speed over a, brakes over b.
 const run=(k,a,b)=>{k=Math.max(0,Math.min(1,k));const f=x=>x*x*x-x*x*x*x/2,V=1/(1-a/2-b/2);return V*(k<a?a*f(k/a):k>1-b?1-a/2-b/2-b*f((1-k)/b):k-a/2)};
-function drive(g,dt,u,stopAngle){
- u-=Math.floor(u);const k=u<.3?0:run((u-.3)/.7,.16,.2),a=stopAngle+k*TAU,{x,z,rx,rz}=LOOP;
- g.position.x=x+Math.cos(a)*rx;g.position.z=z+Math.sin(a)*rz;rideOn(g,dt,g.position.x,g.position.z,Math.atan2(-Math.cos(a)*rz,-Math.sin(a)*rx));return k;
-}
 // The round of a mixer, seconds: in from the street by the gate and the narrow lane between the pit and the fence, a wait in the yard until
 // the other has gone, backwards to the pump, pouring, and out again. Paths are those of the rear axle [x, z]; invented.
 const way=(...p)=>new THREE.CatmullRomCurve3(p.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal');
@@ -117,45 +111,90 @@ const IN=way(...GATE,[37.9,-8],[36.2,-1],[31.5,5.6],[26,11.2],[20.4,15.8],[15.2,
 const BACK=way([9.4,29],[9.4,21],[9.4,14],[9.4,8.4]);
 const OUT=way([9.4,8.4],[9.4,10.6],[10.6,13.6],[13.8,15.6],[18.5,14.8],[25.5,10.8],[31.5,5.6],[36.2,-1],[37.9,-8],...[...GATE].reverse());
 const ROUND=112,LEGS=[[0,32,IN,1,0,.6],[38,47,BACK,-1,.3,.35],[77,108,OUT,1,.6,0]],POUR=[49,75];
-for(const l of LEGS){l[2].arcLengthDivisions=600;l[2].getLengths()}
+// The round of a dump truck, seconds. One stands in the yard while the other is served; it leaves when the next has come in, so they never
+// meet in the lane. SLOT — from one truck to the next: seven buckets, five of them into the truck.
+const IN2=way(...GATE,[37.9,-8],[36.9,-1],[34.8,6],[32.4,12.5],[30.6,18.5],[30,23]);
+const BACK2=way([30,23],[30.4,17.5],[28.9,12],[24.8,8.7],[18.95,8]);
+const OUT2=way([18.95,8],[25,7.6],[30.4,5.2],[35,-1.2],[37.4,-8],...[...GATE].reverse());
+// The pit of the podium is dug from its west edge, between the towers: the truck backs up with its cab to the north.
+const BACK3=way([30,23],[29.2,17.5],[22.5,11],[16.4,5.5],[15.3,-1.15]),OUT3=way([15.3,-1.15],[15.8,4],[19.5,8.6],[25.5,8.8],[31,5.2],[35,-1.2],[37.4,-8],...[...GATE].reverse());
+const BUCKET=9,SLOT=BUCKET*7,LEGS2=[[0,33,IN2,1,0,.5],[43,51.5,BACK2,-1,.3,.35],[97.5,126,OUT2,1,.5,0]],LEGS3=[LEGS2[0],[43,51.5,BACK3,-1,.3,.35],[97.5,126,OUT3,1,.5,0]],LOAD=[52,97];
+for(const l of [...LEGS,...LEGS2,...LEGS3]){l[2].arcLengthDivisions=600;l[2].getLengths()}
+// Puts a truck on its way at the second s of its round.
+function travel(g,dt,s,legs){
+ let leg=legs[0];for(const l of legs)if(s>=l[0])leg=l;
+ const [from,to,path,dir,a,b]=leg,k=run((s-from)/(to-from),a,b),p=path.getPointAt(k),d=path.getTangentAt(k),heading=Math.atan2(-d.z*dir,d.x*dir);
+ g.position.x=p.x-REAR*Math.cos(heading);g.position.z=p.z+REAR*Math.sin(heading);rideOn(g,dt,p.x,p.z,heading);
+}
 function deliver(g,dt,s){
- s=((s%ROUND)+ROUND)%ROUND;let leg=LEGS[0];for(const l of LEGS)if(s>=l[0])leg=l;
- const [from,to,path,dir,a,b]=leg,k=run((s-from)/(to-from),a,b),p=path.getPointAt(k),d=path.getTangentAt(k),heading=Math.atan2(-d.z*dir,d.x*dir),u=g.userData;
- g.position.x=p.x-REAR*Math.cos(heading);g.position.z=p.z+REAR*Math.sin(heading);
- rideOn(g,dt,p.x,p.z,heading);
+ s=((s%ROUND)+ROUND)%ROUND;travel(g,dt,s,LEGS);const u=g.userData;
  // The drum mixes slowly on the way and turns the other way, faster, while it pours.
  const pour=sm((s-POUR[0])/2)*sm((POUR[1]-s)/2),empty=s>POUR[1];u.rate+=(mix(empty?.45:.9,-2.1,pour)-u.rate)*(1-Math.exp(-dt*1.4));u.turn+=u.rate*dt;u.spin.rotation.y=u.turn;
  u.flow.visible=pour>.5;return s<LEGS[2][1];
 }
+// Soil is taken away while a pit is dug, and brought back for the backfill: then the bed is tipped. Returns how much has been poured, 0–1.
+function haul(g,dt,s,bring,legs){
+ s=((s%(SLOT*2))+SLOT*2)%(SLOT*2);travel(g,dt,s,legs);
+ const {heap,bed}=g.userData,k=(s-LOAD[0])/BUCKET,n=Math.floor(k),scoops=Math.max(0,Math.min(5,n+sm((k-n-.74)/.12)));
+ const tip=bring?sm((s-55)/10)*(1-sm((s-80)/9)):0,poured=bring?sm((s-59)/14):0,full=bring?1-poured:scoops/5,a=tip*.82;
+ heap.visible=full>.01;heap.scale.set(.6+.4*full,Math.max(.01,full),.6+.4*full);
+ bed.rotation.z=a;bed.position.set(-3.75+3.75*Math.cos(a),1.15+3.75*Math.sin(a),0);   // round the hinge at the tail
+ return poured*(1-sm((s-88)/30));
+}
 
 export function createMachines(root,mat){
  const list=[],add=(g,...spans)=>{list.push({g,spans});root.add(g);return g};
- const ex1=add(excavator(mat),[.084,.15]),ex2=add(excavator(mat),[.1,.147]),dozer=add(bulldozer(mat),[.1,.147],[.224,.27],[.893,.93]);
- const trucks=[0,1].map(()=>add(dumpTruck(mat),[.082,.15],[.222,.245])),mixers=[0,1].map(()=>add(mixer(mat),[.151,.221],[.246,.4])),pumper=add(pump(mat,root),[.148,.4]);
- ex1.position.set(20.5,.05,.4);ex1.rotation.y=Math.PI/2+.0;ex2.position.set(-8,0,-17);ex2.rotation.y=.7;
- pumper.position.set(9.4,.05,1.2);pumper.rotation.y=Math.PI*.5;
+ const ex1=add(excavator(mat),[.084,.15],[.247,.296]),ex2=add(excavator(mat),[.1,.147],[.254,.295]),dozer=add(bulldozer(mat),[.1,.147],[.224,.245],[.254,.295],[.893,.93]);
+ const trucks=[0,1].map(()=>add(dumpTruck(mat),[.082,.15],[.222,.245],[.247,.296])),mixers=[0,1].map(()=>add(mixer(mat),[.151,.221],[.297,.4]));
+ // Two pumps: one serves tower А from the yard, the other pours tower Б: from the ground of the podium, as in
+ // the films, and once its pit is dug — from the yard, beside the west wall of the tower (the owner's word, 2026-12-31).
+ const PLACE=[[-12,-7],[1.6,27]];
+ const pumps=[{g:add(pump(mat,root),[.148,.245],[.297,.4]),s:1,at:[9.4,1.2],over:[17,-9.5]},{g:add(pump(mat,root),[.19,.245],[.247,.4]),s:-1,at:PLACE[0],over:[-14,17]}];
+ const third=add(mixer(mat),[.19,.245],[.247,.4]);third.rotation.y=Math.PI/2;
+ for(const {g,s,at} of pumps){g.position.set(at[0],.05,at[1]);g.rotation.y=s*Math.PI/2}
+ // Heaps of soil: beside the digger in the pit, and where the trucks tip it for the backfill.
+ const mound=()=>{const g=new THREE.IcosahedronGeometry(1,3),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+.12*Math.sin(p.getX(i)*6+p.getZ(i)*4)+.07*Math.sin(p.getZ(i)*11);p.setXYZ(i,p.getX(i)*k,Math.max(0,p.getY(i)*k),p.getZ(i)*k)}g.computeVertexNormals();const m=solid([paint(g,0x7d6a53)],mat);root.add(m);return m};
+ const spoil=mound(),tipped=mound();
  const v=new THREE.Vector3(),q=new THREE.Vector3();
  function dig(g,p,swing){const [s,b,st,bk]=flowing(DIG,p-Math.floor(p)),d=g.userData;d.top.rotation.y=s*swing;d.boom.rotation.z=b;d.stick.rotation.z=st;d.bucket.rotation.z=bk}
+ // The bulldozer: pushes slowly with the blade down, backs off faster and shifts to the next strip while it goes back.
+ function push(clock,[x,z,angle,length,strip],y){
+  const n=Math.floor(clock/17),p=clock/17-n,go=p<.6?run(p/.6,.25,.2):1-run((p-.6)/.4,.25,.25),back=sm((p-.62)/.34),lane=i=>[0,1,-1][((i%3)+3)%3]*strip,off=mix(lane(n),lane(n+1),back),yaw=p>.6?Math.sin(back*Math.PI)*Math.sign(lane(n)-lane(n+1))*-.16:0;
+  const c=Math.cos(angle),s=Math.sin(angle);dozer.rotation.set(0,angle+yaw,0);
+  dozer.position.set(x+c*go*length+s*off,y+(p<.6?.02*Math.sin(clock*7)*sm(p/.1):.012*Math.sin(clock*9)),z-s*go*length+c*off);
+  dozer.userData.blade.position.y=.42*sm((p-.56)/.06)*sm((1-p)/.06);
+ }
  let was=null;
  return (t,clock,floor,built)=>{
   const dt=was===null?0:Math.min(.5,Math.max(0,clock-was));was=clock;
   for(const {g,spans} of list){let k=0;for(const [a,b] of spans)k=Math.max(k,sm((t-a)/.004)*sm((b-t)/.004));g.visible=k>.01;g.scale.setScalar(Math.max(k,.01))}
-  if(ex1.visible)dig(ex1,clock/11,Math.PI);
-  if(ex2.visible){dig(ex2,clock/9+.4,2.2);ex2.position.y=floor}
-  trucks.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;const k=drive(g,dt,clock/24+i/2,-Math.PI/2);g.userData.heap.scale.y=t>.2?1-k*.99:k>0?1:.05+.95*sm(((clock/24+i/2)%1)/.3)});
-  mixers.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;g.visible=deliver(g,dt,clock+54+i*ROUND/2)});
-  if(dozer.visible){
-   const p=(clock/12)%1,go=p<.55?sm(p/.55):1-sm((p-.55)/.45),deep=t<.2;
-   dozer.rotation.y=deep?.35:t<.5?Math.PI/2:Math.PI;dozer.position.set(...(deep?[-17+go*13*Math.cos(.35),floor,-24-go*13*Math.sin(.35)]:t<.5?[30.5,.05,20-go*9]:[30-go*18,.05,24]));
-   dozer.userData.blade.position.y=.35*sm((p-.53)/.06)*sm((1-p)/.05);
+  const work=clock+50,podium=t>.246,bring=t>.2&&!podium;   // which pit is served; bring — soil comes back for the backfill
+  if(ex1.visible){
+   // Five buckets into the truck, then it backs from the edge and comes again while the trucks change.
+   const s=(((work-LOAD[0])%SLOT)+SLOT)%SLOT,rest=s-BUCKET*5;dig(ex1,rest<0?s/BUCKET:0,Math.PI);
+   const away=rest>0?1.7*sm((rest-1)/5)*(1-sm((rest-10)/6)):0;
+   if(podium){ex1.position.set(7.7+away,.05,.4);ex1.rotation.y=Math.PI}else{ex1.position.set(20.5,.05,.4+away);ex1.rotation.y=Math.PI/2}
   }
-  const {pipe}=pumper.userData;for(const m of pipe)m.visible=pumper.visible;
-  if(pumper.visible){
-   // The boom rises over the edge of the newest slab and moves its hose about: over tower A, or the raft while it is poured.
-   const y=Math.max(built,t<.185?-8:t<.235?-4:0),a=clock*.35,tip=[17+Math.sin(a)*6,y+1.6,-9.5-Math.sin(a*.63+1)*5],h=Math.max(y+8,11);
-   v.set(0,2.6,-1.75).applyAxisAngle(q.set(0,1,0),0).add(pumper.position);
-   const s=pumper.scale.x,P=[[v.x,2.6,v.z],[mix(v.x,tip[0],.06),mix(2.6,h,.55),v.z+.5],[mix(v.x,tip[0],.25),h,mix(v.z,tip[2],.2)],[mix(v.x,tip[0],.7),h+1.2,mix(v.z,tip[2],.72)],[tip[0],y+5.4,tip[2]],tip];
-   pipe.forEach((m,i)=>{const A=P[i],B=P[i+1];m.position.set(...A);q.set(B[0]-A[0],B[1]-A[1],B[2]-A[2]);const L=q.length();m.quaternion.setFromUnitVectors(v.set(1,0,0),q.normalize());m.scale.set(L*s,s,s)});
+  spoil.visible=ex2.visible;
+  if(ex2.visible){
+   const [x,z]=podium?[-9,-16]:[-8,14];dig(ex2,clock/10+.4,2.2);ex2.position.set(x,floor,z);ex2.rotation.y=.7;
+   spoil.position.set(x-7.4,floor,z-1.8);const k=.75+.25*Math.sin(clock*.05);spoil.scale.set(2.7,1.25*k,2.4);
+  }
+  let poured=0;trucks.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;poured=Math.max(poured,haul(g,dt,work+i*SLOT,bring,podium?LEGS3:LEGS2))});
+  tipped.visible=bring&&trucks[0].visible&&poured>.02;tipped.position.set(14.2,.03,8);tipped.scale.set(1.9*(.5+.5*poured),1.15*poured+.01,2*(.5+.5*poured));
+  mixers.forEach((g,i)=>{if(!g.visible)return;g.position.y=.05;g.visible=deliver(g,dt,clock+54+i*ROUND/2)});
+  const [px,pz]=PLACE[podium?1:0];pumps[1].g.position.set(px,.05,pz);third.position.set(px,.05,pz-7.2+REAR);
+  if(third.visible){const u=third.userData;u.turn-=dt*2.1;u.spin.rotation.y=u.turn;u.flow.visible=true}
+  // For the backfill it waits aside till the bed is down again, then pushes the heap into the gap.
+  const after=((work-LOAD[0])%SLOT+SLOT)%SLOT-38;
+  if(dozer.visible)push(t>.2&&t<.246?Math.max(0,after)/25*17:clock,...(t<.2?[[-23,27,.2,14,2.4],floor]:t<.246?[[13.7,15,Math.PI/2,13,0],.05]:t<.5?[[-22,-26,.3,12,2.4],floor]:[[30,24,Math.PI,16,2],.05]));
+  for(const {g,s,over} of pumps){
+   const {pipe}=g.userData;for(const m of pipe)m.visible=g.visible;if(!g.visible)continue;
+   // The boom rises over the edge of the newest slab and moves its hose about: over the tower, or the raft while it is poured.
+   const y=s>0?Math.max(built[0],t<.185?-8:t<.235?-4:0):Math.max(built[1],0),a=clock*.35+s,tip=[over[0]+Math.sin(a)*6,y+1.6,over[1]-Math.sin(a*.63+1)*5],h=Math.max(y+8,11);
+   v.set(0,2.6,-1.75*s).add(g.position);
+   const k=g.scale.x,P=[[v.x,2.6,v.z],[mix(v.x,tip[0],.06),mix(2.6,h,.55),v.z+.5*s],[mix(v.x,tip[0],.25),h,mix(v.z,tip[2],.2)],[mix(v.x,tip[0],.7),h+1.2,mix(v.z,tip[2],.72)],[tip[0],y+5.4,tip[2]],tip];
+   pipe.forEach((m,i)=>{const A=P[i],B=P[i+1];m.position.set(...A);q.set(B[0]-A[0],B[1]-A[1],B[2]-A[2]);const L=q.length();m.quaternion.setFromUnitVectors(v.set(1,0,0),q.normalize());m.scale.set(L*k,k,k)});
   }
  };
 }

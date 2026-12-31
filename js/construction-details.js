@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createTrees} from './trees.js';
-import {TOWER,TOWERS,SHEAR,SHEAR_WALLS,LIFT_SHAFT,PIT_EDGE,sx,sz,sy} from './construction-data.js';
+import {TOWER,TOWERS,SHEAR,SHEAR_WALLS,LIFT_SHAFT,PITS,sx,sz,sy} from './construction-data.js';
 
 const H=2.9;   // height the formwork is drawn at; it is stretched to the storey
 const TIMBER=[0xb5844f,0xa8733f,0xc79a63,0x96683c,0xbd8d58],PLY=0x4a3427,RUST=0x6e4630,BLUE=0x2b5fb4,DARK=0x2b3036;
@@ -87,15 +87,21 @@ export function createDetails(root,mat,{levels,lite=false,gone}){
   P.forEach(([x,z,k],j)=>crew.push({i,x:g.position.x+x,z:g.position.z+z,k,a:j*2.4+i}));
   return {forms:mesh(gi,g),basement:mesh(go,g),deck:mesh(gd,g),list:levels(i),y:0,on:false};
  });
- for(const [x,z,k,a] of [[14.6,3.4,0,2],[11.8,-1,1,1.2],[24.5,24.6,0,-.6],[4.6,22,1,.4],[33.4,31.5,0,-1.4]])crew.push({i:-1,x,z,k,a});
+ for(const [x,z,k,a] of [[14.6,3.4,0,2],[12.4,6.4,1,1.2],[24.5,24.6,0,-.6],[5.4,19.6,1,.4],[33.4,31.5,0,-1.4],[-13.6,-12.4,0,.8],[-6.6,-15.2,1,2.6],[-18,-20,0,1.4]])crew.push({i:-1,x,z,k,a});
  const men=[0,1].map(k=>{const m=new THREE.InstancedMesh(worker(k),mat,crew.length);m.castShadow=true;m.frustumCulled=false;m.renderOrder=-10;root.add(m);return m});
  // On the ground: timber, props and rolled sheets by the gate.
- const yard=[];pile(yard,3.6,27.5,2.4,.9,6,TIMBER,.06);pile(yard,7.2,33.6,2,.7,5,TIMBER,1.5);pile(yard,18.6,34.6,1.8,.8,3,BLUE,1.5);pile(yard,1.6,12.4,1.6,.5,5,RUST,.03,.07);
- for(const [x,z,s] of [[22.6,33.8,1.5],[13.4,35.6,1.1],[31.8,14.6,1.2]]){const g=new THREE.IcosahedronGeometry(1,2),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+.22*Math.sin(p.getX(i)*7+p.getZ(i)*5)+.12*Math.sin(p.getZ(i)*13);p.setXYZ(i,p.getX(i)*k*s*1.3,Math.max(0,p.getY(i)*k*s*.62),p.getZ(i)*k*s)}g.computeVertexNormals();yard.push(paint(g.translate(x,.02,z),0x2a6fd0))}
+ const yard=[];pile(yard,14,29.5,2.4,.9,6,TIMBER,.06);pile(yard,2.6,35,2,.7,5,TIMBER,1.5);pile(yard,18.6,34.6,1.8,.8,3,BLUE,1.5);pile(yard,20.5,28,1.6,.5,5,RUST,.03,.07);
+ for(const [x,z,s] of [[22.6,33.8,1.5],[13.4,35.6,1.1],[34.4,40.2,1.2]]){const g=new THREE.IcosahedronGeometry(1,2),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+.22*Math.sin(p.getX(i)*7+p.getZ(i)*5)+.12*Math.sin(p.getZ(i)*13);p.setXYZ(i,p.getX(i)*k*s*1.3,Math.max(0,p.getY(i)*k*s*.62),p.getZ(i)*k*s)}g.computeVertexNormals();yard.push(paint(g.translate(x,.02,z),0x2a6fd0))}
  const ground=mesh(yard);ground.position.y=.05;
+ // The whole ground of the podium between the towers serves as a store till its own pit is dug: steel, timber, gravel, sheets.
+ const store=[];pile(store,-19.5,-24,2.2,.5,9,RUST,.05,.07);pile(store,-16,-25,1.8,.4,9,RUST,-.04,.07);pile(store,-21.5,-11,2,.45,8,RUST,1.5,.07);
+ pile(store,-4.5,-25.5,2.4,.9,6,TIMBER,.1);pile(store,-5,-17.5,2.2,.7,5,TIMBER,1.45);pile(store,-22,-3.4,1.8,.7,3,BLUE,.2);
+ for(const [x,z,s,h,color] of [[-13,-29.4,3.2,.62,0x8d877c],[-8.6,-30,2.3,.62,0x9c9689],[-23,-17.6,1.2,.62,0x2a6fd0],[-1.6,-11,1.1,.62,0x2a6fd0]]){const g=new THREE.IcosahedronGeometry(1,3),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+.1*Math.sin(p.getX(i)*7+p.getZ(i)*5)+.06*Math.sin(p.getZ(i)*13);p.setXYZ(i,p.getX(i)*k*s*1.2,Math.max(0,p.getY(i)*k*s*h),p.getZ(i)*k*s)}g.computeVertexNormals();store.push(paint(g.translate(x,.02,z),color))}
+ for(const [x,z] of [[-24.8,-28],[-24.8,-22.5]])store.push(box(x,0,z,2.4,2.5,5,0x2c4a63),box(x+1.22,.2,z,.04,2,.9,0x1d2c38));
+ const podium=mesh(store);podium.position.y=.05;
  // Blue sheets over both long edges of the pit beside tower А: folds, one white piece each.
- const sheets=[[PIT_EDGE[0][1],1],[28.6,-1]].map(([edge,side])=>{
-  const from=PIT_EDGE[0][0]+.6,to=29.8,N=150,M=8,g=new THREE.PlaneGeometry(1,1,N,M).toNonIndexed(),p=g.attributes.position,col=new Float32Array(p.count*3),blue=new THREE.Color(0x1f66cc),white=new THREE.Color(0xd9dfe2);
+ const sheets=[[PITS[0].foot[0][1],1],[28.6,-1]].map(([edge,side])=>{
+  const from=PITS[0].foot[0][0]+.6,to=29.8,N=150,M=8,g=new THREE.PlaneGeometry(1,1,N,M).toNonIndexed(),p=g.attributes.position,col=new Float32Array(p.count*3),blue=new THREE.Color(0x1f66cc),white=new THREE.Color(0xd9dfe2);
   for(let i=0;i<p.count;i++){const u=p.getX(i)+.5,v=.5-p.getY(i),x=from+(to-from)*u,mid=(Math.floor(i/6)%N+.5)/N,fold=Math.sin(x*2.9)*.13+Math.sin(x*6.7+1)*.06+Math.sin(x*1.1)*.1;
    p.setXYZ(i,sx(x),.45-v*(6.4+Math.sin(x*.9)*.5+Math.sin(x*2.3)*.25),sz(edge)+side*(.42+fold*(.3+v)-(v<.13?1.1*(1-v/.13):0)));(mid>.34&&mid<.5?white:blue).toArray(col,i*3)}
   g.deleteAttribute('uv');g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g});
@@ -117,12 +123,12 @@ export function createDetails(root,mat,{levels,lite=false,gone}){
     w.forms.visible=true;w.basement.visible=!!l.under;
     for(const f of [w.forms,w.basement]){f.position.y=sy(l.lo);f.scale.y=Math.max(.01,grow*(l.hi-l.lo-.65)/H)}
    }
-   cover.visible=t>.13&&t<.236;ground.visible=t>.05&&t<gone;pines.visible=t<gone;this.t=t;
+   cover.visible=t>.13&&t<.236;ground.visible=t>.05&&t<gone;podium.visible=t>.15&&t<.25;pines.visible=t<gone;this.t=t;
   },
   /** The crew looks about while the machines work. */
   move(clock){
    const t=this.t;men.forEach((mesh,k)=>{let n=0;for(const c of crew){
-    if(c.k!==k||(c.i<0?t<.05||t>gone:!towers[c.i].on))continue;
+    if(c.k!==k||(c.i<0?t<.05||t>gone||c.x<0&&(t<.15||t>.25):!towers[c.i].on))continue;
     q.setFromAxisAngle(up,c.a+Math.sin(clock*.5+c.a*3)*.5);m.compose(pos.set(c.x,c.i<0?.06:towers[c.i].y,c.z),q,one.setScalar(1.03));mesh.setMatrixAt(n++,m)}
     mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true});
   }

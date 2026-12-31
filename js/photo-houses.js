@@ -211,8 +211,8 @@ export function createStreetHouses(group){
   for(let i=0;i<5;i++){const a=i*1.29;east.block(a,a+.62,i?3.6:0,H+(i?0:.1),-.4,.3,WHITE,PLASTER);
    for(let f=0;f<5;f++){const y=3.7+f*3.62;east.glass(a+.68,a+1.24,y+.1,y+2.75,-.3,i*7+f*3);east.plate(a+.62,a+1.29,y+2.85,y+3.5,-.28,0xb9b7b2,PLASTER)}}
   east.block(0,S,H-.7,H-.45,-.35,-.1,0x9fb0c4);
-  // Red portal and the louvred bay inside it
-  east.block(S,S+1.15,0,H+1.4,-.4,1.1,RED,PLASTER);east.block(L-1.15,L,0,H+1.4,-.4,1.1,RED,PLASTER);east.block(S+1.15,L-1.15,H-.6,H+1.4,-.4,1.1,RED,PLASTER);
+  // Red portal and the louvred bay inside it. It stands 6 cm out of the north wall: in one plane with it the red side flickered.
+  east.block(S,S+1.15,0,H+1.4,-.4,1.1,RED,PLASTER);east.block(L-1.15,L+.06,0,H+1.4,-.4,1.1,RED,PLASTER);east.block(S+1.15,L-1.15,H-.6,H+1.4,-.4,1.1,RED,PLASTER);
   east.plate(S+1.15,L-1.15,0,H-.6,-.35,0x24282d);
   const a=S+2,b=L-1.4,y0=3.1,y1=H-1.5;
   for(let f=0;f<5;f++)for(let k=0;k<4;k++)east.glass(S+1.25+k*2.05,S+3.2+k*2.05,3.4+f*3.62,6.7+f*3.62,-.3,50+f*9+k*5);
@@ -230,7 +230,7 @@ export function createStreetHouses(group){
   }
   poly([[x0,H-.4,z0],[x1,H-.4,z0],[x1,H-.4,z1],[x0,H-.4,z1]],[0,1,0],0x8e8d89);
   for(const q of [[x0,x1,z0,z0+.25],[x0,x1,z1-.25,z1],[x1-.25,x1,z0,z1]])box(q[0],q[1],H-.4,H+.25,q[2],q[3],WHITE,PLASTER);
-  box(x0+.4,x0+5,H-.4,H+1.3,z0+S,z1,WHITE,PLASTER);
+  box(x0+.3,x0+5,H-.4,H+1.3,z0+S+.1,z1-.3,WHITE,PLASTER);
   // Dark picket fence along the street
   for(let z=z0-.2;z<z1+.2;z+=.32)if(z<80||z>84)box(-39.03,-38.97,.15,1.95,z,z+.13,0x3b3a3c);
   for(const y of [.4,1.6]){box(-38.97,-38.93,y,y+.07,z0-.2,80,0x3b3a3c);box(-38.97,-38.93,y,y+.07,84,z1+.2,0x3b3a3c)}

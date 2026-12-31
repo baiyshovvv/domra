@@ -58,10 +58,11 @@ function rangeHeight(s,r,seed){
  return softMax(softMax(adyr,front,70),main,80);
 }
 
-// Both ends of the range come down gently (owner, 2026-12-30: two lines drawn over the views to the west and to the east).
-// Height of the crest, scene metres, by direction: degrees from south, west is positive. Between −51° and 61° the crest is as it was.
-const CREST=[[-110,0],[-103,150],[-96,240],[-91,286],[-87.5,385],[-84,425],[-80,494],[-76.5,538],[-73,600],[-69.5,630],[-65,700],[-61,694],[-55.5,665],[-53.3,725],[-51,810],[-48,2000],
- [58,2000],[61,892],[63,840],[66.5,790],[69,717],[71,657],[73,577],[76.5,500],[80,450],[84,375],[89.5,325],[93,234],[96,140],[98.5,80],[103,25],[110,0]];
+// Height of the crest, scene metres, by direction (degrees from south, west is positive): the line the owner drew over the view to the south
+// on 2026-12-31 (the range was too tall for Bishkek: in life the crest, some 40 km away, stands only 5–6° over the horizon), and at both
+// ends the lines of 2026-12-30.
+const CREST=[[-110,0],[-103,150],[-96,240],[-91,286],[-87.5,385],[-84,425],[-80,494],[-76.5,530],[-69.5,585],[-61,625],[-48,650],[-28,680],[-24,715],[-19,735],[-16,768],[-13,745],[-10,705],[-7,722],[-4,655],[-1,628],[2,642],[5,705],[8,750],[11,810],[14,880],[17,845],[20,805],[23,726],[26,610],[29,535],[32,524],[38,534],[41,536],[44,476],[47,432],[60,420],[76.5,405],[84,370],[89.5,325],[93,234],[96,140],[98.5,80],[103,25],[110,0]];
+const SIZE=.75;   // the range is lower than its drawing by about this much; snow, rock and grass keep their places on the slope
 function crestAt(deg){
  let i=1;while(i<CREST.length-1&&CREST[i][0]<deg)i++;
  const [a,h]=CREST[i-1],[b,g]=CREST[i];return h+(g-h)*THREE.MathUtils.clamp((deg-a)/(b-a),0,1);
@@ -79,7 +80,7 @@ function buildRange({r0,r1,arc,segments,rows,seed}){
   top=crestAt(THREE.MathUtils.radToDeg(a)),k=Math.min(1,top/level,1.06*top/crest[i]);
   for(let j=0;j<=rows;j++){
    const r=r0+(r1-r0)*j/rows,h=heights[i][j]*k;
-   positions.push(Math.sin(a)*r,h-18,-Math.cos(a)*r);field.push(s,r,h);
+   positions.push(Math.sin(a)*r,h-18,-Math.cos(a)*r);field.push(s,r,h/SIZE);
   }
  }
  const stride=rows+1,indices=[];
@@ -153,7 +154,7 @@ uniform float uTime;
 #include <opaque_fragment>`).replace('#include <fog_fragment>',`
 #ifdef USE_FOG
  // Aerial haze: thick and pale at the foot (the city's own haze), thin and blue on the high slopes.
- float far=smoothstep(1900.,5600.,length(vWorld.xz)),up=clamp(vWorld.y/900.,0.,1.);
+ float far=smoothstep(1900.,5600.,length(vWorld.xz)),up=clamp(vWorld.y/680.,0.,1.);
  float haze=mix(.62,.17,smoothstep(0.,.62,up))+.20*far;
  float mist=texture2D(uNoise,vec2(vWorld.x/5200.+uTime*.0012,vWorld.y/900.+vWorld.z/9000.)).r;
  haze+=.22*smoothstep(.48,.66,mist)*smoothstep(.34,.04,up);

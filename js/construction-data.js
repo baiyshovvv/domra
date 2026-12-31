@@ -18,7 +18,12 @@ export const SHEAR_WALLS=[
  ...side(7.7,6.2,[[1.7,1.6],[1.5,1.4],[1.2,0]]),...side(7.7,13.6,[[1.2,1.4],[1.5,1.6],[1.7,0]]),
  ...side(29.3,6.2,[[.8,2],[1.6,1.6],[1.4,0]]),...side(29.3,13.6,[[1.4,1.6],[1.6,2],[.8,0]])];
 export const LIFT_SHAFT=[9.2,15.3,14.9,17.85];   // КР-4
-// Bottom of the pit of the first stage and the bored piles around it (КР-1, КР-2). The hatched car park of the second stage is left out.
-export const PIT_EDGE=[[-1.4,-1.5],[60.8,-1.5],[60.8,65.9],[36.2,65.9],[36.2,36.8],[30.3,36.8],[30.3,28.6],[-1.4,28.6]];
-export const PIT_SLOPE=3;   // the east side is dug with a slope
-export const PILES=[[-1.7,-1.8,-1.7,28.6],[-.7,-1.8,61,-1.8],[36.4,66.2,61,66.2]],PILE_FOOT=-12.7;
+// The sheets (КР-1, КР-2) give one pit for the first stage. On the real site (films of the company, December 2026) the towers were dug
+// first, each in its own pit, and the ground of the podium between them is whole: machines and steel stand on it. Its pit comes later
+// (PODIUM_PIT). foot — the bottom, rim — the upper edge: towards the podium the ground is left with a slope, that side is not on the sheets.
+export const PITS=[
+ {foot:[[-1.4,-1.5],[30.5,-1.5],[30.5,28.6],[-1.4,28.6]],rim:[[-1.4,-1.5],[32.8,-1.5],[32.8,28.6],[-1.4,28.6]]},
+ {foot:[[36.2,36.3],[60.8,36.3],[60.8,65.9],[36.2,65.9]],rim:[[36.2,34],[63.8,34],[63.8,65.9],[36.2,65.9]]}];
+export const PODIUM_PIT={foot:[[30.4,-1.5],[60.8,-1.5],[60.8,36.4],[30.4,36.4]],rim:[[30.2,-1.5],[63.8,-1.5],[63.8,36.6],[30.2,36.6]]};
+// Bored piles: line [x1,y1,x2,y2], start and end of the drilling on the slider, when they are no longer needed.
+export const PILES=[[[-1.7,-1.8,-1.7,28.6],.058,.236],[[-.7,-1.8,30.4,-1.8],.066,.236],[[36.4,66.2,61,66.2],.075,.236],[[30.9,-1.8,61,-1.8],.23,.352]],PILE_FOOT=-12.7;
