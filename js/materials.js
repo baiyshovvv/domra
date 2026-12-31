@@ -1,6 +1,7 @@
 // Enhanced building materials. The original materials are kept as the neutral comparison mode.
 import * as THREE from 'three';
 import {applyStone,applyCopper} from './facade-shader.js';
+import {creaseNormals} from './facade-normals.js';
 
 // Coplanar finish layers, higher number = drawn on top.
 const ROOF_LAYERS=[['POVERH_-BETON',3],['DEREVO_OBSIVKA',2],['POVERH_-PLASTIK',1]];
@@ -19,6 +20,9 @@ const PODIUM_COPPER_TOP=9000;
 const STOREY=3600,BELT=1000,BELT_FOOT=12500;
 const MENDED=[[0,4],[1,4],[2,5],[3,4]].map(([bad,good])=>[BELT_FOOT+bad*STOREY,BELT_FOOT+good*STOREY]);
 
+// Flat panels, panes and walls whose normals the export had averaged around their corners (js/facade-normals.js).
+const CRISP=/STEKLO_GOLUBOE|METALL-MED|KRASKA-13/;
+
 export function createMaterials(nightWindows){
  const updatedMaterials=[];const materialCache=new Map();let enhanced=true;
 
@@ -26,6 +30,7 @@ export function createMaterials(nightWindows){
   const copperMeshes=[];
   root.traverse(obj=>{if(!obj.isMesh)return;
    nightWindows.prepare(obj);
+   if(CRISP.test(obj.material.name||''))creaseNormals(obj.geometry);
    const old=obj.material;const list=Array.isArray(old)?old:[old];
    // The podium roof (≈9.9 m in the model) stacks the roof slab, the wood decking and the concrete
    // paving in one plane, which flickers (z-fighting). Pull the finish layers toward the camera in a
@@ -93,11 +98,11 @@ export function createMaterials(nightWindows){
      if(name.includes('PROZRAC')){m.roughness=.05;m.envMapIntensity=1.2;}
     } else if(name.includes('KRASKA-13')||name.includes('KRASKA-01')){
      // Facade stone: pilasters, cornices and parapets.
-     m.color.set('#f3ede4');m.metalness=0;m.roughness=.72;m.envMapIntensity=.7;
+     m.color.set('#e6e5e4');m.metalness=0;m.roughness=.72;m.envMapIntensity=.7;
      applyStone(m);
     } else if(name.includes('METALL-MED')){
      // Copper spandrel panels and roof crown.
-     m.color.set('#c99071');m.metalness=.3;m.roughness=.62;m.envMapIntensity=1.15;
+     m.metalness=.72;m.roughness=.4;m.envMapIntensity=1.5;
      applyCopper(m);
     } else if(name==='METALL-ALUMINIJ'||name.includes('METALL-ALUMINIJ_STENA')){
      // Thin window frames and base trim: dark warm graphite.

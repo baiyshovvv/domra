@@ -288,7 +288,7 @@ const callPeople=()=>startTier()==='lite'?Promise.resolve():createPeople(visualG
 // Real cars instead of the drawn ones near the complex (js/real-cars.js), also after the building.
 const callCars=()=>startTier()==='lite'?Promise.resolve():createRealCars({...quality.touch?{fine:false,far:quality.phone?90:140}:{},warm:meshes=>{const g=new THREE.Group();g.children=meshes;return renderer.compileAsync(g,camera,scene)}})
  .then(cars=>{stage.beforeRender(cars.update);renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('cars',e));
-function shadeNear(){const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
+function shadeNear(){const near=new Set();for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
 // Streets, houses, trees and mountains get their shaders while the building is on its way: on a usual line that costs no time
 // at all, afterwards it was half of the wait.
 let arrived=false;
@@ -304,6 +304,7 @@ loadBuilding(gltf=>{
  // Every material the building can show (original and enhanced), for the Explorer's section cut.
  const buildingMaterials=new Set(),collect=o=>{if(o.isMesh)[].concat(o.material).forEach(m=>buildingMaterials.add(m))};
  building.traverse(collect);materials.improve(building);building.traverse(collect);visualGroup.add(building);
+ shadeMaterials([...buildingMaterials].filter(m=>/KRASKA-(13|01)|METALL-MED/.test(m.name||'')),1.7);   // stone and copper: the depth of the facade (owner, 2026-12-31)
  const modelBox=new THREE.Box3().setFromObject(building);
  // Taps, sanitary ware and upholstery inside the flats: half a million triangles that nobody sees from outside (checked by
  // pixels from the facade, courtyard, terrace and street). Drawn only once a floor is open.

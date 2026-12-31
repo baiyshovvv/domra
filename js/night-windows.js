@@ -49,7 +49,7 @@ export function createNightWindows(THREE) {
   // windowCoord layout is described in glass-shader.js.
   const glow=new Float32Array(n*4),coord=new Float32Array(n*4);
   for(let i=0;i<n;i++){
-   const b=groups.get(root(i));if(!b.room)continue;
+   const b=groups.get(root(i));if(!b.room){if(b.max[1]-b.min[1]>2000)coord[i*4+3]=-1;continue}
    if(b.lit)glow.set([b.color.r*b.intensity,b.color.g*b.intensity,b.color.b*b.intensity,b.onset],i*4);
    const x=b.axis===0?p.getX(i):p.getZ(i);
    coord[i*4]=(x-b.min[b.axis])/Math.max(1,b.max[b.axis]-b.min[b.axis]);

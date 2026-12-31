@@ -1,7 +1,8 @@
 // Soft shade around the building, counted ahead (tools/exterior/shade.py): how much sky, lit ground and walls every point of the
 // air sees, in cells of 35 cm. Dims only the light from all sides (sky, bounce), so the courtyard, the terrace and the ground at the
-// foot of the walls get their depth at any hour (the building itself keeps its own shading); the sun and its shadows stay live. One texture lookup.
+// foot of the walls get their depth at any hour, and so do the stone and copper of the facade (recesses, columns, belts); the sun and its shadows stay live. One texture lookup.
 import * as THREE from 'three';
+import {facadeMirror} from './facade-light.js';
 
 const DIR='assets/exterior/shade',U={shadeOn:{value:0},shadeMap:{value:null},shadeMin:{value:new THREE.Vector3()},shadeSize:{value:new THREE.Vector3(1,1,1)}};
 const HEAD=`uniform float shadeOn;uniform highp sampler3D shadeMap;uniform vec3 shadeMin,shadeSize;
@@ -28,20 +29,20 @@ export async function loadBuildingShade(){
 }
 let ready=0;
 /** Off while a floor is cut open: the cells inside the flats are dark. */
-export function showBuildingShade(on){U.shadeOn.value=on?ready:0}
+export function showBuildingShade(on){U.shadeOn.value=on?ready:0;facadeMirror.value=on?1:0}
 
 /** Materials that take the shade. Before their shaders are built. */
-export function shadeMaterials(list){
+export function shadeMaterials(list,deep=1){   // deep: how strongly recesses darken
  for(const m of list){
   if(!m.isMeshStandardMaterial||m.alphaTest>0||m.userData.shaded)continue;m.userData.shaded=true;
   const before=m.onBeforeCompile,key=m.customProgramCacheKey(),glass=/STEKLO/.test(m.name||'');
   m.onBeforeCompile=(sh,r)=>{before.call(m,sh,r);Object.assign(sh.uniforms,U);
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+HEAD).replace('#include <aomap_fragment>',`{
-    float bs=buildingShade((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition,inverseTransformDirection(normal,viewMatrix));
+    float bs=buildingShade((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition,inverseTransformDirection(normal,viewMatrix));${deep===1?'':`bs=pow(bs,${deep.toFixed(2)});`}
     reflectedLight.indirectDiffuse*=pow(vec3(bs),vec3(.92,1.,1.1));   // light left in a corner has met warm stone
     ${glass?'':'reflectedLight.indirectSpecular*=bs;'}
    }
    #include <aomap_fragment>`)};
-  m.customProgramCacheKey=()=>key+'|shade';m.needsUpdate=true;
+  m.customProgramCacheKey=()=>key+'|shade'+deep;m.needsUpdate=true;
  }
 }

@@ -10,6 +10,8 @@
 // w = floor(panel height in cm) + per-panel random seed 0…1.
 // windowGlow (vec4): rgb = lamp colour × intensity (0 for rooms that stay dark), a = switch-on order.
 
+import {facadeMirror,LIGHT_HEAD,mirrorCode} from './facade-light.js';
+
 // 1 while the camera stands in an apartment (explorer.js): the panes around it are clear, not mirrors.
 export const glassInside={value:0};
 
@@ -47,6 +49,7 @@ float gFrame=0.0;
 float gClear=glassInside*(1.0-smoothstep(12.0,16.0,length(vViewPosition)));
 if(gClear>0.5)gRoom=0.0;
 diffuseColor.a=mix(diffuseColor.a,0.07,gClear);
+if(vWindowCoord.w<-0.5)diffuseColor.rgb*=mix(0.34,1.0,gClear);   // tall panes without a drawn room (the top floor): dark glass, not pale plastic
 // Metres per pixel on the panel (taken outside any branch so derivatives stay defined).
 float gPx=max(max(fwidth(vWindowCoord.x*abs(vWindowCoord.z)),fwidth(vWindowCoord.y*floor(vWindowCoord.w)*0.01)),0.002);
 // 1 close up, 0 when a pane is only a few pixels: room detail and contrast fade out with distance.
@@ -70,6 +73,12 @@ if(gRoom>0.5){
 
 // After emissivemap_fragment (normal and view direction are known here).
 const FRAGMENT_EMISSIVE=`
+// No pane stands quite straight: each mirrors its own piece of the sky.
+if(vWindowCoord.z!=0.0){
+ float gS=fract(vWindowCoord.w);
+ vec2 gTilt=(vec2(glassHash(gS*5.0),glassHash(gS*11.0))-0.5)*vec2(0.06,0.035);
+ normal=normalize(normal+gTilt.x*normalize(cross(normal,vec3(0.0,1.0,0.0))+1e-5)+gTilt.y*(viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);
+}
 vec3 gView=normalize(vViewPosition);
 float gNdV=clamp(dot(normal,gView),0.0,1.0);
 float gGraze=pow(1.0-gNdV,5.0);
@@ -100,11 +109,11 @@ if(gRoom>0.5){
  // By day only a few soft, low-contrast shapes show (pale ceiling, darker floor), close to a flat
  // average tone; at distance the room becomes that flat tone and dims so reflection dominates.
  vec3 gFlat=vec3(0.42,0.40,0.37);
- vec3 gDaySurf=mix(gFlat,gCol*gLight*mix(1.0,0.6,gP.z),0.45*gDetail)*mix(0.55,1.0,gDetail);
+ vec3 gDaySurf=mix(gFlat,gCol*gLight*mix(1.0,0.6,gP.z),0.75*gDetail)*mix(0.55,1.0,gDetail);
  // Lamp near the ceiling centre at night.
  float gLit=smoothstep(vWindowGlow.a*0.7,vWindowGlow.a*0.7+0.3,windowDark);
  float gLamp=1.0/(1.0+5.0*dot(gP-vec3(0.5,0.98,0.5),gP-vec3(0.5,0.98,0.5)));
- vec3 gInterior=gDaySurf*gDay*0.27*vec3(1.0,0.97,0.93)+gCol*vWindowGlow.rgb*gLit*(0.22+1.5*gLamp);
+ vec3 gInterior=gDaySurf*gDay*0.15*vec3(0.90,0.96,1.0)+gCol*vWindowGlow.rgb*gLit*(0.22+1.5*gLamp);
  // Curtains hang 25 cm behind the glass on one or both sides; some windows have a sheer.
  float gCz=0.25/gRoomD;
  if(gRd.z>0.0){
@@ -113,7 +122,7 @@ if(gRoom>0.5){
   float gL=0.06+0.3*glassHash(gSeed*19.0),gR=0.06+0.3*glassHash(gSeed*23.0);
   float gSide=step(gU,gL)+step(1.0-gR,gU);
   vec3 gCurtCol=mix(vec3(0.86,0.81,0.72),vec3(0.62,0.60,0.58),step(0.7,glassHash(gSeed*29.0)));
-  vec3 gCurt=mix(gFlat*1.1,gCurtCol,0.5*gDetail)*mix(0.55,1.0,gDetail)*gDay*0.27*vec3(1.0,0.97,0.93)+gCurtCol*vWindowGlow.rgb*gLit*1.1;
+  vec3 gCurt=mix(gFlat*1.1,gCurtCol,0.5*gDetail)*mix(0.55,1.0,gDetail)*gDay*0.20*vec3(1.0,0.97,0.93)+gCurtCol*vWindowGlow.rgb*gLit*1.1;
   float gSheer=step(0.75,glassHash(gSeed*37.0))*0.35;
   gInterior=mix(gInterior,gCurt,clamp(gSide+gSheer,0.0,1.0)*step(gCz,gP.z)*step(gC.y,1.0)*step(0.0,gC.y));
  }
@@ -121,10 +130,21 @@ if(gRoom>0.5){
  float gF=0.06+0.94*gGraze;
  totalEmissiveRadiance+=gInterior*(1.0-gF)*(1.0-gFrame);
  // Coated glazing reflects more than bare glass at normal incidence (F0 ≈ 0.04 → ≈ 0.10).
- gReflBoost=mix(mix(mix(3.0,2.5,gDetail),1.0,gGraze),0.35,gFrame);
+ gReflBoost=mix(mix(mix(6.0,5.5,gDetail),1.0,gGraze),0.35,gFrame);
+ // Below the horizon a window mirrors trees and roofs, darker than the plain ground of the reflection map.
+ vec3 gR=inverseTransformDirection(reflect(-gView,normal),viewMatrix);
+ float gLow=1.0-smoothstep(-0.16,0.03,gR.y);
+ gReflBoost*=mix(1.0,mix(0.78,0.36,windowDark),gLow);   // after dark the streets below are dark too
+ // The pane stands back behind the belt above it: dark under the belt, lighter towards the sill.
+ gReflBoost*=mix(0.45,1.0,smoothstep(0.0,0.30,(1.0-clamp(vWindowCoord.y,0.0,1.0))*gH))*mix(1.35,0.80,clamp(vWindowCoord.y,0.0,1.0));
+ // The narrow side pane of a bay looks along the wall and mirrors the stone pier next to it: darker than the front one.
+ gReflBoost*=mix(0.40,1.0,smoothstep(0.70,1.05,gW));
  // The low-e coating gives reflections a cool sky-blue cast, as on the renders.
- gReflTint=vec3(0.84,0.95,1.1);
-}
+ gReflTint=mix(vec3(0.60,0.80,1.14),mix(vec3(0.68,0.92,1.26),vec3(0.80,0.92,1.10),windowDark),gLow);
+} else if(vWindowCoord.w<-0.5){gReflBoost=mix(4.5,1.0,gGraze);gReflTint=vec3(0.62,0.92,1.38);}
+#if NUM_DIR_LIGHTS > 0
+if(vWindowCoord.z!=0.0||vWindowCoord.w<-0.5)gReflBoost*=0.85+1.8*pow(0.5+0.5*dot(reflect(-gView,normal),normalize(directionalLights[0].direction)),6.0);   // the glow of the sky around the sun
+#endif
 gReflBoost*=1.0-0.8*gClear;
 `;
 
@@ -134,12 +154,14 @@ reflectedLight.indirectSpecular*=gReflBoost*gReflTint;
 
 export function applyGlass(material,windowDark){
  material.onBeforeCompile=shader=>{
-  shader.uniforms.windowDark=windowDark;shader.uniforms.glassInside=glassInside;
+  shader.uniforms.windowDark=windowDark;shader.uniforms.glassInside=glassInside;shader.uniforms.facadeMirror=facadeMirror;
   shader.vertexShader=VERTEX_HEAD+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+VERTEX_BODY);
-  shader.fragmentShader=FRAGMENT_HEAD+shader.fragmentShader
+  shader.fragmentShader=shader.fragmentShader
+   .replace('#include <common>','#include <common>\n'+FRAGMENT_HEAD+LIGHT_HEAD)
+   .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\n'+mirrorCode('smoothstep(0.2,0.9,windowDark)','1.0'))
    .replace('#include <color_fragment>','#include <color_fragment>\n'+FRAGMENT_COLOR)
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+FRAGMENT_EMISSIVE)
    .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+FRAGMENT_LIGHTS);
  };
- material.customProgramCacheKey=()=>'domra-glass-interior-v3';
+ material.customProgramCacheKey=()=>'domra-glass-interior-v11';
 }
