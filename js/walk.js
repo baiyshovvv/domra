@@ -36,12 +36,16 @@ export function roomLens(least,aspect){
  return Math.min(90,Math.max(least,up(75),low?Math.min(60,up(105)):0));
 }
 
+/** After the next picture (a hidden page draws none: then 80 ms). */
+export const nextFrame=()=>new Promise(r=>{const t=setTimeout(r,80);requestAnimationFrame(()=>setTimeout(()=>{clearTimeout(t);r()}))});
+
 export function createWalker({camera,controls,host}){
  let map=null,active=false,path=null,follow=false,pace=1;const held=new Set(),stick={x:0,y:0},vel=new THREE.Vector2();
  const fwd=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0),step=new THREE.Vector3();
 
  // ── The map. meshes: what stands in the way; inside(x,z): the floor contour; openings: door boxes {x,z,hx,hz} (scene metres).
- function build({meshes,inside,box,floorY,openings,cell=.05}){
+ // Written as steps: build() takes them all at once, prepare() a few milliseconds at a time (0.5 s in one piece on an Android phone).
+ function* steps({meshes,inside,box,floorY,openings,cell=.05}){
   CELL=cell;
   const x0=box.min.x,z0=box.min.z,w=Math.ceil((box.max.x-x0)/CELL),h=Math.ceil((box.max.z-z0)/CELL),solid=new Uint8Array(w*h);
   const v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()],lo=floorY+LOW,hi=floorY+HIGH;
@@ -54,6 +58,7 @@ export function createWalker({camera,controls,host}){
    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();around.copy(mesh.geometry.boundingBox).applyMatrix4(part);
    if(around.max.y<lo||around.min.y>hi||around.max.x<x0||around.min.x>box.max.x||around.max.z<z0||around.min.z>box.max.z)continue;
    for(let t=0;t<n;t+=3){
+    if(t%1536===1533)yield;
     for(let k=0;k<3;k++)v[k].fromBufferAttribute(pos,idx?idx.getX(t+k):t+k).applyMatrix4(part);
     const top=Math.max(v[0].y,v[1].y,v[2].y),foot=Math.min(v[0].y,v[1].y,v[2].y);if(top<lo||foot>hi)continue;
     if(Math.max(v[0].x,v[1].x,v[2].x)<x0||Math.min(v[0].x,v[1].x,v[2].x)>box.max.x||Math.max(v[0].z,v[1].z,v[2].z)<z0||Math.min(v[0].z,v[1].z,v[2].z)>box.max.z)continue;
@@ -74,8 +79,9 @@ export function createWalker({camera,controls,host}){
   // Free cells: in the contour (or a doorway) and a shoulder away from anything solid.
   const free=new Uint8Array(w*h),R=Math.ceil(BODY/CELL),disc=[];
   for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++)if(Math.hypot(i,j)*CELL<=BODY)disc.push([i,j]);
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=x0+(i+.5)*CELL,z=z0+(j+.5)*CELL;
-   free[j*w+i]=inside(x,z)||openings.some(o=>Math.abs(x-o.x)<o.hx+.1&&Math.abs(z-o.z)<o.hz+.1)?1:0}
+  for(let j=0;j<h;j++){if(j%8===7)yield;for(let i=0;i<w;i++){const x=x0+(i+.5)*CELL,z=z0+(j+.5)*CELL;
+   free[j*w+i]=inside(x,z)||openings.some(o=>Math.abs(x-o.x)<o.hx+.1&&Math.abs(z-o.z)<o.hz+.1)?1:0}}
+  yield;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(solid[j*w+i])for(const [a,b] of disc){const X=i+a,Y=j+b;if(X>=0&&Y>=0&&X<w&&Y<h)free[Y*w+X]=0}
   // Pockets too small to stand in (behind a sofa, inside a wall) are not places to go to.
   const seen=new Uint8Array(w*h);
@@ -85,7 +91,16 @@ export function createWalker({camera,controls,host}){
   }
   map={x0,z0,w,h,free,at,cell};path=null;
   doors.boxes.value.forEach((b,i)=>{const o=openings[i];o?b.set(o.x,o.z,o.leafX,o.leafZ):b.set(0,0,0,0);doors.tops.value[i]=o?.top||0});doors.y.value.set(floorY+.02,floorY+2.04);
-  return map;
+ }
+ let work=null;
+ const finish=()=>{const g=work;work=null;if(g)while(!g.next().done);};   // what prepare() has not reached yet
+ function build(what){work=steps(what);finish();return map}
+ async function prepare(what){
+  const g=work=steps(what);
+  for(let end=performance.now()+9;work===g;){
+   if(g.next().done){work=null;return}
+   if(performance.now()>end){await nextFrame();end=performance.now()+9}
+  }
  }
  /** A map built before (js/outdoor-walk.js keeps one for each of its places). */
  function use(m){map=m;CELL=m.cell;path=null;doors.boxes.value.forEach(b=>b.set(0,0,0,0))}
@@ -112,13 +127,14 @@ export function createWalker({camera,controls,host}){
  }
  /** Walk to a point of the floor. False when there is no way (a loggia behind its glazing): the caller may jump instead. */
  function goTo(x,z){
-  if(!map)return false;const p=camera.position;
+  finish();if(!map)return false;const p=camera.position;
   const a=isFree(p.x,p.z)?[p.x,p.z]:nearestFree(p.x,p.z,.8),b=isFree(x,z)?[x,z]:nearestFree(x,z,.7);if(!a||!b)return false;
   const r=route(a,b);if(!r)return false;path=r;follow=true;return true;
  }
 
  // ── Moving. Called before every frame; true while the eye moves.
  function update(dt){
+  if(work)return false;   // the map is a moment away
   if(!active||!map)return false;
   dt=Math.min(dt,60)/1000;const p=camera.position,t=controls.target;
   const turn=(held.has('tl')?1:0)-(held.has('tr')?1:0);
@@ -177,7 +193,7 @@ export function createWalker({camera,controls,host}){
  pad.addEventListener('pointermove',e=>{e.stopPropagation();if(e.pointerId===finger)move(e)});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(type,e=>{if(type!=='lostpointercapture')e.stopPropagation();release(e)});
 
- return {set pace(v){pace=v},build,use,goTo,update,get map(){return map},
+ return {set pace(v){pace=v},build,prepare,finish,use,goTo,update,get map(){return map},
   stop(){path=null;vel.set(0,0)},
   enable(on){active=on;doors.on.value=on?1:0;path=null;vel.set(0,0);held.clear();release()},
   isFree:(x,z)=>!!map&&isFree(x,z),route:(a,b)=>map&&route(a,b),nearestFree:(x,z,r)=>map&&nearestFree(x,z,r),get map(){return map},get walking(){return !!path}};

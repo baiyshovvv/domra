@@ -293,7 +293,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  async function readyInside(run){
   const free=()=>job===run&&state==='apartment'&&!inside&&!quiet;if(run.room||!aptModel.userData.inside)return;
   do await breathe(200);while(free()&&!resting());if(!free())return;
-  walkMap(true);await breathe();await steps.prime();if(!free())return;
+  await walkMap(true);await breathe();await steps.prime();if(!free())return;
   const {eye,look,down}=aptModel.userData.inside,e=objToScene(eye[0],eye[1],EYE),pose=eyePose(e,objToScene(look[0],look[1],EYE).sub(e),down),view=camera.clone();
   view.position.setFromSpherical(new THREE.Spherical(pose.distance,pose.phi,pose.theta)).add(pose.target);view.lookAt(pose.target);view.near=.1;view.fov=insideFov();view.updateProjectionMatrix();view.updateMatrixWorld();
   await prepare(null,free,{fresh:true,resting,eye:view,dress:on=>{
@@ -422,7 +422,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   aptModel.updateMatrixWorld(true);const toRoot=new THREE.Matrix4().copy(root.matrixWorld).invert();
   for(const box of [...interior.removed,...interior.cleared])stripBox(box,toRoot);
   const loops=a.floorObj.outer,GROW=120;
-  const near=(X,Y)=>loops.some(l=>{let h=false,d=1e9;for(let i=0,j=l.length-1;i<l.length;j=i++){const [ax,ay]=l[i],[bx,by]=l[j];
+  const far=loops.map(l=>{const xs=l.map(p=>p[0]),ys=l.map(p=>p[1]);return [Math.min(...xs)-GROW,Math.min(...ys)-GROW,Math.max(...xs)+GROW,Math.max(...ys)+GROW]});
+  const near=(X,Y)=>loops.some((l,at)=>{const e=far[at];if(X<e[0]||Y<e[1]||X>e[2]||Y>e[3])return false;let h=false,d=1e9;for(let i=0,j=l.length-1;i<l.length;j=i++){const [ax,ay]=l[i],[bx,by]=l[j];
    if((ay>Y)!==(by>Y)&&X<(bx-ax)*(Y-ay)/(by-ay)+ax)h=!h;const ex=bx-ax,ey=by-ay,t=Math.max(0,Math.min(1,((X-ax)*ex+(Y-ay)*ey)/(ex*ex+ey*ey||1)));d=Math.min(d,Math.hypot(X-ax-t*ex,Y-ay-t*ey))}
    return h||d<GROW});
   const group=new THREE.Group();group.name='finish';
@@ -806,7 +807,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   entrancePanel(within,rings);
   const lie=l=>l.map(([x0,y0,x1,y1])=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(objToXZ)),stone=[...tiled,...lie(interior.outdoor?.floor||[])],wool=lie(interior.rugs);
   underfoot=()=>{const {x,z}=camera.position,on=l=>l.some(r=>within(x,z,r));return on(wool)?'rug':on(stone)?'tile':'parquet'};
-  walker.build({meshes,box,floorY:floorTop(floor),openings,inside:(x,z)=>tiled.some(l=>within(x,z,l))||rings.some(l=>within(x,z,l))&&!holes.some(l=>within(x,z,l))});
+  return walker[early?'prepare':'build']({meshes,box,floorY:floorTop(floor),openings,inside:(x,z)=>tiled.some(l=>within(x,z,l))||rings.some(l=>within(x,z,l))&&!holes.some(l=>within(x,z,l))});
  }
  // Light computed ahead (js/baked-light.js): lamps with the evening, sky with the day.
  // The building's own surfaces seen from the rooms take it too: paint, doors, frames, sanitary ware.
@@ -858,13 +859,16 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const k=roomLight(),now=performance.now();if(k!==roomKey){if(roomKey&&room.on){roomKey=k;roomSince=now;return}roomKey=k;roomSince=0}
   if(now-roomSince>400)room.update(k);
  }
+ // `led`: the guided walk holds the camera. Its map of the flat and the sound of steps (0.3 s together) wait until the visitor goes on foot.
+ let led=false;
+ function onFoot(on){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on);if(on){steps.wake();walkMap()}else steps.rest()}
  function setInside(on,fly=true){   // `fly` as a number: how long the crossfade on the way out takes, ms
   if(on===inside||on&&!aptModel?.userData.inside)return;
   if(on&&fly===true&&job?.room){dissolve.run(()=>setInside(true,false),360);return}   // all is ready: no sign
   if(on||fly)setLoading(on&&fly);inside=on;glassInside.value=on?1:0;copperBack(on);bakedLight.enter(on);setBaked();setRoom(on);
   insideOnly(on);tintDoors();
   if(state==='apartment'){setCut(on?null:tower,apartmentCut());showGhosts(on?null:apt)}   // inside: the whole building, with its real ceiling
-  clearTimeout(tighten);if(!quiet){walker.enable(on);document.body.classList.toggle('is-walking',on);hideUI(on);on?steps.wake():steps.rest()}if(on)walkMap();
+  clearTimeout(tighten);if(!on)led=false;if(!quiet&&!led)onFoot(on);
   if(on){
    saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    const c=new THREE.Box3().setFromObject(aptModel).getCenter(new THREE.Vector3());
@@ -1060,14 +1064,16 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   aptModel.visible=interior.visible=commonWalls.visible=false;
   state='off';tower=floor=apt=twin=note=null;renderer.shadowMap.needsUpdate=true;syncUI();
  }
+ // The walk leads the camera itself: it gets the view from above and the visitor's place in the flat.
  function showKept(){
-  if(!kept)return;
+  if(!kept)return null;
   ({tower,floor,apt,twin,note}=kept);kept=null;state='apartment';
   dissolve.run(()=>{
    setCut(tower,apartmentCut());showGhosts(apt);apartmentLimits(true);aptModel.visible=interior.visible=commonWalls.visible=true;
    renderer.shadowMap.needsUpdate=true;setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));syncUI();
   },WALK_FADE);
-  views.flyTo(topPose(),{duration:2200,ease:t=>t*t*(3-2*t)});
+  const {eye,look,down}=aptModel.userData.inside;
+  return {top:topPose(),eye:objToScene(eye[0],eye[1],EYE),look:objToScene(look[0],look[1],EYE),down};
  }
  // The phone was turned: the same view again, fitted to the new shape of the screen.
  let shape=camera.aspect>1;
@@ -1155,5 +1161,5 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='off')back();else if(e.key==='Enter'&&e.target.dataset?.apt!=null)pickApartment(+e.target.dataset.apt)});
 
  syncUI();
- return {update(dt){if(!inside)return;walkMap();const {x,z}=camera.position,went=walker.update(dt);steps.walked(went?Math.hypot(camera.position.x-x,camera.position.z-z):0,dt,underfoot);followRoom()},walker,steps,room,open,close,refit,readyFloor,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>setInside(true,false),WALK_FADE),stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},get ready(){return {floor:cutReady,flat:!!job?.warm,room:!!job?.room}},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get evening(){return interior.evening},get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
+ return {update(dt){if(!inside)return;if(led){followRoom();return}walkMap();const {x,z}=camera.position,went=walker.update(dt);steps.walked(went?Math.hypot(camera.position.x-x,camera.position.z-z):0,dt,underfoot);followRoom()},walker,steps,room,open,close,refit,readyFloor,stock,unstock,showKept,putAway:()=>dissolve.run(putAway,WALK_FADE),stepIn:()=>dissolve.run(()=>{led=true;setInside(true,false)},1100,false,.16),stayInside(){led=false;onFoot(true)},stepOut:()=>setInside(false,WALK_FADE),get kept(){return !!kept},get ready(){return {floor:cutReady,flat:!!job?.warm,room:!!job?.room}},pickTower,pickFloor,pickApartment,setInside,back,render:focus.render,focus,get evening(){return interior.evening},get state(){return {state,tower,floor,apartment:apt?.type??null,inside}}};
 }

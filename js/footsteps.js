@@ -62,18 +62,24 @@ export function createFootsteps(){
   if(!ctx){
    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
    ctx=new Audio();gain=ctx.createGain();gain.gain.value=.34;gain.connect(ctx.destination);
-   spaces=Object.fromEntries(Object.entries(SPACES).map(([name,space])=>{const c=ctx.createConvolver(),wet=ctx.createGain();c.buffer=answer(ctx,space);wet.gain.value=space[2]*2.4;c.connect(wet);wet.connect(gain);return [name,c]}));
-   sounds=Object.fromEntries(Object.keys(FLOORS).map(name=>[name,Array.from({length:VARIANTS},(_,i)=>{const d=drawing(name,i),b=ctx.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);return b})]));
+   spaces={};sounds={};fill();
   }
   if(ctx.state!=='running')ctx.resume().catch(()=>{});
+ }
+ /** The sound may start only within the click; the rooms and the steps follow in small pieces. */
+ async function fill(){
+  const pause=()=>new Promise(r=>setTimeout(r,4));await pause();
+  for(const [name,space] of Object.entries(SPACES)){const c=ctx.createConvolver(),wet=ctx.createGain();c.buffer=answer(ctx,space);wet.gain.value=space[2]*2.4;c.connect(wet);wet.connect(gain);spaces[name]=c;await pause()}
+  for(const name in FLOORS)for(let i=0;i<VARIANTS;i++){const d=drawing(name,i),b=ctx.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);(sounds[name]??=[]).push(b);if(i%2)await pause()}
  }
  /** Draws the sounds ahead, a few at a time: all at once on entering stopped the page for 0.1 s. */
  async function prime(){if(on&&!ctx)for(const name in FLOORS)for(let i=0;i<VARIANTS;i++){drawing(name,i);if(i%2)await new Promise(r=>setTimeout(r,8))}}
  function play(floor,strength){
   if(!on||ctx?.state!=='running')return;
+  const space=spaces[(FLOORS[floor]||FLOORS.parquet).space],made=sounds[floor]?.length===VARIANTS?sounds[floor]:sounds.parquet;if(!space||made?.length!==VARIANTS)return;
   let i;do i=Math.random()*VARIANTS|0;while(i===last);last=i;left=!left;
-  const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=(sounds[floor]||sounds.parquet)[i];src.playbackRate.value=.97+Math.random()*.06;g.gain.value=strength*(.85+Math.random()*.3);
-  const pan=ctx.createStereoPanner?.();src.connect(g);g.connect(spaces[(FLOORS[floor]||FLOORS.parquet).space]);if(pan){pan.pan.value=left?-.13:.13;g.connect(pan);pan.connect(gain)}else g.connect(gain);src.start();
+  const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=made[i];src.playbackRate.value=.97+Math.random()*.06;g.gain.value=strength*(.85+Math.random()*.3);
+  const pan=ctx.createStereoPanner?.();src.connect(g);g.connect(space);if(pan){pan.pan.value=left?-.13:.13;g.connect(pan);pan.connect(gain)}else g.connect(gain);src.start();
  }
  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-steps]'))return;on=!on;try{localStorage.setItem(KEY,on?'on':'off')}catch{}if(on)wake();else ctx?.suspend();show()});
  return {wake,prime,show,

@@ -5,6 +5,7 @@
 // model for a type in its manifest.json, that model is used instead, scaled to the item's size. Built pieces are merged
 // per material. This file places them and owns the light; docs/TASKS-interior-furniture.md has the split.
 // Evening: warm lights under the ceiling and glowing lamp shades follow the site's night strength (time-of-day.js).
+import {nextFrame} from './walk.js';
 import * as THREE from 'three';
 import {kits} from './interior-furniture.js';
 import './interior-walnut.js';   // registers kits.walnut
@@ -99,7 +100,9 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
   if(!kitMats.has(kit))kitMats.set(kit,kit.materials());mats=kitMats.get(kit);
   glow=Object.values(mats).filter(m=>m.userData?.glow!=null||m===mats.shade);   // lamp shades: emissive, lit at night
   const buckets=new Map(),models=[];
+  let slice=performance.now()+12;const rest=async()=>{if(performance.now()>slice){await nextFrame();slice=performance.now()+12}return my===token};   // in pieces: the page goes on moving
   for(const it of layout.items){
+   if(!await rest())return;
    const [w,h0,d]=(it.size||types.types[it.type]).map(v=>v/1000),h=Math.min(h0,(Math.min(finish?.ceilingHeight??Infinity,clearMm-40)-40-(it.h0||0))/1000);   // tall panels and curtains stop at a low ceiling
    const p=toScene(it.at,floorY+(it.type==='spotlight'?Math.min(it.h0,clearMm-40):it.h0||0)/1000);
    const m=new THREE.Matrix4().compose(p,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),FACE[it.face]||0),new THREE.Vector3(1,1,1));
@@ -112,6 +115,7 @@ export function createInterior({group,modelOffset,renderer,daylight,smallPicture
    const o=new THREE.Points(g,haloMat??=haloMaterial());o.name='interior-halo';o.renderOrder=5;o.raycast=()=>{};root.add(o);glow.push(haloMat);
   }
   for(const [key,list] of buckets){
+   if(!await rest())return;
    const geo=mergeGeometries(list.map(g=>{for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);return g}),false);
    list.forEach(g=>g.dispose());
    const noCast=/^(rug|rugEdge|shadowAO|curtainTulle|tvLed|tvGlow|sconceGlow|coveWash|glass)$/.test(key);

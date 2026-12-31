@@ -20,8 +20,8 @@
 // - About half of a frame does not depend on the resolution (docs/PERF-AUDIT.md), so lowering it far blurs more than it helps.
 // Pixel limits keep the framebuffer (4× MSAA) within phone memory: 2.2 M pixels are about 2.5 per point on an iPhone.
 export const TIERS={
- // Computers and laptops always draw the full picture: the same sharpness still and turning, never lowered under load (`fixed`;
- // owner, 2026-12-26). «Для показа» is the same picture, to be chosen by hand on any other device.
+ // Computers and laptops draw the full picture: the same sharpness still and turning (`fixed`; owner, 2026-12-26). Only one that
+ // falls under 20 pictures a second turns with fewer points (`ease` in watch()). «Для показа» is the same picture, to be chosen by hand on any other device.
  show:{label:'Для показа',fixed:true,still:{ratio:3,pixels:8.3e6},shadowMap:4096,cityShadow:4096,fps:60,focusBlur:false,vignette:true,contactShadow:true},
  desktop:{label:'Компьютер',fixed:true,still:{ratio:3,pixels:8.3e6},shadowMap:4096,cityShadow:4096,fps:60,focusBlur:false,vignette:true,contactShadow:true},
  tablet:{label:'Планшет',still:{ratio:2,pixels:4e6},move:{ratio:2,pixels:2.4e6},minRatio:1.35,shadowMap:4096,cityShadow:2048,fps:60,slowMs:1000/50,steadyFps:30,focusBlur:false,vignette:true,contactShadow:true},
@@ -70,23 +70,30 @@ export function startTier(){if(!opened){const c=startChoice();opened=c==='auto'?
 export function createQuality({onChange}){
  let choice=startChoice();
  let name=choice==='auto'?detectTier():choice,scale=1,steady=false;
- let since=0,sum=0,count=0,slow=0,fast=0,upWait=3,lastMove='',steadyLeft=0,steadyWait=20,crawl=0;
+ let since=0,sum=0,count=0,slow=0,fast=0,upWait=3,lastMove='',steadyLeft=0,steadyWait=20,crawl=0,ease=1;
 
  let w0=1,h0=1;
  const cap=(l,w,h)=>Math.min(devicePixelRatio,l.ratio,Math.sqrt(l.pixels/(w*h)));
  function ratio(w,h,still=false){
   w0=w;h0=h;const t=TIERS[name],full=cap(t.still,w,h);
-  return still||t.fixed?full:Math.min(full,Math.max(t.minRatio,cap(t.move,w,h)*scale));
+  if(t.fixed)return still||ease===1?full:Math.max(Math.min(full,full>1?1:.8),full*ease);
+  return still?full:Math.min(full,Math.max(t.minRatio,cap(t.move,w,h)*scale));
  }
  const fps=()=>steady?TIERS[name].steadyFps:TIERS[name].fps;
  // Called with the interval between drawn frames of a moving picture (not during the opening flight), after a 3 s warm-up; hitches over 250 ms (loads, shader compiles)
  // and hidden pages are ignored.
  function watch(now,dt){
-  if(TIERS[name].fixed)return;
+  const own=TIERS[name].fixed;if(own&&(name!=='desktop'||choice!=='auto'))return;
   if(!since)since=now+3000;
-  if(now<since||dt>250||document.hidden)return;
+  if(now<since||dt>(own?1500:250)||document.hidden)return;
   sum+=dt;count++;if(sum<1000)return;
   const t=TIERS[name],avg=sum/count;sum=count=0;
+  // A computer that cannot even draw 20 pictures a second for three seconds in a row turns with fewer points, for this visit
+  // (owner, 2026-12-31: no lags on any device). The still picture stays full, and a computer that keeps up never gets here.
+  if(own){
+   slow=avg>50?slow+1:0;if(slow<3||ratio(w0,h0)<=Math.min(ratio(w0,h0,true),ratio(w0,h0,true)>1?1:.8))return;
+   slow=0;ease*=avg>90?.6:.8;console.info(`DOMRA: turning at ×${ease.toFixed(2)} (${avg.toFixed(0)} ms/frame, ${name})`);onChange?.(api);return;
+  }
   if(steady&&--steadyLeft<=0){steady=false;steadyWait=Math.min(320,steadyWait*2);slow=fast=0;return}   // one more try at 60
   slow=avg>(steady?1000/26:t.slowMs)?slow+1:0;
   // Keeping up: the frames come at the tier's cap (within 10 %), so there is headroom to try a sharper picture.
@@ -114,7 +121,7 @@ export function createQuality({onChange}){
  function set(v){
   if(!(v in TIERS)&&v!=='auto')return;
   try{localStorage.removeItem(SLOW)}catch{}   // chosen by hand: judge the device afresh
-  choice=v;store.set(v);name=v==='auto'?detectTier():v;scale=1;steady=false;steadyWait=20;since=0;sum=count=slow=fast=0;upWait=3;lastMove='';
+  choice=v;store.set(v);name=v==='auto'?detectTier():v;scale=ease=1;steady=false;steadyWait=20;since=0;sum=count=slow=fast=0;upWait=3;lastMove='';
   syncUi();
   if((name==='lite')!==(startTier()==='lite')){location.reload();return}   // chosen by hand: other shaders, open again
   onChange?.(api);

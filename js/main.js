@@ -64,7 +64,7 @@ const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host})
 // Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
 const surroundings=createSurroundings(visualGroup,{light:quality.touch,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
 // Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
-daylight.onNight(createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]).setNight);
+const evening=createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]);daylight.onNight(evening.setNight);
 const newYear=createNewYear(visualGroup,renderer);
 let dusk=0;daylight.onNight(k=>{dusk=k});
 const setTreeCells=districtTreeCells(surroundings.meshes);
@@ -295,7 +295,9 @@ function shadeNear(){const near=new Set();for(const o of visualGroup.children)if
 let arrived=false;
 const early=startTier()==='lite'?Promise.resolve():(async()=>{
  shadeNear();camera.position.set(-111,46,-134);camera.far=7000;camera.lookAt(0,30,0);camera.updateProjectionMatrix();
- await new Promise(r=>setTimeout(r,30));stage.hold(true);drawMaterials();await stage.prepare(null,()=>!arrived);
+ await new Promise(r=>setTimeout(r,30));stage.hold(true);drawMaterials();
+ // The lamps and the glow of the evening too: first drawn in the middle of the opening flight, they stopped it for 0.1–0.2 s.
+ evening.setNight(Math.max(dusk,.02));try{await stage.prepare(null,()=>!arrived);stage.glow.warm()}finally{evening.setNight(dusk)}
 })();
 loadBuilding(gltf=>{
  const building=gltf.scene;building.name='domra-building';dequantize(building);

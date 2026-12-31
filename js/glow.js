@@ -50,5 +50,7 @@ export function createGlow(renderer){
   lay.uniforms.k.value=strength*(inside?.22:.34);pass(lay,levels[0].texture,null,1,1);
   renderer.autoClear=auto;renderer.shadowMap.needsUpdate=due;
  }
- return {draw,keep,putBack,again,setOn(v){on=v;if(!v)free()},set(k,indoors){strength=k;inside=indoors}};
+ /** Builds its shaders, behind the loading screen. */
+ function warm(){const k=strength;strength=Math.max(k,.02);draw();strength=k}
+ return {draw,warm,keep,putBack,again,setOn(v){on=v;if(!v)free()},set(k,indoors){strength=k;inside=indoors}};
 }
