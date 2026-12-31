@@ -6,7 +6,7 @@ import {evening} from './evening.js';
 import {getFoliageTexture} from './trees.js';
 import {softCutout} from './season.js';
 
-const FIR={x:-36.4,z:-47.8,height:10.5};
+const FIR={x:-32.6,z:-49.4,height:10.5};
 // A full New Year fir, one metre high: tiers of drooping needle branches from the ground to the tip.
 function firGeometry(r){
  const pos=[],nor=[],uv=[],col=[],c=new THREE.Color(),up=new THREE.Vector3(0,1,0),out=new THREE.Vector3(),side=new THREE.Vector3(),n=new THREE.Vector3();

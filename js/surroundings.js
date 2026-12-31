@@ -131,17 +131,17 @@ export function createSurroundings(group,{light=false,ground}={}){
  const cars=[];
  // Where the drives of the complex meet the streets: no kerb, no grass.
  const atExit=(x,z)=>STREET_EXITS.some(([x0,x1,z0,z1])=>x>x0-1&&x<x1+1&&z>z0-1&&z<z1+1)||x>29&&x<43&&z<-50&&z>-61;
- const {shoulder,carriage,paths,marks,kerb}=streetSurfaces(data.roads,(x,z)=>inSite(x,z,0),atExit);
+ const {shoulder,carriage,paths,marks,amber,kerb}=streetSurfaces(data.roads,(x,z)=>inSite(x,z,0),atExit);
  for(const road of data.roads)for(let i=1;i<road.p.length;i++){
   const type=road.t.highway,a=road.p[i-1],b=road.p[i];
   if(!PATH_TYPES.has(type)&&!inSite((a[0]+b[0])/2,(a[1]+b[1])/2,0))parkCars(cars,type,a,b,WIDTH[type]??3);
  }
- const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x595753,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4],[kerb,0xb9b5aa,'kerbs',5]];
+ const roadSpecs=[[shoulder,0xa8a397,'OSM sidewalks',2],[carriage,0x595753,'OSM streets',3],[paths,0xa9a193,'OSM footpaths',1],[marks,0xc8c4ba,'street markings',4],[amber,0xd9a226,'yellow markings',4],[kerb,0xb9b5aa,'kerbs',5]];
  for(const [buffer,color,name,layer] of roadSpecs){
   if(!buffer.position.length)continue;
   const surface=worn(new THREE.MeshStandardMaterial({color,roughness:.96,side:THREE.DoubleSide}));if(buffer===carriage)wetGround(surface);
   const mesh=meshFrom(buffer,groundLayer(surface,layer));
-  if(buffer===marks){mesh.geometry.setAttribute('across',new THREE.Float32BufferAttribute(marks.across,2));lineMaterial(surface).watch(mesh)}
+  if(buffer.across){mesh.geometry.setAttribute('across',new THREE.Float32BufferAttribute(buffer.across,2));lineMaterial(surface).watch(mesh)}
   mesh.name=name;group.add(mesh);meshes.push(mesh);
  }
  // Trees from the map: scattered inside the OSM woods and Atatürk park (data.greens, tools/surroundings/build.py) and in

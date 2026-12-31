@@ -8,10 +8,10 @@ const BIG=t=>t==='primary'||t==='secondary',STREET=t=>BIG(t)||t==='tertiary'||t=
 export const pavement=t=>BIG(t)?3:1.5;
 const KERB_FAR=330,KERB_HIGH=150,ZEBRA_FAR=420;
 
-/** roads: OSM ways {p,t}; skip(x,z) — the plot; noKerb(x,z) — exits of the plot. → {shoulder,carriage,paths,marks,kerb}: {position,normal};
- *  marks also has `across`: from the middle of the line to the vertex, for lineMaterial. */
+/** roads: OSM ways {p,t}; skip(x,z) — the plot; noKerb(x,z) — exits of the plot. → {shoulder,carriage,paths,marks,amber,kerb}: {position,normal};
+ *  marks and amber (yellow) also have `across`: from the middle of the line to the vertex, for lineMaterial. */
 export function streetSurfaces(roads,skip,noKerb){
- const buf=()=>({position:[],normal:[]}),shoulder=buf(),carriage=buf(),paths=buf(),marks={...buf(),across:[]},kerb=buf();
+ const buf=()=>({position:[],normal:[]}),shoulder=buf(),carriage=buf(),paths=buf(),marks={...buf(),across:[]},amber={...buf(),across:[]},kerb=buf();
  const tri=(t,a,b,c,y)=>{const up=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<0;for(const q of up?[a,b,c]:[a,c,b]){t.position.push(q[0],y,q[1]);t.normal.push(0,1,0)}};
  const strip=(t,a,b,w,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.05)return;const ox=-dz/l*w/2,oz=dx/l*w/2;
   const q=[[a[0]-ox,a[1]-oz],[a[0]+ox,a[1]+oz],[b[0]+ox,b[1]+oz],[b[0]-ox,b[1]-oz]];tri(t,q[0],q[1],q[2],y);tri(t,q[0],q[2],q[3],y);
@@ -100,6 +100,8 @@ export function streetSurfaces(roads,skip,noKerb){
   const e=c+d*(way.type==='residential'?3:4);if(Math.min(c,e)<0||Math.max(c,e)>way.at.at(-1))continue;
   const at=frame(way,(c+e)/2);if(skip(...at(0)))continue;
   const h=Math.abs(e-c)/2;for(let o=-way.w+.5;o<=way.w-.5;o+=1)strip(marks,at(o,-h),at(o,h),.5,-.007);
+  // At the corner of the complex the zebras are white and yellow (scale model).
+  if(Math.hypot(...at(0))<105)for(let o=-way.w+1;o<=way.w-1;o+=1)strip(amber,at(o,-h),at(o,h),.5,-.007);
   // Stop line for those who come to the crossing (right-hand traffic).
   const g=h+1.3,q=d>0?1:-1;strip(marks,at(0,d*g),at(-q*-1*(way.w-.5)*-1*-1,d*g),.32,-.007);
  }
@@ -115,7 +117,7 @@ export function streetSurfaces(roads,skip,noKerb){
    for(let k=0;k<=n;k++)if(k===n||onRoad(...pt(k+.5))){if(k>from)strip(paths,pt(from),pt(k),WIDTH[type],-.012);from=k+1}
   }
  }
- return {shoulder,carriage,paths,marks,kerb};
+ return {shoulder,carriage,paths,marks,amber,kerb};
 }
 
 /** Lines on the road far away are thinner than a pixel, and their edges ran like ants when the camera moved (owner, 2026-12-31):

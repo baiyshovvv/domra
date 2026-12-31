@@ -1,9 +1,7 @@
-// Street frontage as on render-14 «Улица и витрины»: storefront planting at the facade, a paved walk, a row of
-// perpendicular parking bays with a one-way layby lane, a kerb with a low juniper hedge and round pines, tall black
-// lamps with a flat head, young street trees and a flowering tree at each end. The layby joins the street at both ends.
-// Placement: in front of the south facade (Таш-Кумырская) and the east facade (Токтоналиева), where the plot was plain
-// paving. The plan sheets (ГП-3/ГП-5) are not in the repository, so the cross-section is an assumption sized to the
-// render (bays 2.5 × 5 m, lane 5.5–6 m) and to the free strip between the facade and the street planting beds.
+// Street frontage: at the east facade (Токтоналиева) storefront planting, a paved walk, a row of perpendicular parking bays with a one-way lane,
+// tall black lamps with a flat head (render-14); the lane joins the street at both ends. The south side (Таш-Кумырская) has no parking: lawns and
+// a pavement as on the scale model of the company (js/street-green.js, owner, 2026-12-31), the drive to the car park (js/ramp.js) and to the yard.
+// The cross-section of the parking is an assumption (bays 2.5 × 5 m, lane 5.5 m).
 // North is +Z, east −X (js/sun.js). Facade lines measured on the GLB at 1.5 m: south z −33.8, east x −26.3.
 import {createShrubGeometry,shrubMaterial} from './shrub-geometry.js';
 import * as THREE from 'three';
@@ -14,16 +12,19 @@ import {onSeason,snowOn} from './season.js';
 import {createCars} from './cars.js';
 import {wetGround} from './evening.js';
 import {onSteps,PLANTERS} from './building-base.js';
+import {createRamp,RAMP,LEAVING} from './ramp.js';
+import {createStreetGreen} from './street-green.js';
 
 // u runs along the facade, v away from it. Cross-section (m from the facade line).
 const RUNS=[
- {name:'south',P:(u,v)=>[u,-33.8-v],yaw:0,u0:-29,u1:29,bay:[-22.5,22.5],bed:[.5,1.6],walk:3.8,bays:8.8,kerb:14.8,hedge:16.1,road:26.6},
- {name:'east',P:(u,v)=>[-26.3-v,u],yaw:-Math.PI/2,u0:-35,u1:35,bay:[-27.5,27.5],bed:[.5,1.4],walk:3.2,bays:8.2,kerb:13.7,hedge:14.85,road:22.1}
+ {name:'east',P:(u,v)=>[-26.3-v,u],yaw:-Math.PI/2,u0:-35,u1:35,bay:[-27.5,27.5],bed:[.5,1.4],walk:3.2,bays:8.2,kerb:13.7,road:22.1}
 ];
 const EXIT=6;
-// Openings in the street planting beds of js/landscape.js where the layby meets the street: [minX,maxX,minZ,maxZ].
-export const STREET_EXITS=RUNS.flatMap(R=>[[R.u0,R.u0+EXIT],[R.u1-EXIT,R.u1]].map(([a,b])=>{
- const p=R.P(a,R.kerb),q=R.P(b,R.road);return [Math.min(p[0],q[0]),Math.max(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[1],q[1])]}));
+// The way down to the car park and the drive to the yard, both from Таш-Кумырская.
+const DRIVES=[[27.2,34.7,-60.6,RAMP.start],[37.9,41.2,-60.6,2]];
+// Openings where the drives meet the streets: [minX,maxX,minZ,maxZ].
+export const STREET_EXITS=[...DRIVES.map(([a,b,c])=>[a,b,c,-48.6]),...RUNS.flatMap(R=>[[R.u0,R.u0+EXIT],[R.u1-EXIT,R.u1]].map(([a,b])=>{
+ const p=R.P(a,R.kerb),q=R.P(b,R.road);return [Math.min(p[0],q[0]),Math.max(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[1],q[1])]}))];
 
 export function createStreetscape(group,landscape){
  const root=new THREE.Group();root.name='streetscape';group.add(root);
@@ -34,7 +35,7 @@ export function createStreetscape(group,landscape){
   const [x,z]=R.P((u0+u1)/2,(v0+v1)/2);
   list.push(new THREE.BoxGeometry(u1-u0,y1-y0,v1-v0).rotateY(R.yaw).translate(x,(y0+y1)/2,z));
  }
- const hedge=[],flowers=[],shrubs=[],pines=[],trees=[],lamps=[],cars=[];
+ const flowers=[],shrubs=[],trees=[],lamps=[],cars=[];
  for(const R of RUNS){
   // Layby: bays + lane, and the two exits through the hedge and the street bed to the carriageway.
   box(R,parts.asphalt,R.u0,R.u1,R.walk,R.kerb,-.02,.02);
@@ -64,15 +65,17 @@ export function createStreetscape(group,landscape){
   }
   for(const list of [flowers,shrubs])for(let i=list.length;i--;)if(onSteps(list[i][0],list[i][1],list===shrubs?.75:.4))list.splice(i,1);
   for(let i=trees.length;i--;)if(onSteps(trees[i].x,trees[i].z,.7))trees.splice(i,1);
-  // Outer strip: soil and a low clipped juniper hedge; a round pine every ~11 m; flowering tree near each exit.
-  box(R,parts.soil,R.u0+EXIT,R.u1-EXIT,R.kerb+.15,R.hedge,0,.12);
-  for(let u=R.u0+EXIT+.4;u<R.u1-EXIT-.3;u+=.75)for(const dv of [.35,.85])
-   hedge.push([...R.P(u+(r()-.5)*.3,R.kerb+.15+dv+(r()-.5)*.15),.42+r()*.2,.5+r()*.18]);
-  for(let u=R.u0+EXIT+5.5;u<R.u1-EXIT-3;u+=11.3)pines.push([...R.P(u,R.kerb+.75),.85+r()*.2]);
-  for(const u of [R.u0+EXIT+2.2,R.u1-EXIT-2.2]){const [x,z]=R.P(u,R.kerb+.7);trees.push({x,z,kind:'blossom',height:5.6+r()*.8})}
-  // Lamps on the hedge line, head reaching over the bays.
+  // Lamps on the lawn behind the outer kerb, head reaching over the bays.
   for(let u=R.u0+EXIT+8;u<R.u1-EXIT-2;u+=13){const [x,z]=R.P(u,R.kerb+.6),[hx,hz]=R.P(u,R.kerb-.1);lamps.push([x,z,hx-x,hz-z])}
  }
+ // The two drives, kerbs on both sides; a car on its way to the car park. Lamps along the south pavement.
+ for(const [a,b,c,d] of DRIVES){
+  parts.asphalt.push(new THREE.BoxGeometry(b-a,.04,d-c).translate((a+b)/2,0,(c+d)/2));
+  for(const x of [a-.07,b+.07])parts.kerb.push(new THREE.BoxGeometry(.14,.14,d+59).translate(x,.07,(d-59)/2));
+ }
+ for(let z=-57;z<RAMP.start-1;z+=3)parts.paint.push(new THREE.BoxGeometry(.12,.012,1.6).translate((RAMP.x0+RAMP.x1)/2,.026,z+.8));
+ cars.push([29.4,-41.5,-Math.PI/2]);
+ for(const x of [-22,-9.5,3,15.5])lamps.push([x,-43.6,0,1]);
  // The model's own planters at the east facade: soil, a kerb at the open end, shrubs.
  for(const [x0,x1,z0,z1,open] of PLANTERS){
   const slab=(list,a,b,h)=>list.push(new THREE.BoxGeometry(x1-x0,h,b-a).translate((x0+x1)/2,h/2,(a+b)/2)),k=open===z0?.2:-.2;
@@ -91,15 +94,13 @@ export function createStreetscape(group,landscape){
   if(key==='asphalt'){const p=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getZ(i))}   // metres, as on the driveway: a box's own UV stretched the grain
   list.forEach(g=>g.dispose());
  }
- // Instanced planting: one leafy shape for hedge, shrubs and pines; small flower heads.
+ // Instanced planting: one leafy shape for the shrubs; small flower heads.
  const blob=createShrubGeometry(),leaf=shrubMaterial({cover:.8,scale:3});
  const dummy=new THREE.Object3D(),c=new THREE.Color();
- const green=new THREE.InstancedMesh(blob,leaf,hedge.length+shrubs.length+pines.length);let g=0;
+ const green=new THREE.InstancedMesh(blob,leaf,shrubs.length);let g=0;
  const put=(x,y,z,sx,sy,sz,hex,jit)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,r()*6.28,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
   green.setMatrixAt(g,dummy.matrix);green.setColorAt(g++,c.setHex(hex).offsetHSL((r()-.5)*.03,0,(r()-.5)*jit))};
- for(const [x,z,rad,h] of hedge)put(x,h*.55+.08,z,rad*1.25,h*.62,rad*1.25,0x46613f,.05);   // spreading juniper, blue-green
  for(const [x,z,rad,up=0] of shrubs)put(x,rad*.9+.12+up,z,rad,rad*.95,rad,0x5f8048,.06);
- for(const [x,z,rad] of pines)put(x,rad*1.05+.1,z,rad,rad*1.15,rad,0x2f4a36,.04);   // round mountain pine (render-14)
  green.castShadow=false;green.receiveShadow=true;root.add(green);
  const petals=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),flowers.length);
  flowers.forEach(([x,z,y],i)=>{dummy.position.set(x,y,z);dummy.rotation.set(r(),r()*6,0);const t=.7+r()*.6;dummy.scale.set(t,t*.7,t);dummy.updateMatrix();
@@ -118,6 +119,13 @@ export function createStreetscape(group,landscape){
   dummy.position.set(x,6.9,z);dummy.updateMatrix();lens.setMatrixAt(i,dummy.matrix)});
  pole.castShadow=head.castShadow=true;root.add(pole,head,lens);
  createTrees(root,trees);
+ // Paving of the plot where there was none: [x, z] outline, height; the stones run on from js/landscape.js.
+ const paved=[],paving=(line,y)=>{const h=new THREE.ShapeGeometry(new THREE.Shape(line.map(([x,z])=>new THREE.Vector2(x,-z)))).rotateX(-Math.PI/2).translate(0,y,0),p=h.attributes.position,uv=h.attributes.uv;
+  for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+44)/88,(53-p.getZ(i))/106);paved.push(h)};
+ createStreetGreen(root,{paving,...createRamp(root,{paving,rail:metal})});
+ const slabs=new THREE.Mesh(mergeGeometries(paved),landscape.pavementMat);slabs.receiveShadow=true;root.add(slabs);
  createCars(root,cars,8080);
- return {root,cars,lamps:lamps.map(([x,z,dx,dz])=>{const d=Math.hypot(dx,dz)||1;return [x+dx/d*.62,6.85,z+dz/d*.62,1]}),stats:{cars:cars.length,lamps:lamps.length,hedge:hedge.length}};
+ // Below the ground: drawn before the lid of the ramp; its soft shadow would come after it.
+ createCars(root,[LEAVING],8081).forEach((o,i)=>{o.renderOrder=-10;if(i===4)root.remove(o)});
+ return {root,cars,lamps:lamps.map(([x,z,dx,dz])=>{const d=Math.hypot(dx,dz)||1;return [x+dx/d*.62,6.85,z+dz/d*.62,1]}),stats:{cars:cars.length,lamps:lamps.length}};
 }

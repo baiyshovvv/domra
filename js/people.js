@@ -21,7 +21,7 @@ const PLACES={
  father:[4.4,43.9,face(4.4,43.9,5.0,42.9),.1],boy:[5.0,42.9,face(5.0,42.9,4.4,43.9),.1],
  talk2:[-1.9,-10.6,face(-1.9,-10.6,-1.5,-11.5),TERRACE],listen2:[-1.5,-11.5,face(-1.5,-11.5,-1.9,-10.6),TERRACE],idle1:[-15.6,-2.7,2.6,TERRACE],
  walk1:[-28.5,-6.2,Math.PI,-.03],walk2:[-28.7,-20.5,0,-.03],wait1:[-28.4,-12.6,-2.2,-.03],
- walk3:[-9.5,-36.4,-Math.PI/2,-.03],walk4:[4.2,-36.7,Math.PI/2,-.03]
+ walk3:[-9.5,-41.6,-Math.PI/2,-.03],walk4:[4.2,-40.4,Math.PI/2,-.03]
 };
 
 const DIR='./assets/people/',images=new Map(),files=new Map();

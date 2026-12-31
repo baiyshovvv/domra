@@ -10,6 +10,8 @@ import {onSeason,snowOn} from './season.js';
 
 // Layby exits of js/streetscape.js cut through the street planting beds.
 const inExit=(x,z,pad=0)=>STREET_EXITS.some(([x0,x1,z0,z1])=>x>x0-pad&&x<x1+pad&&z>z0-pad&&z<z1+pad);
+// The south side and most of the east side are lawns of js/street-green.js.
+const onLawn=(x,z)=>z<-49||x<-41&&z<35;
 // Pieces of [a0,a1] left after removing the exit spans that cross a bed (other axis at c).
 function openSpans(a0,a1,c,alongX){
  let spans=[[a0,a1]];
@@ -80,8 +82,8 @@ export function createLandscape(visualGroup){
  const soil=snowOn(new THREE.MeshStandardMaterial({color:0x4a5143,roughness:1}),{cover:.95,scale:3});
  function planeBox(x,z,w,d,material,y=0.01){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,.10,d),material);mesh.position.set(x,y,z);mesh.castShadow=false;mesh.receiveShadow=true;visualGroup.add(mesh);return mesh}
  // A centimetre or three short of the exits: their ends in one plane with the drive's edge flickered.
- for(const x of [-42.5,42.5]){for(const [a,b] of openSpans(-51,51,x,false))planeBox(x,(a+b)/2,2.5,b-a-.02,stone,0.01);for(const [a,b] of openSpans(-48,48,x,false))planeBox(x,(a+b)/2,1.65,b-a-.06,soil,0.08)}
- for(const z of [-51.5,51.5]){for(const [a,b] of openSpans(-40.5,40.5,z,true))planeBox((a+b)/2,z,b-a-.02,2.5,stone,0.01);for(const [a,b] of openSpans(-38.5,38.5,z,true))planeBox((a+b)/2,z,b-a-.06,1.65,soil,0.08)}
+ for(const x of [-42.5,42.5]){const from=x<0?35:-60;for(const [a,b] of openSpans(-51,51,x,false))if(a>=from)planeBox(x,(a+b)/2,2.5,b-a-.02,stone,0.01);for(const [a,b] of openSpans(-48,48,x,false))if(a>=from)planeBox(x,(a+b)/2,1.65,b-a-.06,soil,0.08)}
+ for(const z of [51.5]){for(const [a,b] of openSpans(-40.5,40.5,z,true))planeBox((a+b)/2,z,b-a-.02,2.5,stone,0.01);for(const [a,b] of openSpans(-38.5,38.5,z,true))planeBox((a+b)/2,z,b-a-.06,1.65,soil,0.08)}
 
  // Deterministic random: the call order below defines the layout, keep it stable.
  let seed=123456;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
@@ -94,7 +96,7 @@ export function createLandscape(visualGroup){
  for(const [i,x] of [-34,-17,0,17,34].entries())treeCandidates.push({x,z:-51.5,kind:i===2?'blossom':'deciduous'});
  for(const z of [-38,-16,14])treeCandidates.push({x:42.5,z,kind:'deciduous'});
  for(const [i,x] of [-35,-18,0,18].entries())treeCandidates.push({x,z:51.5,kind:i===0?'conifer':'deciduous'});
- const treePositions=treeCandidates.filter(p=>streetEdgeClearance(p.x,p.z)>=2&&!inExit(p.x,p.z,1.5)).map(p=>({
+ const treePositions=treeCandidates.filter(p=>streetEdgeClearance(p.x,p.z)>=2&&!inExit(p.x,p.z,1.5)&&!onLawn(p.x,p.z)).map(p=>({
   ...p,height:7.5+rand()*1.6
  }));
  const treeStats=createTrees(visualGroup,treePositions);
@@ -112,7 +114,7 @@ export function createLandscape(visualGroup){
   else{x=-40+rand()*80;z=side===2?-51.5:51.5;}
   const size=.35+rand()*.4;dummy.position.set(x+(rand()-.5)*1.2,size*.85,z+(rand()-.5)*1.2);dummy.scale.set(size*1.45,size,size*1.45);dummy.rotation.set(0,rand()*6.28,0);dummy.updateMatrix();
   const color=new THREE.Color(palette[Math.floor(rand()*palette.length)]);   // rand() order kept: the layout of the other bushes stays
-  if(inExit(dummy.position.x,dummy.position.z,.6))continue;
+  if(inExit(dummy.position.x,dummy.position.z,.6)||onLawn(dummy.position.x,dummy.position.z))continue;
   bushes.setMatrixAt(bushIdx,dummy.matrix);bushes.setColorAt(bushIdx,color);bushIdx++;
  }
  bushes.count=bushIdx;bushes.instanceMatrix.needsUpdate=true;bushes.receiveShadow=true;visualGroup.add(bushes);
@@ -123,14 +125,14 @@ export function createLandscape(visualGroup){
   const side=i%4;let x,z;
   if(side<2){x=(side===0?-42.5:42.5)+(rand()-.5)*1.2;z=-47+rand()*94;}
   else{x=-39+rand()*78;z=(side===2?-51.5:51.5)+(rand()-.5)*1.2;}
-  dummy.position.set(x,.25+rand()*.38,z);let t=.65+rand()*.9;if(inExit(x,z,.4))t=0;dummy.scale.set(t,t,t);dummy.rotation.set(rand(),rand()*6.28,0);dummy.updateMatrix();flowers.setMatrixAt(i,dummy.matrix);flowers.setColorAt(i,new THREE.Color(petals[Math.floor(rand()*petals.length)]));
+  dummy.position.set(x,.25+rand()*.38,z);let t=.65+rand()*.9;if(inExit(x,z,.4)||onLawn(x,z))t=0;dummy.scale.set(t,t,t);dummy.rotation.set(rand(),rand()*6.28,0);dummy.updateMatrix();flowers.setMatrixAt(i,dummy.matrix);flowers.setColorAt(i,new THREE.Color(petals[Math.floor(rand()*petals.length)]));
  }
  flowers.instanceMatrix.needsUpdate=true;visualGroup.add(flowers);onSeason(s=>{flowers.visible=s.leaf.value>.5});
 
  // Instanced benches & perimeter street lamps (saves ~15 draw calls vs individual meshes).
  const blackMetal=new THREE.MeshStandardMaterial({color:0x343e3a,metalness:.6,roughness:.4});
  const warmWood=new THREE.MeshStandardMaterial({color:0xa9855e,roughness:.76});
- const benchSpots=[[-36,-44,1.57],[-32,45,0]];
+ const benchSpots=[[-14,-42.6,0],[-32,45,0]];
  const bSeats=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.05,.105),warmWood,benchSpots.length*4);
  const bBacks=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,.105,.045),warmWood,benchSpots.length*3);
  const bLegs=new THREE.InstancedMesh(new THREE.BoxGeometry(.06,.46,.46),blackMetal,benchSpots.length*4);
@@ -183,5 +185,5 @@ export function createLandscape(visualGroup){
   });
  }
 
- return {lamps:lampZ.map(z=>[37.31,5.38,z,1]),groundMaterial,roadMat,lampBulbs,eveningLights,facadeLights,createFacadeLights};
+ return {pavementMat,lamps:lampZ.map(z=>[37.31,5.38,z,1]),groundMaterial,roadMat,lampBulbs,eveningLights,facadeLights,createFacadeLights};
 }

@@ -1,6 +1,6 @@
 // Parked cars seen from a street or a balcony: a drawn body with bonnet, sloping screens and wheel arches, windows between
 // painted pillars, tyres with rims, lamps. Any number of cars is five instanced meshes.
-// list: [x, z, yaw] — the car's length runs along local +x (front at +x).
+// list: [x, z, yaw] — the car's length runs along local +x (front at +x); a fourth item {y, pitch, model, tint} — a car on a slope, and which one.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {contactShadowTexture} from './detail-noise.js';
@@ -61,8 +61,8 @@ export function createCars(group,list,seed=1){
  const wheel=new THREE.InstancedMesh(P.wheel,P.tyre,n*4),lamp=new THREE.InstancedMesh(P.lamp,P.lights,n*4);
  const shadow=new THREE.InstancedMesh(P.shadowGeo,P.shadowMat,n);
  const base=new THREE.Object3D(),m=new THREE.Matrix4(),local=new THREE.Matrix4(),c=new THREE.Color();
- list.forEach(([x,z,yaw],i)=>{
-  base.position.set(x,0,z);base.rotation.set(0,yaw,0);base.updateMatrix();
+ list.forEach(([x,z,yaw,{y=0,pitch=0}={}],i)=>{
+  base.position.set(x,y,z);base.rotation.set(0,yaw,pitch,'YXZ');base.updateMatrix();
   const len=.92+r()*.12,tall=r();   // hatchbacks to saloons, every fourth a crossover
   const up=tall<.25?1.13:1;
   body.setMatrixAt(i,m.multiplyMatrices(base.matrix,local.makeScale(len,up,1)));

@@ -25,7 +25,7 @@ export async function carFiles(kind){
  const file=kind==='hi'?'hi':'lo';
  common??=Promise.all([get('cars.json','json'),new THREE.TextureLoader().loadAsync(DIR+'cars.webp')]).then(([meta,map])=>{map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;return {meta,material:surface(map)}});
  const [{meta,material},bin]=await Promise.all([common,files[file]??=get('cars-'+file+'.bin','arrayBuffer')]);
- return {material,models:Object.values(meta).map(({lods})=>{
+ return {material,names:Object.keys(meta),models:Object.values(meta).map(({lods})=>{
   const {at,vertices:n,indices}=lods.find(l=>l.lod===kind),g=new THREE.BufferGeometry(),part=(name,Type,size,offset)=>g.setAttribute(name,new THREE.BufferAttribute(new Type(bin,at+n*offset,n*size),size,true));
   part('position',Int16Array,4,0);part('normal',Int8Array,4,8);part('color',Uint8Array,4,12);part('surf',Uint8Array,4,16);part('uv',Uint16Array,2,20);
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin,at+n*24,indices),1));return g;
@@ -37,7 +37,7 @@ const REACH=[32,105];
  *  tablets), it comes after the others. `warm(meshes)` is awaited before the cars are shown (shaders).
  *  Returns {update(camera)}: called before every frame (stage.beforeRender), it chooses the kind of every car when the eye has moved. */
 export async function createRealCars({fine=true,far=230,warm=null}={}){
- const [light,plain]=await Promise.all([carFiles('lo'),carFiles('far')]),{models,material}=light,kinds=[null,models,plain.models];
+ const [light,plain]=await Promise.all([carFiles('lo'),carFiles('far')]),{models,material,names}=light,kinds=[null,models,plain.models];
  const p=new THREE.Vector3(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(UNIT,UNIT,UNIT),m=new THREE.Matrix4(),c=new THREE.Color();
  let s=2027;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
  const own=models.length-1,spot=carSets.flatMap(({list})=>list).reduce((a,b)=>Math.hypot(a[0]-FAMILY.x,a[1]-FAMILY.z)<=Math.hypot(b[0]-FAMILY.x,b[1]-FAMILY.z)?a:b);
@@ -45,7 +45,8 @@ export async function createRealCars({fine=true,far=230,warm=null}={}){
  for(const {group,list,body,cabin,wheel,lamp} of carSets){
   const byModel=models.map(()=>[]),left=[];
   list.forEach((place,i)=>{
-   const [x,z,yaw]=place;
+   const [x,z,yaw,slope]=place;
+   if(slope){byModel[names.indexOf(slope.model)].push({x,z,kind:-1,matrix:new THREE.Matrix4().compose(p.set(x,slope.y+.01,z),q.setFromEuler(new THREE.Euler(0,yaw,slope.pitch,'YXZ')),one),tint:slope.tint});return}
    const d=Math.hypot(Math.max(0,Math.abs(x)-48),Math.max(0,Math.abs(z)-55));let k=Math.floor(r()*own),tint=PAINT[Math.floor(r()*PAINT.length)];
    if(d>far){left.push(i);return}if(k===last)k=(k+1)%own;last=k;if(place===spot){k=own;tint=FAMILY.tint}
    byModel[k].push({x,z,kind:-1,matrix:new THREE.Matrix4().compose(p.set(x,.01,z),q.setFromAxisAngle(up,yaw),one),tint});
@@ -57,7 +58,7 @@ export async function createRealCars({fine=true,far=230,warm=null}={}){
   byModel.forEach((cars,k)=>{
    if(!cars.length)return;const sphere=new THREE.Box3().setFromPoints(cars.map(({x,z})=>new THREE.Vector3(x,1,z))).getBoundingSphere(new THREE.Sphere());sphere.radius+=4;
    const meshes=[0,1,2].map(kind=>{if(!kind&&!fine)return null;
-    const o=new THREE.InstancedMesh(kinds[kind||1][k],material,cars.length);o.setColorAt(0,c.setHex(0xffffff));o.boundingSphere=sphere;o.castShadow=o.receiveShadow=true;o.name='real cars';o.visible=false;return o});
+    const o=new THREE.InstancedMesh(kinds[kind||1][k],material,cars.length);o.setColorAt(0,c.setHex(0xffffff));o.boundingSphere=sphere;o.castShadow=o.receiveShadow=true;o.name='real cars';o.visible=false;o.renderOrder=body.renderOrder;return o});
    rows.push({group,k,cars,meshes});
   });
  }
