@@ -233,7 +233,9 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   if(sun.shadow.mapSize.x===n)return;
   sun.shadow.mapSize.set(n,n);sun.shadow.map?.dispose();sun.shadow.map=null;renderer.shadowMap.needsUpdate=true;
  }
+ let choose=null;   // picks the detail of the parked cars for this eye (js/real-cars.js)
  function render(keep=false){
+  choose?.(camera);
   if(held)return;kept=false;if(!keep)forget();
   beforeFrame.shift()?.();
   updateShadows();fillLamps();
@@ -294,5 +296,5 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
   renderer.toneMapping=mode==='agx'?THREE.AgXToneMapping:THREE.ACESFilmicToneMapping;
  }
 
- return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,patch,unseen:o=>!!unseen?.includes(o),setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},get busy(){return beforeFrame.length>0},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
+ return {scene,renderer,camera,controls,visualGroup,hemi,sun,fill,updateEnvironment,fitToModel,render,beforeRender:f=>{choose=f},patch,unseen:o=>!!unseen?.includes(o),setSize,setAO,setAOClipBox,setRenderOverride,warmLights,prepare,glow,hold(on){held=on},get held(){return held},get busy(){return beforeFrame.length>0},setShadowMapSize,setShadowThrottle,holdShadows(on){shadowsHeld=on},refreshShadows(city=true){if(city)cityShadow.refresh();renderer.shadowMap.needsUpdate=true},setToneMapping,get aoEnabled(){return aoEnabled},get post(){return post}};
 }

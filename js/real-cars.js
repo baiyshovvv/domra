@@ -20,39 +20,63 @@ function surface(map){
 }
 const get=(name,kind)=>fetch(DIR+name).then(r=>{if(!r.ok)throw Error(name+' '+r.status);return r[kind]()});
 const files={};let common;
-/** Geometry of all models in one degree of detail: 'hi' (3.8 MB) or 'lo' (1.5 MB). */
+/** Geometry of all models in one degree of detail: 'hi' (cars-hi.bin, 3.8 MB), 'lo' or 'far' (both in cars-lo.bin). */
 export async function carFiles(kind){
+ const file=kind==='hi'?'hi':'lo';
  common??=Promise.all([get('cars.json','json'),new THREE.TextureLoader().loadAsync(DIR+'cars.webp')]).then(([meta,map])=>{map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;return {meta,material:surface(map)}});
- const [{meta,material},bin]=await Promise.all([common,files[kind]??=get('cars-'+kind+'.bin','arrayBuffer')]);
+ const [{meta,material},bin]=await Promise.all([common,files[file]??=get('cars-'+file+'.bin','arrayBuffer')]);
  return {material,models:Object.values(meta).map(({lods})=>{
   const {at,vertices:n,indices}=lods.find(l=>l.lod===kind),g=new THREE.BufferGeometry(),part=(name,Type,size,offset)=>g.setAttribute(name,new THREE.BufferAttribute(new Type(bin,at+n*offset,n*size),size,true));
   part('position',Int16Array,4,0);part('normal',Int8Array,4,8);part('color',Uint8Array,4,12);part('surf',Uint8Array,4,16);part('uv',Uint16Array,2,20);
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin,at+n*24,indices),1));return g;
  })};
 }
-/** `warm(meshes)` is awaited before the cars are shown (shaders). Changes the drawn cars for real ones: the detailed kind within `near` metres of the plot, the light kind within `far`. `near` 0 — a phone or a tablet: light ones only. */
-export async function createRealCars({near=30,far=230,warm=null}={}){
- const [light,fine]=await Promise.all([carFiles('lo'),near?carFiles('hi'):null]),{models,material}=light,added=[],p=new THREE.Vector3(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(UNIT,UNIT,UNIT),none=new THREE.Matrix4().makeScale(0,0,0),m=new THREE.Matrix4(),c=new THREE.Color();
+// How far from the eye each kind is drawn, metres; a car changes only 10 % beyond the line, so it does not flicker between two.
+const REACH=[32,105];
+/** Changes the drawn cars within `far` metres of the plot for real ones. `fine`: the detailed kind near the eye (not on phones and
+ *  tablets), it comes after the others. `warm(meshes)` is awaited before the cars are shown (shaders).
+ *  Returns {update(camera)}: called before every frame (stage.beforeRender), it chooses the kind of every car when the eye has moved. */
+export async function createRealCars({fine=true,far=230,warm=null}={}){
+ const [light,plain]=await Promise.all([carFiles('lo'),carFiles('far')]),{models,material}=light,kinds=[null,models,plain.models];
+ const p=new THREE.Vector3(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(UNIT,UNIT,UNIT),m=new THREE.Matrix4(),c=new THREE.Color();
  let s=2027;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};
  const own=models.length-1,spot=carSets.flatMap(({list})=>list).reduce((a,b)=>Math.hypot(a[0]-FAMILY.x,a[1]-FAMILY.z)<=Math.hypot(b[0]-FAMILY.x,b[1]-FAMILY.z)?a:b);
- let last=-1;const gone=[];
+ let last=-1;const swaps=[],rows=[];   // rows: the cars of one model in one group, with a mesh for each kind
  for(const {group,list,body,cabin,wheel,lamp} of carSets){
-  const kinds=models.map(()=>[[],[]]);
+  const byModel=models.map(()=>[]),left=[];
   list.forEach((place,i)=>{
    const [x,z,yaw]=place;
    const d=Math.hypot(Math.max(0,Math.abs(x)-48),Math.max(0,Math.abs(z)-55));let k=Math.floor(r()*own),tint=PAINT[Math.floor(r()*PAINT.length)];
-   if(d>far)return;if(k===last)k=(k+1)%own;last=k;if(place===spot){k=own;tint=FAMILY.tint}
-   kinds[k][d<near?0:1].push([x,z,yaw,tint]);
-   gone.push(()=>{body.setMatrixAt(i,none);cabin.setMatrixAt(i,none);for(let j=0;j<4;j++){wheel.setMatrixAt(i*4+j,none);lamp.setMatrixAt(i*4+j,none)}});
+   if(d>far){left.push(i);return}if(k===last)k=(k+1)%own;last=k;if(place===spot){k=own;tint=FAMILY.tint}
+   byModel[k].push({x,z,kind:-1,matrix:new THREE.Matrix4().compose(p.set(x,.01,z),q.setFromAxisAngle(up,yaw),one),tint});
   });
-  kinds.forEach((lods,k)=>lods.forEach((cars,l)=>{
-   if(!cars.length)return;const mesh=new THREE.InstancedMesh((l?light:fine).models[k],material,cars.length);
-   cars.forEach(([x,z,yaw,tint],i)=>{mesh.setMatrixAt(i,m.compose(p.set(x,.01,z),q.setFromAxisAngle(up,yaw),one));mesh.setColorAt(i,c.setHex(tint))});
-   mesh.castShadow=mesh.receiveShadow=true;mesh.name='real cars';mesh.computeBoundingSphere();added.push([group,mesh]);
-  }));
-  gone.push(()=>{for(const o of [body,cabin,wheel,lamp])o.instanceMatrix.needsUpdate=true});
+  // The drawn cars that stay move to the front of their lists; the others are not drawn at all.
+  swaps.push(()=>{for(const [o,n] of [[body,1],[cabin,1],[wheel,4],[lamp,4]]){
+   for(const a of [o.instanceMatrix,o.instanceColor])if(a){const w=a.itemSize*n;left.forEach((i,to)=>a.array.copyWithin(to*w,i*w,(i+1)*w));a.needsUpdate=true}
+   o.count=left.length*n;o.visible=left.length>0}});
+  byModel.forEach((cars,k)=>{
+   if(!cars.length)return;const sphere=new THREE.Box3().setFromPoints(cars.map(({x,z})=>new THREE.Vector3(x,1,z))).getBoundingSphere(new THREE.Sphere());sphere.radius+=4;
+   const meshes=[0,1,2].map(kind=>{if(!kind&&!fine)return null;
+    const o=new THREE.InstancedMesh(kinds[kind||1][k],material,cars.length);o.setColorAt(0,c.setHex(0xffffff));o.boundingSphere=sphere;o.castShadow=o.receiveShadow=true;o.name='real cars';o.visible=false;return o});
+   rows.push({group,k,cars,meshes});
+  });
  }
- const meshes=added.map(([,mesh])=>mesh);await warm?.(meshes);
- for(const f of gone)f();for(const [group,mesh] of added)group.add(mesh);
- return meshes;
+ const eye=new THREE.Vector3(1e9,0,0);let detailed=false;
+ function update({position:e},force=false){
+  if(!force&&e.distanceToSquared(eye)<4)return;eye.copy(e);
+  for(const {cars,meshes} of rows){
+   let changed=force;
+   for(const car of cars){
+    const d=Math.hypot(car.x-e.x,e.y,car.z-e.z),limit=i=>REACH[i]*(car.kind>=0&&car.kind<=i?1.1:1);
+    const kind=detailed&&d<limit(0)?0:d<limit(1)?1:2;if(kind!==car.kind){car.kind=kind;changed=true}
+   }
+   if(!changed)continue;
+   meshes.forEach((o,kind)=>{if(!o)return;let n=0;for(const car of cars)if(car.kind===kind){o.setMatrixAt(n,car.matrix);o.setColorAt(n++,c.setHex(car.tint))}
+    o.count=n;o.visible=n>0;o.instanceMatrix.needsUpdate=o.instanceColor.needsUpdate=true});
+  }
+ }
+ await warm?.(rows.flatMap(({meshes})=>meshes.slice(1)));
+ for(const f of swaps)f();for(const {group,meshes} of rows)for(const o of meshes)if(o)group.add(o);
+ if(fine)carFiles('hi').then(({models})=>{for(const {k,meshes} of rows)meshes[0].geometry=models[k];detailed=true;eye.x=1e9}).catch(e=>console.error('cars',e));
+ return {update};
 }

@@ -286,8 +286,8 @@ function loadBuilding(built,progress,failed){
 // nearly half of its speed. The site opens without waiting for them: whoever is late walks in after the picture is there.
 const callPeople=()=>startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch,()=>dayReady).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
 // Real cars instead of the drawn ones near the complex (js/real-cars.js), also after the building.
-const callCars=()=>startTier()==='lite'?Promise.resolve():createRealCars({...quality.touch?{near:0,far:quality.phone?90:140}:{},warm:meshes=>{const g=new THREE.Group();g.children=meshes;return renderer.compileAsync(g,camera,scene)}})
- .then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('cars',e));
+const callCars=()=>startTier()==='lite'?Promise.resolve():createRealCars({...quality.touch?{fine:false,far:quality.phone?90:140}:{},warm:meshes=>{const g=new THREE.Group();g.children=meshes;return renderer.compileAsync(g,camera,scene)}})
+ .then(cars=>{stage.beforeRender(cars.update);renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('cars',e));
 function shadeNear(){const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
 // Streets, houses, trees and mountains get their shaders while the building is on its way: on a usual line that costs no time
 // at all, afterwards it was half of the wait.
