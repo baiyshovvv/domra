@@ -55,12 +55,27 @@ function rangeHeight(s,r,seed){
  return softMax(softMax(adyr,front,70),main,80);
 }
 
+// Both ends of the range come down gently (owner, 2026-12-30: two lines drawn over the views to the west and to the east).
+// Height of the crest, scene metres, by direction: degrees from south, west is positive. Between −51° and 61° the crest is as it was.
+const CREST=[[-110,0],[-103,150],[-96,240],[-91,286],[-87.5,385],[-84,425],[-80,494],[-76.5,538],[-73,600],[-69.5,630],[-65,700],[-61,694],[-55.5,665],[-53.3,725],[-51,810],[-48,2000],
+ [58,2000],[61,892],[63,840],[66.5,790],[69,717],[71,657],[73,577],[76.5,500],[80,450],[84,375],[89.5,325],[93,234],[96,140],[98.5,80],[103,25],[110,0]];
+function crestAt(deg){
+ let i=1;while(i<CREST.length-1&&CREST[i][0]<deg)i++;
+ const [a,h]=CREST[i-1],[b,g]=CREST[i];return h+(g-h)*THREE.MathUtils.clamp((deg-a)/(b-a),0,1);
+}
+
 function buildRange({r0,r1,arc,segments,rows,seed}){
- const R=5000,positions=[],field=[];
+ const R=5000,positions=[],field=[],heights=[],crest=[],angle=i=>(i/segments-.5)*arc;
  for(let i=0;i<=segments;i++){
-  const u=i/segments,a=(u-.5)*arc,s=a*R,edge=smooth(0,.16,Math.min(u,1-u));   // sinks into the haze at both ends
+  const column=[];for(let j=0;j<=rows;j++)column.push(rangeHeight(angle(i)*R,r0+(r1-r0)*j/rows,seed));
+  heights.push(column);crest.push(Math.max(...column));
+ }
+ const near=Math.round(segments*2.5/THREE.MathUtils.radToDeg(arc));   // the crest is levelled over ±2.5°, single peaks stay
+ for(let i=0;i<=segments;i++){
+  const a=angle(i),s=a*R,around=crest.slice(Math.max(0,i-near),i+near+1),level=around.reduce((t,h)=>t+h,0)/around.length,
+  top=crestAt(THREE.MathUtils.radToDeg(a)),k=Math.min(1,top/level,1.06*top/crest[i]);
   for(let j=0;j<=rows;j++){
-   const r=r0+(r1-r0)*j/rows,h=rangeHeight(s,r,seed)*edge;
+   const r=r0+(r1-r0)*j/rows,h=heights[i][j]*k;
    positions.push(Math.sin(a)*r,h-18,-Math.cos(a)*r);field.push(s,r,h);
   }
  }

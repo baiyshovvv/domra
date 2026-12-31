@@ -6,6 +6,7 @@ import {brickSurface,PLAIN,BRICK,SLATE,GLASS,TILE,SHEET,PLASTER} from './real-ho
 
 const BURGUNDY=0x65393a,BROWN=0x51423c,GRAPHITE=0x474a4f,MINT=0x77978a,WHITE=0xc9ccca,RED=0x8f5a56,NAVY=0x3a434f,RUST=0x7a5546,ASBESTOS=0x9b958a;
 const KNOWN={
+ 106655322:{floors:3,fh:3.1,wall:0xd6c9ae,kind:PLASTER,roof:'hip',rise:2.2,cover:TILE,tint:0x7d4347,bands:0xeee6d6},                                // Toktonalieva 105 (2GIS 2026), its look is invented
  106669114:{floors:3,fh:3.3,wall:0xb5a78c,kind:PLASTER,top:0xb98d74,roof:'flat',bay:true,bands:0xa39a8a,wide:true,frame:0x5b4637},            // three storeys with a round bay
  106669111:{floors:4,fh:3.3,wall:0x4b4e54,kind:PLASTER,roof:'flat',frame:0x24272b,narrow:true},                                                // dark grey cube
  106655440:{floors:2,wall:0xd9d3c6,kind:PLASTER,roof:'hip',rise:3.2,cover:TILE,tint:0x7d4347,front:true,sheds:4},                                    // by tower Б: hip roof, grey and white sheds round it

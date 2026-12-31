@@ -8,6 +8,8 @@ import {contactShadowTexture} from './detail-noise.js';
 // Calm realistic urban car palette (white, silver, graphite, black, deep navy, warm pewter).
 const PAINT=[0xf0f0ee,0x1b1d20,0x8e9398,0xb8bcc0,0x24364a,0x3a3e42,0xc8c3b8,0x70767d,0x16191e,0xdcdad4];
 let shared;
+/** Every row of drawn cars: js/real-cars.js puts real ones in the place of the near ones. */
+export const carSets=[];
 // A skin over cross-sections along the car: each is a list of [y, half width] from the sill up to the middle line.
 function skin(sections){
  const p=[],ix=[],m=sections[0][1].length,row=2*m-1;
@@ -73,5 +75,6 @@ export function createCars(group,list,seed=1){
  });
  body.castShadow=true;body.receiveShadow=true;cabin.castShadow=false;shadow.castShadow=false;shadow.receiveShadow=false;
  for(const mesh of [body,cabin,wheel,lamp,shadow])group.add(mesh);
+ carSets.push({group,list,body,cabin,wheel,lamp});
  return [body,cabin,wheel,lamp,shadow];
 }

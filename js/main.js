@@ -15,6 +15,7 @@ import {createEveningLights} from './evening.js';
 import {createNewYear} from './winter.js';
 import {createCourtyard} from './courtyard.js';
 import {createPeople} from './people.js';
+import {createRealCars} from './real-cars.js';
 import {drawMaterials} from './interior.js';
 import {createFacadeLights} from './facade-lights.js';
 import {createPodiumRoof} from './podium-roof.js';
@@ -268,7 +269,7 @@ const collectInto=set=>o=>{if(o.isMesh)[].concat(o.material).forEach(m=>set.add(
 // The packed copy (an exact copy of the .opt.glb) is asked for by index.html, before this code arrives: it used to start 1–3 s
 // later. Local servers may serve gzip as a file or decode Content-Encoding themselves.
 function loadBuilding(built,progress,failed){
- const ready=gltf=>{arrived=true;callPeople();early.then(()=>built(gltf)).catch(failed)};   // not both at once
+ const ready=gltf=>{arrived=true;callPeople();callCars();early.then(()=>built(gltf)).catch(failed)};   // not both at once
  const loader=createLoader(),started=window.domraBuilding;
  const original=()=>loader.load(MODEL_URL,ready,progress,failed);
  if(!started){original();return}
@@ -284,6 +285,9 @@ function loadBuilding(built,progress,failed){
 // People outside (js/people.js): 4 MB of figures and pictures. They start after the building, not beside it: on a slow line they took
 // nearly half of its speed. The site opens without waiting for them: whoever is late walks in after the picture is there.
 const callPeople=()=>startTier()==='lite'?Promise.resolve():createPeople(visualGroup,quality.touch,()=>dayReady).then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('people',e));
+// Real cars instead of the drawn ones near the complex (js/real-cars.js), also after the building.
+const callCars=()=>startTier()==='lite'?Promise.resolve():createRealCars({...quality.touch?{near:0,far:quality.phone?90:140}:{},warm:meshes=>{const g=new THREE.Group();g.children=meshes;return renderer.compileAsync(g,camera,scene)}})
+ .then(()=>{renderer.shadowMap.needsUpdate=true;lastMotion=performance.now()}).catch(e=>console.error('cars',e));
 function shadeNear(){const near=new Set()   /* not the building: the owner chose its former look, 2026-12-27 */;for(const o of visualGroup.children)if(!/^(outskirts|fences|yards|OSM)/.test(o.name)||/^OSM s/.test(o.name))o.traverse(collectInto(near));shadeMaterials(near)}
 // Streets, houses, trees and mountains get their shaders while the building is on its way: on a usual line that costs no time
 // at all, afterwards it was half of the wait.

@@ -13,6 +13,7 @@ import {streetSurfaces,WIDTH,PATHS} from './streets.js';
 import {createGardens} from './gardens.js';
 import {STREET_EXITS} from './streetscape.js';
 import {createDistrict,realLook,toBlock,toField,inPark,HALL_PLOT} from './district.js';
+import {createUnfinishedHouse,createLandmarks,createStreetHouses,UNFINISHED,LANDMARKS,REPLACED,ADDED,STREET_PLOTS,STREET_CARS} from './photo-houses.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
@@ -101,25 +102,28 @@ const MOVED={106669114:[3.5,0],106669064:[5.5,0],106655440:[0,24]};
 const CLOSE=240,CLOSE_LIGHT=135;
 export function createSurroundings(group,{light=false,ground}={}){
  const meshes=[];
+ // The street north of the complex by the 2026 map: old houses out, the new one in.
+ data.buildings=data.buildings.filter(b=>!REPLACED.has(b.id)).concat(ADDED);
  let skippedForSite=0;const list=[],real=[],close=[],gone=new Set();
  for(const b of data.buildings)if(MOVED[b.id])b.p=b.p.map(([x,z])=>[x+MOVED[b.id][0],z+MOVED[b.id][1]]);
  for(const building of data.buildings){
   const p=building.p,t=building.t;
   if(t['addr:housenumber']==='113'||intersects(bounds(p),SITE)&&!MOVED[building.id]){skippedForSite++;gone.add(building);continue;}
   if(isRealHouse(building.id)){real.push(building);continue}
+  if(LANDMARKS.has(building.id))continue;
   const h=heightFor(t,building.id),detailed=h<10&&Math.hypot(...[0,1].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length))<(light?CLOSE_LIGHT:CLOSE);
   if(detailed)close.push(building);
   list.push({id:building.id,p,h,seed:building.id>>>0,detailed});
  }
  const inPoly=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
- const boxes=data.buildings.filter(b=>!gone.has(b)).map(b=>[bounds(b.p),b.p]);
+ const boxes=data.buildings.filter(b=>!gone.has(b)).map(b=>[bounds(b.p),b.p]);for(const p of [UNFINISHED,...STREET_PLOTS])boxes.push([bounds(p),p]);
  const inSite=(x,z,m)=>x>SITE.minX-m&&x<SITE.maxX+m&&z>SITE.minZ-m&&z<SITE.maxZ+m;
  const nearHouse=(x,z,m)=>boxes.some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
  const city=createBuildings(group,realLook(list),(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);
  const homes=createNeighbours(close,(x,z)=>inSite(x,z,2)||inVelodrome(x,z)||streetEdgeClearance(x,z)<.6||nearHouse(x,z,0),streetEdgeClearance);group.add(homes);meshes.push(homes);
- meshes.push(...createDistrict(group));
+ meshes.push(...createDistrict(group),...createUnfinishedHouse(group),...createLandmarks(group),...createStreetHouses(group));
  const park=createVelodrome(group);meshes.push(...park.meshes);
 
  // Road shoulders are physical sidewalk strips under the road surfaces. The
@@ -206,7 +210,7 @@ export function createSurroundings(group,{light=false,ground}={}){
    left-=L;
   }
  }
- treeList.push(...park.trees);cars.push(...park.cars);
+ treeList.push(...park.trees);cars.push(...park.cars,...STREET_CARS);
  meshes.push(...createGardens(group,{plots:city.plots,trees:treeList,light,ground,houses:data.buildings.filter(b=>!gone.has(b)).map(b=>b.p),
   taken:(x,z,m)=>inSite(x,z,2+m)||atExit(x,z)||inVelodrome(x,z)||streetEdgeClearance(x,z)<m||nearHouse(x,z,m)||m>0&&[[m,0],[-m,0],[0,m],[0,-m]].some(([a,b])=>nearHouse(x+a,z+b,m))}).meshes);
  const treeStats=createTrees(group,treeList);meshes.push(...treeStats.meshes);
