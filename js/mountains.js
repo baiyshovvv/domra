@@ -32,7 +32,8 @@ const softMax=(a,b,k)=>{const h=Math.max(0,Math.min(1,.5+.5*(b-a)/k));return a+(
 
 const SCALE=.3,CITY=800;   // scene metres per real metre of relief; city altitude, m
 // Snow line, m a.s.l., on the 15th of each month (north slopes of the Kyrgyz range seen from Bishkek).
-const SNOWLINE=[1400,1400,1800,2300,2700,3100,3600,3750,3400,2700,2000,1600];
+// In summer it is drawn some 700 m lower than in life: the render of the company has white crests over green slopes (owner, 2026-12-31).
+const SNOWLINE=[1400,1400,1800,2200,2450,2700,2900,2950,2800,2500,2000,1600];
 // Grass by month: spring green, summer gold, autumn beige-brown, winter grey-beige.
 const GRASS=['#8b8271','#8b8271','#7f7c5c','#66743f','#5f713a','#6d7440','#857a49','#8b7c4d','#8a7650','#816e51','#7f715b','#857b6b'].map(c=>new THREE.Color(c));
 
@@ -49,9 +50,11 @@ function rangeHeight(s,r,seed){
  const warp=(fbm2(s/1500,r/1300,seed+21)-.5)*1100,bend=(fbm2(s/420,r/420,seed+22)-.5)*260,sw=s+warp+bend;
  const spur=ridged2(sw/1350,r/3600,seed),branch=ridged2(sw/520+r/1500,r/1150,seed+31),rib=ridged2(sw/190-r/700,r/420,seed+90);
  const front=300*smooth(2350,3050,r)*smooth(4300,3300,r)*(.25+.75*Math.pow(ridged2(sw/900,r/1500,seed+8),.8));
- const massif=.66+.34*fbm2(s/3800,0,seed+40);   // the crest rises and dips over several kilometres
+ const massif=.62+.44*fbm2(s/3800,0,seed+40);   // the crest rises and dips over several kilometres
  const rise=Math.pow(smooth(2850,5150,r),.85),fall=1-.45*smooth(5300,6400,r);
- const main=1560*massif*rise*fall*(.36+.42*Math.pow(spur,.9)+.22*branch)+95*rise*(rib-.4)+40*rise*(branch-.4);
+ let main=1500*massif*rise*fall*(.36+.46*Math.pow(spur,.9)+.18*branch)+70*rise*(rib-.4)+40*rise*(branch-.4);
+ // Broad shoulders under the summits instead of thin horns: what stands above 800 m is pressed down a little.
+ if(main>800)main=800+(main-800)*.85;
  return softMax(softMax(adyr,front,70),main,80);
 }
 
@@ -91,7 +94,7 @@ function buildRange({r0,r1,arc,segments,rows,seed}){
 // Ground cover, light and haze per pixel. Colours are linear reflectances; the sun is the real one (js/sun.js via
 // js/time-of-day.js), so east faces catch the morning, west faces the evening and the snow turns pink at sunset.
 function addLife(material,U){
- material.customProgramCacheKey=()=>'ala-too-3';
+ material.customProgramCacheKey=()=>'ala-too-4';
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,U);
   shader.vertexShader='attribute vec3 aField;\nvarying vec3 vField;\nvarying vec3 vWorld;\nvarying vec3 vWN;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -116,6 +119,14 @@ uniform float uTime;
  vec2 g=((nA.gb-.5)*1.1+(nB.gb-.5)*1.3+(nC.gb-.5)*.9)*mix(.45,1.15,high);
  vec3 n=normalize(normalize(vWN)-along*g.x-away*g.y);
  float steep=1.-n.y,towardCity=dot(n,-away);
+ // Ribs and gullies run down both sides of every spur like the twigs of a fir (the render of the company): on its flanks they
+ // follow the arc, on faces turned to the city — the way to the crest.
+ float flank=dot(vWN,along),front=abs(dot(vWN,away)),leaf=smoothstep(.35,.62,abs(flank)/(abs(flank)+front+.05));
+ float sgn=flank<0.?-1.:1.,sway=(nA.r-.5)*150.;
+ vec2 qF=vec2(vField.y+sgn*vField.x*.55+sway,vField.x),qC=vec2(vField.x+sway,vField.y);
+ float ribF=texture2D(uNoise,qF/vec2(300.,1150.)).r*.62+texture2D(uNoise,qF/vec2(105.,420.)+.3).r*.38;
+ float ribC=texture2D(uNoise,qC/vec2(300.,1150.)+.5).r*.62+texture2D(uNoise,qC/vec2(105.,420.)+.8).r*.38;
+ float rib=smoothstep(.34,.64,mix(ribC,ribF,leaf));
  // Bare ground: meadow, spruce on shaded middle slopes, scree higher up, rock where it is steep.
  vec3 meadow=mix(uGrass,uGrass*vec3(.62,.72,.60),smoothstep(.40,.60,nA.r))*(.42+.5*nB.r);
  vec3 scree=vec3(.235,.21,.185)*(.75+.5*nC.r),rock=vec3(.15,.14,.135)*(.55+.9*nC.a);
@@ -125,16 +136,18 @@ uniform float uTime;
  ground=mix(ground,rock,smoothstep(.30,.52,steep+(nC.a-.5)*.25)*smoothstep(60.,240.,mh));
  // Snow above the line (it tongues down the gullies and slides off the steep ribs); a thin dusting just below it.
  float line=uSnowLine+190.*(nA.r-.5)+90.*(nB.r-.5)-55.*towardCity;
- float hold=smoothstep(.62,.40,steep+(nC.a-.5)*.35);
- float snow=smoothstep(line-25.,line+85.,mh)*hold;
- snow=max(snow,smoothstep(line-150.,line+20.,mh)*.4*smoothstep(.5,.62,nC.r)*hold);
- vec3 albedo=mix(ground,vec3(.80,.83,.88),snow);
+ float hold=smoothstep(.74,.48,steep+(nC.a-.5)*.3);
+ // Low on the slope it lies only in the gullies, higher only the sharpest ribs stay bare.
+ float over=(mh-line)/480.,cover=smoothstep(-.24,.26,over+.16*high+(.5-rib)*mix(.2,.95,high)+(nB.r-.5)*.7+(nC.r-.5)*.8);
+ float snow=cover*mix(hold,1.,.35)*mix(1.,.5,smoothstep(.6,1.,rib)*smoothstep(1.7,.6,over));
+ ground*=mix(1.,.72+.5*rib,high);
+ vec3 albedo=mix(ground,vec3(.84,.85,.87),snow);
  // Clouds: shadows sliding over the slopes from the west.
  float cloud=smoothstep(.50,.62,texture2D(uNoise,(vWorld.xz-vec2(uTime*14.,uTime*4.))/7000.).r);
  float sunUp=smoothstep(-.03,.06,uSunDir.y);
  // The range stands south of the city: when the sun is behind it, light bounced between the slopes still models them.
  float direct=max(dot(n,uSunDir),0.)*(1.-.65*cloud),side=max(dot(n,normalize(along*.75-away*.35+vec3(0.,.55,0.))),0.);
- float hollow=mix(.62,1.,smoothstep(.30,.62,nB.r))*mix(.75,1.,smoothstep(.3,.6,nA.r));
+ float hollow=mix(.70,1.,smoothstep(.30,.62,nB.r))*mix(.78,1.,smoothstep(.3,.6,nA.r))*mix(1.,.72+.34*rib,high);
  vec3 lit=uSunCol*sunUp*(direct*1.25+side*.22)+uSkyCol*(.55+.45*n.y)*hollow;
  outgoingLight=albedo*lit;
 #include <opaque_fragment>`).replace('#include <fog_fragment>',`
