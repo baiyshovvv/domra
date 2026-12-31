@@ -4,7 +4,7 @@
  const box=document.getElementById('film'),video=document.getElementById('film-video'),note=box.querySelector('.film-note');
  const touch=document.documentElement.classList.contains('is-touch');
  // 4K for the sharp screens of computers whose browser plays HEVC, 1440p for other sharp screens, 1080p for the rest.
- const V='?v=4',PIECE=4,PIECES=21,LONG=81.533,TYPE='video/mp4; codecs="hvc1.1.6.L156.B0, mp4a.40.2"';
+ const V='?v=5',PIECE=4,PIECES=17,LONG=67.2,TYPE='video/mp4; codecs="hvc1.1.6.L156.B0, mp4a.40.2"';
  let run=0;   // a new number stops whatever the film before was loading
  const load=size=>{run++;video.src=`assets/film/domra-${size}.mp4${V}`};
  const best=()=>{const dots=Math.max(innerWidth,innerHeight)*devicePixelRatio;return dots<=1920?1080:!touch&&dots>2560&&window.MediaSource?.isTypeSupported(TYPE)?2160:1440};
@@ -41,7 +41,7 @@
   video.ontimeupdate=video.onseeking=()=>{if(buffer)fill()};video.onwaiting=over;video.src=url;
  }
  function open(){
-  note.hidden=true;video.poster='assets/film/poster.jpg?v=4';
+  note.hidden=true;video.poster='assets/film/poster.jpg?v=5';
   const size=best();if(size===2160)stream();else load(size);
   document.body.classList.add('film-on');box.showModal();
   video.play().catch(()=>{});   // refused by the browser: its own play button is there
