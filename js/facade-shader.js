@@ -110,7 +110,7 @@ export function applyStone(material){
 // company's renders). The hue is the one of the drawings: steel cassettes RAL 8002 (АР, sheets 28–31, table of outside finishes). 
 // True normals come from js/facade-normals.js; the sheen is the mirrored sky and sun.
 export function applyCopper(material){
- inject(material,'domra-copper-v11',{
+ inject(material,'domra-copper-v12',{
   map_fragment:`
    vec3 cP=vDomraPos*0.001;
    float cPix=fwidth(cP.y),cFine=clamp(1.0-cPix*60.0,0.0,1.0);

@@ -163,5 +163,5 @@ export function applyGlass(material,windowDark){
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+FRAGMENT_EMISSIVE)
    .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+FRAGMENT_LIGHTS);
  };
- material.customProgramCacheKey=()=>'domra-glass-interior-v11';
+ material.customProgramCacheKey=()=>'domra-glass-interior-v12';
 }

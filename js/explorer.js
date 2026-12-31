@@ -43,7 +43,7 @@ function gridFrame(tower){
 }
 export function planToScene(tower,u,v){const g=gridFrame(tower);return [g.x1+g.sx*u,g.zA+g.sz*v]}
 
-export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},resting=()=>true,free:idle=()=>true,indoor=()=>{},smallPictures,hold:holdPicture=()=>{},onState=()=>{}}){
+export function createExplorer({camera,controls,renderer,views,group,host,buildingMaterials,crown={pots:[],materials:[]},modelOffset=new THREE.Vector3(),daylight=null,renderFrame=()=>renderer.render(group.parent,camera),prepare=async()=>{},resting=()=>true,free:idle=()=>true,indoor=()=>{},smallPictures,hold:holdPicture=()=>{},onState=()=>{}}){
  // `quiet`: a flat is being built ahead of time (stock), without the panel, the sign and the flights; `kept`: such a flat, put away.
  let quiet=false,kept=null,onBuilt=null;const breathe=(ms=0)=>new Promise(r=>setTimeout(r,ms));const hold=on=>{if(!quiet)holdPicture(on)};
  let state='off',tower=null,floor=null,apt=null,inside=false,hoverTower=null,hoverFloor=null;
@@ -62,7 +62,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  const planes=[new THREE.Plane(new THREE.Vector3(0,-1,0),1e5),new THREE.Plane(new THREE.Vector3(-1,0,0),0),
   new THREE.Plane(new THREE.Vector3(1,0,0),0),new THREE.Plane(new THREE.Vector3(0,0,-1),0),new THREE.Plane(new THREE.Vector3(0,0,1),0)];
  renderer.localClippingEnabled=true;
- for(const m of buildingMaterials){m.clippingPlanes=planes;m.clipIntersection=true;m.clipShadows=true;m.needsUpdate=true}
+ for(const m of [...buildingMaterials,...crown.materials]){m.clippingPlanes=planes;m.clipIntersection=true;m.clipShadows=true;m.needsUpdate=true}
  const commonWalls=createCommonWalls({group,modelOffset,planes,buildingMaterials});
  // While the cut is open, opaque surfaces are drawn one-sided. The source model is exported double-sided and has
  // coplanar layers at the floor (slab top under the floor finish, wall bottoms on the slab); the cut exposes them and
@@ -791,7 +791,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
   const meshes=[];
   aptModel.traverse(o=>{if(!o.isMesh||o.userData.finish||isCeiling(o)||/^(floor|finish)/.test(o.name)||o.material.name==='Паркет')return;
    meshes.push({mesh:o,door:LEAF.test(o.material.name)})});
-  for(const m of interior.meshes())meshes.push({mesh:m});
+  for(const m of [...interior.meshes(),...crown.pots])meshes.push({mesh:m});
   const openings=[...(twin?.doors||[]).filter(d=>d.line&&!/вход/.test(d.to)).map(d=>d.line),...(interior.finish?.doorways||[]),...(interior.outdoor?.doors||[])].map((line)=>{const [[ax,ay],[bx,by],height=2400]=line,glazed=interior.outdoor?.doors.includes(line);const [x1,z1]=objToXZ([ax,ay]),[x2,z2]=objToXZ([bx,by]);
    const X=Math.abs(x1-x2)/2,Z=Math.abs(z1-z2)/2,alongX=X>Z;if(X>.1&&Z>.1&&glazed)return {x:(x1+x2)/2,z:(z1+z2)/2,hx:X,hz:Z,leafX:X+.02,leafZ:Z+.02,top:height/1000-2.03};   // a pane at an angle
    return {x:(x1+x2)/2,z:(z1+z2)/2,hx:alongX?X:.2,hz:alongX?.2:Z,leafX:alongX?X-(glazed?0:.05):.16,leafZ:alongX?.16:Z-(glazed?0:.05),top:glazed?height/1000-2.03:0}});

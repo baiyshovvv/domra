@@ -19,6 +19,7 @@ import {createRealCars} from './real-cars.js';
 import {drawMaterials} from './interior.js';
 import {createFacadeLights} from './facade-lights.js';
 import {createPodiumRoof} from './podium-roof.js';
+import {createCrownPlants} from './crown-plants.js';
 import {createMaterials} from './materials.js';
 import {createCameraViews} from './camera-views.js';
 import {createDaylight,MIN_HOUR,MAX_HOUR} from './time-of-day.js';
@@ -327,11 +328,12 @@ loadBuilding(gltf=>{
  const before=visualGroup.children.length;courtyard=createCourtyard(visualGroup,modelBox);daylight.onNight(courtyard.setNight);
  columnLights=createFacadeLights(visualGroup);daylight.onNight(columnLights.setNight);
  daylight.onNight(createPodiumRoof(visualGroup,modelBox,{light:quality.touch}).setNight);newYear.dress([street.root,...visualGroup.children.slice(before)]);
+ const crown=createCrownPlants(visualGroup,{light:quality.touch});
  setHour(currentHour);
  stage.fitToModel(size,modelBox);stage.setAOClipBox(modelBox);
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
- explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,modelOffset:building.position.clone(),daylight,prepare:(...how)=>stage.prepare(...how),free,resting:()=>performance.now()-lastMotion>250,indoor:on=>{showIndoor(on);showBuildingShade(!on)},smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
+ explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,crown,modelOffset:building.position.clone(),daylight,prepare:(...how)=>stage.prepare(...how),free,resting:()=>performance.now()-lastMotion>250,indoor:on=>{showIndoor(on);showBuildingShade(!on)},smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
   onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);columnLights.show(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();

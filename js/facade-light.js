@@ -9,12 +9,13 @@ export const LIGHT_HEAD=`
 uniform float facadeMirror;
 const vec3 fA0=vec3(3.8,10.0,-34.0),fA1=vec3(27.7,67.0,-2.2),fB0=vec3(-26.1,10.0,2.0),fB1=vec3(-2.2,67.0,36.0);
 vec3 facadeWorld(vec3 viewPos){return (vec4(-viewPos,0.0)*viewMatrix).xyz+cameraPosition;}
+float fChord;   // how far the ray runs through the tower: little at its edges
 // Distance along the ray to a tower standing in front of it, -1 when it goes by; n — the side it meets.
 float facadeBox(vec3 o,vec3 r,vec3 lo,vec3 hi,out vec3 n){
  vec3 i=1.0/(r+vec3(1e-5)),a=(lo-o)*i,b=(hi-o)*i,t0=min(a,b),t1=max(a,b);
  float near=max(max(t0.x,t0.y),t0.z),far=min(min(t1.x,t1.y),t1.z);
  n=-sign(r)*step(t0.yzx,t0)*step(t0.zxy,t0);
- return near>0.5&&near<far?near:-1.0;
+ bool hit=near>0.5&&near<far;if(hit)fChord=far-near;return hit?near:-1.0;
 }
 // What the mirrored ray brings: the sky already found, or the other tower in the light of this hour.
 vec3 facadeSeen(vec3 sky,vec3 o,vec3 r,vec3 toSun,vec3 sun,float lamps,float amount){
@@ -28,6 +29,7 @@ vec3 facadeSeen(vec3 sky,vec3 o,vec3 r,vec3 toSun,vec3 sun,float lamps,float amo
  vec3 light=sky*0.55+sun*max(dot(n,toSun),0.0)*0.3183;
  vec3 wall=mix(vec3(0.74,0.75,0.77),vec3(0.43,0.15,0.088)*1.2,step(63.0,y));
  vec3 pane=mix(sky*vec3(0.42,0.50,0.60)+vec3(1.0,0.62,0.30)*0.35*lamps,vec3(0.43,0.15,0.088)*light,0.22);
+ if(amount<0.9)amount*=smoothstep(0.0,16.0,fChord);   // satin metal: no hard outline of the tower
  return mix(sky,mix(wall*light,pane,glass*(1.0-belt)*step(y,63.0)),amount);
 }
 // Sunlight that comes to a wall by way of the ground and of the other tower (irradiance).
