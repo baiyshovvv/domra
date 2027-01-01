@@ -1,4 +1,4 @@
-// Light for the whole district, as in a drone photo: soft sun shadows out to 600 m and a gentler film curve.
+// Light for the whole district, as in a drone photo: soft sun shadows out to 700 m and a gentler film curve.
 // The sun's own shadow map (js/scene.js) covers only the complex and ~95 m around it: houses and trees beyond stood on the
 // ground without shadows. A second, coarser map covers the district and is read only outside the first one. It belongs to a
 // light of zero strength that three.js skips, so it adds no light; the map is redrawn only when the sun moves.
@@ -29,7 +29,7 @@ patch('tonemapping_pars_fragment',`color = ACESOutputMat * color;
 	color = mix( vec3( dot( color, vec3( .2126, .7152, .0722 ) ) ), color, .98 );
 	return pow( color, vec3( .93 ) );`);
 
-const REACH=640;
+const REACH=740;
 /** Add right after the sun: the shader expects the sun's map first and this one second. */
 export function createCityShadow(scene,sun){
  const light=new THREE.DirectionalLight(0xffffff,0),dir=new THREE.Vector3(),drawn=new THREE.Vector3();

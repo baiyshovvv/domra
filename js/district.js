@@ -1,4 +1,4 @@
-// What lies where within 600 m of the complex, as seen on satellite pictures and in the news of 2025–26: yards of the
+// What lies where within 700 m of the complex, as seen on satellite pictures and in the news of 2025–26: yards of the
 // four-storey blocks under close trees, the dry field and the old stadium south-west, the forest of Atatürk park; and a few
 // real buildings: the «Динамо» house and sports hall on Таш-Кумырская, the sports complex at Токтоналиева 62 (opened April 2026).
 // Sources and what is by eye — docs/DISTRICT-SOURCES.md.

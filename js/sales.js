@@ -9,7 +9,8 @@ const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.
 const tr=s=>window.domraT?.(s)??s,stat=name=>dispatchEvent(new CustomEvent('domra-stat',{detail:name}));   // js/i18n.js, js/stats.js
 const KEY='domra.liked';let liked=new Set();try{liked=new Set(JSON.parse(localStorage.getItem(KEY))||[])}catch{}
 
-/** open3D(tower, floor, index) shows the flat in the 3D view. */
+import {planLabels,houseDrawing} from './plan-labels.js';
+/** open3D(tower, floor, type: `id` of data/apartment-types.json, `variant` in data/floors) shows the flat in the 3D view. */
 export async function createSales({open3D}){
  const root=$('#flats');if(!root)return;
  let S,T;try{[S,T]=await Promise.all(['data/sales.json','data/apartment-types.json'].map(u=>fetch(u).then(r=>{if(!r.ok)throw Error(u);return r.json()})))}
@@ -35,18 +36,35 @@ export async function createSales({open3D}){
   const where=flat?`${block(t)}, ${flat.floor} этаж`:`${block(t)}, ${floorsOf(t)}`,free=!flat||flat.status==='free';
   const text=tr(`Здравствуйте! Интересует квартира в комплексе DOMRA: ${t.name}, ${num(t.area,2)} м², ${where}.${t.priced?` Цена на сайте: ${usd(price(t))}.`:''}`),key=flat?.id||t.id;stat('flat-'+key);
   const {whatsapp,phone}=S.contact;
-  dialog.innerHTML=`<button type="button" class="flat-close" aria-label="Закрыть">×</button><div class="flat-plan"><img src="${t.plan}" alt="Планировка: ${t.name}"></div>
+  dialog.innerHTML=`<button type="button" class="flat-close" aria-label="Закрыть" title="Esc">×</button><div class="flat-plan"><div class="flat-draw" role="img" aria-label="Планировка: ${t.name}"></div></div>
 <div class="flat-info"><span class="story-eyebrow">${where}</span><h3>${t.name}, ${num(t.area,2)} м²</h3>${flat?`<p class="flat-status" data-status="${flat.status}">${STATUS[flat.status]}</p>`:''}${terms(t)}
-<ul class="flat-rooms">${t.list.map(r=>`<li><span>${r[1]}</span><span>${num(r[2],2)} м²</span></li>`).join('')}</ul>
 <div class="flat-actions"><button type="button" class="sale-button" data-do="3d">Посмотреть в 3D</button>${free?'<button type="button" class="sale-button is-quiet" data-do="ask">Оставить заявку</button>':''}<button type="button" class="sale-button is-quiet" data-do="pdf">Скачать PDF</button></div>
-<div class="flat-ask" hidden><p>${text}</p><div class="flat-actions">${whatsapp?`<a class="sale-button" target="_blank" rel="noopener" href="https://wa.me/${whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent(text)}">Написать в WhatsApp</a>`:''}${phone?`<a class="sale-button is-quiet" href="tel:${phone.replace(/[^\d+]/g,'')}">Позвонить: ${phone}</a>`:''}<button type="button" class="sale-button is-quiet" data-do="copy">Скопировать текст</button>${navigator.share?'<button type="button" class="sale-button is-quiet" data-do="share">Поделиться</button>':''}</div></div></div>`;
+<div class="flat-tower"><div aria-hidden="true">${houseDrawing(t.tower,flat?[flat.floor]:t.floors)}</div><p><b>${flat?`${flat.floor} этаж`:floorsOf(t)}</b>${block(t)}, 17 этажей</p></div>
+<div class="flat-ask" hidden><p>${text}</p><div class="flat-actions">${whatsapp?`<a class="sale-button" target="_blank" rel="noopener" href="https://wa.me/${whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent(text)}">Написать в WhatsApp</a>`:''}${phone?`<a class="sale-button is-quiet" href="tel:${phone.replace(/[^\d+]/g,'')}">Позвонить: ${phone}</a>`:''}<button type="button" class="sale-button is-quiet" data-do="copy">Скопировать текст</button>${navigator.share?'<button type="button" class="sale-button is-quiet" data-do="share">Поделиться</button>':''}</div></div></div>
+<div class="flat-list"><ul class="flat-rooms">${t.list.map((r,i)=>`<li data-n="${i+1}"><i>${i+1}</i><span>${r[1]}</span><span>${num(r[2],2)} м²</span></li>`).join('')}</ul><p>Площади — по проекту. Мебель показана для примера.</p></div>`;
   dialog.onclick=async e=>{const b=e.target.closest('[data-do]');if(!b)return;const act=b.dataset.do;
-   if(act==='3d'){dialog.close();open3D(t.tower,flat?.floor??t.floors[0],t.index)}
+   if(act==='3d'){dialog.close();open3D(t.tower,flat?.floor??t.floors[0],t.id)}
    else if(act==='pdf')makePdf(t,flat,where,b);
    else if(act==='ask'){stat('request-'+key);const a=$('.flat-ask',dialog);a.hidden=false;b.hidden=true;a.scrollIntoView({block:'nearest'})}
    else if(act==='copy'){try{await navigator.clipboard.writeText(text);b.textContent='Скопировано'}catch{b.textContent='Выделите текст выше'}}
    else if(act==='share')navigator.share({text}).catch(()=>{})};
-  dialog.showModal();dialog.scrollTop=0;
+  dialog.showModal();dialog.scrollTop=0;drawPlan(t);
+ }
+ /** The plan with the names written on it; a room and its line in the list light up together. */
+ let planSize;
+ async function drawPlan(t){
+  const box=$('.flat-draw',dialog);planSize?.disconnect();
+  try{
+   const [svg,L]=await Promise.all([fetch(t.plan).then(r=>{if(!r.ok)throw Error(t.plan);return r.text()}),planLabels(t.plan,t.list.map((r,i)=>[i+1,r[1],num(r[2],1)+' м²']),tr)]);if(!box.isConnected)return;
+   box.innerHTML=svg;box.style.setProperty('--w',L.w);box.style.setProperty('--h',L.h);const names=el('div','plan-names');box.append(names);let places=[];
+   planSize=new ResizeObserver(()=>{const w=box.clientWidth,f=Math.max(11,Math.min(15,w/56));names.style.fontSize=f+'px';places=L.place(w/L.w,f);
+    names.replaceChildren(...places.map(q=>{const e=el('span',q.door?'is-door':q.full?'':'is-number');e.style.left=q.x+'px';e.style.top=q.y+'px';if(q.n)e.dataset.n=q.n;
+     if(q.full)q.lines.forEach((s,i)=>{const b=document.createElement(i===q.lines.length-1&&!q.door?'small':'b');b.textContent=s;e.append(b)});else e.textContent=q.n;return e}))});planSize.observe(box);
+   const light=n=>{const p=places.find(q=>q.n===n);box.querySelectorAll('.room').forEach(e=>e.classList.toggle('is-on',e.dataset.room===p?.room));dialog.querySelectorAll('[data-n]').forEach(e=>e.classList.toggle('is-on',+e.dataset.n===n))};
+   const of=e=>{const q=e.target.closest('[data-n]');if(q)return +q.dataset.n;const r=e.target.closest('.room');if(!r)return;
+    const b=box.getBoundingClientRect(),near=places.filter(p=>p.room===r.dataset.room);return near.sort((a,c)=>Math.hypot(a.x-e.clientX+b.left,a.y-e.clientY+b.top)-Math.hypot(c.x-e.clientX+b.left,c.y-e.clientY+b.top))[0]?.n};
+   for(const zone of [box,$('.flat-list',dialog)]){zone.onpointerover=zone.onclick=e=>light(of(e));zone.onpointerleave=e=>{if(e.pointerType==='mouse')light()}}
+  }catch(e){console.warn('plan',e);if(box.isConnected)box.innerHTML=`<img src="${t.plan}" alt="">`}
  }
  /** The PDF of a flat: shared from a phone (WhatsApp is in its list), saved to the disk on a computer. */
  async function makePdf(t,flat,where,button){
@@ -54,14 +72,24 @@ export async function createSales({open3D}){
   try{
    const {flatPdf}=await import('./flat-pdf.js'),key=flat?.id||`${t.tower}-${String(t.floors[0]).padStart(2,'0')}-${t.index+1}`,page=new URL(location.pathname,location.href),lang=document.documentElement.lang;
    page.searchParams.set('flat',key);if(lang!=='ru')page.searchParams.set('lang',lang);
-   const on=flat?[flat.floor]:t.floors,blob=await flatPdf({plan:t.plan,name:tr(t.name),area:tr(num(t.area,2)+' м²'),where:tr(where),status:flat?tr(STATUS[flat.status]):'',floors:on,floorLines:[flat?tr(`${flat.floor} этаж`):tr(floorsOf(t)),tr(block(t)),tr('17 этажей')],
+   const on=flat?[flat.floor]:t.floors,blob=await flatPdf({plan:t.plan,name:tr(t.name),area:tr(num(t.area,2)+' м²'),where:tr(where),status:flat?tr(STATUS[flat.status]):'',house:houseDrawing(t.tower,on),floorLines:[flat?tr(`${flat.floor} этаж`):tr(floorsOf(t)),tr(block(t)),tr('17 этажей')],
     price:tr(t.priced?usd(price(t)):'Цена по запросу'),som:t.priced?tr(som(price(t))):'',terms:t.priced?[[`Первый взнос, ${firstShare*100} %`,usd(price(t)*firstShare)],['Рассрочка',`${months} мес.`],['В месяц',usd(price(t)*(1-firstShare)/months)],['Цена за м²',usd(S.pricePerM2)]].map(q=>q.map(tr)):[],
-    rooms:t.list.map(q=>[tr(q[1]),tr(num(q[2],2)+' м²')]),notes:[tr(`Цена и наличие на ${date}, источник: ${S.source}.`),tr('Не является публичной офертой, условия уточняйте у застройщика. Мебель на плане — дизайн-концепция.')],contact:S.contact.phone||S.contact.whatsapp,url:page.href},tr);
+    labels:await planLabels(t.plan,t.list.map((q,i)=>[i+1,q[1],num(q[2],1)+' м²']),tr),rooms:t.list.map((q,i)=>[i+1,tr(q[1]),tr(num(q[2],2)+' м²')]),notes:[tr(`Цена и наличие на ${date}, источник: ${S.source}.`),tr('Не является публичной офертой, условия уточняйте у застройщика. Мебель на плане — дизайн-концепция.')],contact:S.contact.phone||S.contact.whatsapp,url:page.href,photos:await roomPhotos(t)},tr);
    const name=`DOMRA-${key}${flat?'':'-plan'}.pdf`,file=new File([blob],name,{type:'application/pdf'});stat('pdf-'+(flat?.id||t.id));
    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')save(blob,name)});else save(blob,name);
    button.textContent=label;
   }catch(e){console.error('pdf',e);button.textContent='Не получилось, нажмите ещё раз'}
   button.disabled=false;
+ }
+ /** The photographs of a layout (assets/plans/photos, the same for floors 4–6 and 7–16): the living room first, the halls and the view last. */
+ let photoList;
+ async function roomPhotos(t){
+  photoList??=fetch('assets/plans/photos/index.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+  const at=q=>/Гостиная/.test(q)?0:/Кухня/.test(q)?1:/Спальня|Кабинет/.test(q)?2:/Прихожая|Коридор|Кладовая|Гардероб/.test(q)?4:3,key=t.plan.match(/([^/]+)\.svg/)[1].replace('-06-','-07-16-');
+  const list=t.list.map((q,i)=>[i+1,q[1],q[2],at(q[1])]).sort((a,b)=>a[3]-b[3]).map(([n,name,area])=>[n,`${tr(name)}, ${tr(num(area,2)+' м²')}`]);
+  list.splice(Math.min(4,list.length),0,[90,tr('Вид из окна, 12 этаж')]);if(t.floors[0]===17)list.find(q=>q[0]===90)[1]=tr('Вид из окна, 17 этаж');
+  const have=(await photoList)[key]??[];   // assets/plans/photos/index.json: pictures that are ready to be shown
+ return list.filter(([n])=>have.includes(n)).map(([n,label])=>[`assets/plans/photos/${key}_${String(n).padStart(2,'0')}.jpg`,label]);
  }
  function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 

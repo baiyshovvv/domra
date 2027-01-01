@@ -190,6 +190,7 @@ export function createBuildings(group,list,blocked){
   let s=seed>>>0||1;const r=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296};r();
   const low=h<9,k=r(),style=given??(low?HOUSE:h>30?TOWER:BLOCK),pal=low?FACADE.house:FACADE.block,plaster=col(pal[Math.floor(r()*pal.length)]).map(v=>v*(.92+r()*.12)),color=paint?col(paint):plaster;
   let area=0,cx=0,cz=0;p.forEach(([x,z],i)=>{const [u,w]=p[(i+1)%p.length],q=x*w-u*z;area+=q;cx+=(x+u)*q;cz+=(z+w)*q});cx/=3*area;cz/=3*area;
+  const plainFar=Math.hypot(cx,cz)>600;   // beyond 600 m: walls and a roof only
   const sign=Math.sign(area),out=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[1]-a[1])/l*sign,-(b[0]-a[0])/l*sign]};
   // Shape of the roof: gable or hip on a rectangle, a peak on other compact low houses, flat with a parapet elsewhere.
   const L=p.map((q,i)=>Math.hypot(p[(i+1)%p.length][0]-q[0],p[(i+1)%p.length][1]-q[1]));
@@ -236,7 +237,7 @@ export function createBuildings(group,list,blocked){
     boxAt(x,z,h+rise*.4,h+rise+(low?.75:1),.55,low?.55:1.3,yaw,r()<.6?[.45,.27,.21]:[.6,.58,.55])}
   }
   // Blocks: balcony stacks on the long walls, air conditioners
-  if(!low&&style===BLOCK)p.forEach((a,i)=>{
+  if(!low&&style===BLOCK&&!plainFar)p.forEach((a,i)=>{
    const b=p[(i+1)%p.length],ll=L[i];if(ll<14)return;
    const n=out(a,b),cols=Math.floor(ll/3.2),cw=ll/cols,fh=(h-.5)/Math.max(1,Math.floor((h-.5)/3+.35)),ux=[(b[0]-a[0])/ll,(b[1]-a[1])/ll],first=1+Math.floor(k*2);
    for(let c=0;c<cols;c++){
@@ -252,7 +253,7 @@ export function createBuildings(group,list,blocked){
   });
   }
   // Private plots: yard surface and a fence
-  if(low&&p.length<=8&&Math.abs(area)/2<420&&Math.max(...L)<30){
+  if(!plainFar&&low&&p.length<=8&&Math.abs(area)/2<420&&Math.max(...L)<30){
    const i=L.indexOf(Math.max(...L)),a=p[i],b=p[(i+1)%p.length],ll=L[i],ux=[(b[0]-a[0])/ll,(b[1]-a[1])/ll],vx=[-ux[1],ux[0]];
    let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const q of p){const u=q[0]*ux[0]+q[1]*ux[1],v=q[0]*vx[0]+q[1]*vx[1];u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
    u0-=2+r()*3.5;u1+=2+r()*3.5;v0-=3+r()*6;v1+=2.5+r()*4;

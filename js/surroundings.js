@@ -100,7 +100,7 @@ float gN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gH(i)
 // The map and the general plan differ by a few metres: the nearest houses stand on our paving. They are moved just outside the plot, metres.
 const MOVED={106669114:[3.5,0],106669064:[5.5,0],106655440:[0,24]};
 const CLOSE=240,CLOSE_LIGHT=135;
-export function createSurroundings(group,{light=false,ground}={}){
+export function createSurroundings(group,{light=false,phone=false,ground}={}){
  const meshes=[];
  // The street north of the complex by the 2026 map: old houses out, the new one in.
  data.buildings=data.buildings.filter(b=>!REPLACED.has(b.id)).concat(ADDED);
@@ -146,13 +146,13 @@ export function createSurroundings(group,{light=false,ground}={}){
  }
  // Trees from the map: scattered inside the OSM woods and Atatürk park (data.greens, tools/surroundings/build.py) and in
  // rows along the streets, as on Bishkek's tree-lined avenues (the rows are an assumption: OSM has no single trees here).
- // Detailed trees up to 360 m; beyond, the same positions get the light crowns of js/outskirts.js.
- const treeList=[],farTrees=[];const plant=t=>{const d=Math.hypot(t.x,t.z);t.slim=d>190;(d<=360?treeList:farTrees).push(t)};let ts=777;const tr=()=>{ts=(1664525*ts+1013904223)>>>0;return ts/4294967296};
+ // Detailed trees up to 360 m (phones: 170 m, their strength goes to the building); beyond, the same positions get the light crowns of js/outskirts.js.
+ const treeList=[],farTrees=[];const plant=t=>{const d=Math.hypot(t.x,t.z);t.slim=d>190;(d<=(phone?170:360)?treeList:farTrees).push(t)};let ts=777;const tr=()=>{ts=(1664525*ts+1013904223)>>>0;return ts/4294967296};
  const onHall=(x,z)=>x>HALL_PLOT[0]&&x<HALL_PLOT[1]&&z>HALL_PLOT[2]&&z<HALL_PLOT[3];
  // Alleys of the park stay open (the park was rebuilt in 2025–26).
  const alleys=data.roads.filter(r=>PATH_TYPES.has(r.t.highway)).flatMap(r=>r.p.slice(1).map((b,i)=>[r.p[i],b])).filter(([a])=>inPark(...a));
  const onAlley=(x,z)=>alleys.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=THREE.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<4.5});
- const blocked=(x,z,clear)=>inSite(x,z,4)||inVelodrome(x,z)||onHall(x,z)||Math.hypot(x,z)>595||
+ const blocked=(x,z,clear)=>inSite(x,z,4)||inVelodrome(x,z)||onHall(x,z)||Math.hypot(x,z)>695||
   streetEdgeClearance(x,z)<clear||nearHouse(x,z,1.5);
  for(const g of data.greens??[]){
   const b=bounds(g.p);
@@ -179,7 +179,7 @@ export function createSurroundings(group,{light=false,ground}={}){
  // Yard trees between the houses (scattered, not mapped): the district is green, the empty lots between the blocks are not lawns.
  // Yards of the four-storey blocks: crowns nearly touch (satellite pictures); lower trees by the walls, a few clearings.
  const step=light?11.5:9;
- for(let gx=-595;gx<595;gx+=step)for(let gz=-595;gz<595;gz+=step){
+ for(let gx=-695;gx<695;gx+=step)for(let gz=-695;gz<695;gz+=step){
   const x=gx+(tr()-.5)*5,z=gz+(tr()-.5)*5,d=toBlock(x,z),h=tr(),own=tr();
   if(d<3.5||d>30||own<.1||inPark(x,z)||toField(x,z)<1||blocked(x,z,1.5)||Math.sin(x/31+2)*Math.sin(z/27+1)>.72)continue;
   plant({x,z,kind:own>.96?'conifer':'deciduous',height:d<9?5+h*2.5:7.5+h*5});
@@ -190,8 +190,8 @@ export function createSurroundings(group,{light=false,ground}={}){
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;   // groves and gaps
   if(tr()<.62)plant({x,z,kind:tr()<.1?'conifer':'deciduous',height:6+tr()*6});
  }
- for(let k=0;k<4200;k++){
-  const x=(tr()-.5)*1190,z=(tr()-.5)*1190,d=Math.hypot(x,z);if(d<345||d>595||blocked(x,z,2)||toBlock(x,z)<30)continue;
+ for(let k=0;k<5700;k++){
+  const x=(tr()-.5)*1390,z=(tr()-.5)*1390,d=Math.hypot(x,z);if(d<345||d>695||blocked(x,z,2)||toBlock(x,z)<30)continue;
   if(toField(x,z)<6){if(tr()<.12)plant({x,z,kind:'deciduous',height:3+tr()*4});continue}
   if(Math.sin(x/47+1.3)*Math.sin(z/53+.4)+Math.sin(x/21)*Math.sin(z/19)*.5<-.05)continue;
   if(tr()<.6)plant({x,z,kind:'deciduous',height:6+tr()*6});

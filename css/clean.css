@@ -1,0 +1,33 @@
+/* Loading screen (owner, 2027-01-01): the house is drawn floor by floor while it loads, then the windows light up and the veil opens onto
+   the first picture of the flight (--opening, index.html), which the 3D takes over. */
+.load-overlay{z-index:60;background:var(--opening,none) center/cover,#0e1a20;transition:opacity .7s .5s}
+.load-overlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,#13242cd9,#0a1419f0 75%);transition:opacity .7s}
+.load-overlay .load-copy{position:relative;display:flex;flex-direction:column;align-items:center;padding:24px;max-width:none;color:var(--ivory);transition:opacity .45s}
+.load-overlay.hidden::before,.load-overlay.hidden .load-copy{opacity:0}
+.load-house{position:relative;width:min(36vh,72vw,330px);aspect-ratio:248/274;margin-bottom:max(3.4vh,20px)}
+.load-house svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#f3efe7;stroke-width:1;overflow:visible}
+.load-house .plan{opacity:.13}
+.load-house svg:not(.plan){stroke:var(--gold,#d4b58d);clip-path:inset(calc(100% - 4% - var(--built,.03)*96%) -5% -2% -5%);transition:clip-path .5s linear}
+.load-house .lit{stroke:none;fill:#ffd9a0;fill-opacity:.16;transition:fill-opacity .9s .15s}
+.load-house .crown{fill:#b2683f66}
+.load-overlay.is-lit .lit{fill-opacity:.95}
+.load-copy strong{font-family:var(--serif);font-size:clamp(40px,5.4vh,58px);font-weight:400;letter-spacing:.34em;margin:0 -.34em 14px 0;line-height:1}
+.load-copy #loading-text{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:center}
+.load-copy .progress{width:min(210px,50vw);height:1px;margin-top:16px;background:#ffffff26}
+.load-copy .progress div{background:var(--gold,#d4b58d)}
+@media(max-height:500px){.load-house{width:auto;height:46vh;margin-bottom:12px}.load-copy strong{font-size:32px;margin-bottom:8px}}
+@media(prefers-reduced-motion:reduce){.load-house svg,.load-house .lit{transition:none!important}}
+
+/* «Чистый экран» (js/clean.js) */
+.modes .clean-start{display:grid;place-items:center;padding:0 13px}
+.is-touch .modes .clean-start{padding:0 11px}
+.clean-start svg,.clean-stop svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.clean-stop{display:none;position:absolute;z-index:5;top:max(24px,var(--sat,0px));left:max(28px,var(--sal,0px));width:42px;height:42px;place-items:center;padding:0;border:1px solid #d4b58d66;border-radius:50%;background:#0e1a20d6;color:var(--ivory)}
+.clean-stop:hover{background:var(--gold,#d4b58d);color:#14242a}
+.is-touch .clean-stop{top:max(12px,var(--sat,0px));left:max(12px,var(--sal,0px))}
+.is-clean .clean-stop{display:grid}
+body.is-clean:not(.walk-on){overflow:hidden}
+.is-clean :is(.brand,.caption,#caption,.scrim,.gallery-link,.map-credit,.material-control,.clean-start,.stroll-hint,.apt-bar .apt-title){display:none!important}
+.is-clean :is(.modes,.time-panel,.view-controls,.walk-here,.clean-stop){transition:opacity .5s}
+.is-clean.is-quiet :is(.modes,.time-panel,.view-controls,.walk-here,.clean-stop){opacity:0;pointer-events:none}
+.is-clean :is(.build-text,.build-note){display:none}

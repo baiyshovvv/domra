@@ -1,4 +1,5 @@
 // Entry point: wires the scene modules to the page controls and runs the render loop.
+import {createClean} from './clean.js';
 import * as THREE from 'three';
 import {createLoader,dequantize,BUILDING_OPT} from './gltf.js';
 import {kits} from './interior-furniture.js';
@@ -42,6 +43,8 @@ const status=document.querySelector('#status');
 const overlay=document.querySelector('#load-overlay');
 const loadingText=document.querySelector('#loading-text');
 const progress=document.querySelector('#load-progress');
+// The house on the loading screen grows floor by floor with the download (css/clean.css), then its windows light up.
+const built=k=>{progress.style.width=k*100+'%';overlay.style.setProperty('--built',k);overlay.classList.toggle('is-lit',k>=1)};
 const glassButton=document.getElementById('glass');
 const viewButtons=document.querySelectorAll('[data-view]');
 const timeSlider=document.getElementById('time-slider');
@@ -62,7 +65,7 @@ const street=createStreetscape(visualGroup,landscape);
 const materials=createMaterials(nightWindows);
 const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host});
 // Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
-const surroundings=createSurroundings(visualGroup,{light:quality.touch,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
+const surroundings=createSurroundings(visualGroup,{light:quality.touch,phone:quality.phone,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
 // Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
 const evening=createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]);daylight.onNight(evening.setNight);
 const newYear=createNewYear(visualGroup,renderer);
@@ -154,7 +157,7 @@ function uncoverPicture(){
 // ── The walk ahead of time (js/scroll-tour.js rehearse): once the page has stood still after the opening, its stops, the flat
 // and its evening are drawn behind a copy of the picture, so the walk itself never waits. A touch, the wheel or a key puts it
 // off until the next quiet moment. Asked for by the button (`now`), it starts at once.
-let preparing=null;
+let preparing=null,stagesAhead=false;
 function prepareWalk(now=false){
  if(preparing)return preparing.done;
  if(now){setHour(home??currentHour);if(views.activeView==='front')views.select('front',false)}
@@ -175,6 +178,7 @@ const free=()=>loaded&&dayReady&&!preparing&&!opening&&!scrollTour?.touring&&!sc
 setInterval(()=>{
  if(free()&&!document.hidden&&performance.now()-lastMotion>250)explorer?.readyFloor();
  if(!loaded||!dayReady||!scrollTour||scrollTour.ready||scrollTour.touring||preparing||opening||home!==null||timeAuto||held||document.hidden||document.body.classList.contains('film-on')||construction?.on||buildOpening||stroll?.on||strollLoading)return;
+ if(quality.phone){if(!stagesAhead&&performance.now()-lastActive>2500){stagesAhead=true;import('./construction.js').catch(()=>{stagesAhead=false})}return}   // a phone keeps its strength for the building, the flats and the stages: the walk gets ready when asked for
  if(presentation.running||explorer.state.state!=='off'||performance.now()-lastActive<2500||sceneVisible&&!still)return;
  prepareWalk();
 },500);
@@ -349,10 +353,10 @@ loadBuilding(gltf=>{
   button:document.getElementById('presentation-button'),dissolve:createDissolve(host,renderer.domElement,()=>stage.render())});
  // «Квартиры и цены» under the picture: loaded when the page comes near it; a flat opens in the 3D above.
  const near=new IntersectionObserver(e=>{if(!e.some(q=>q.isIntersecting))return;near.disconnect();
-  import('./sales.js').then(m=>m.createSales({open3D(t,n,i){
+  import('./sales.js').then(m=>m.createSales({open3D(t,n,type){
    if(stroll?.on||construction?.on||scrollTour?.touring||buildOpening||strollLoading)return;
    scrollTo({top:0,behavior:'smooth'});opening?.back();explorer.open();explorer.pickTower(t);explorer.pickFloor(n);
-   let tries=0;const pick=()=>{const s=explorer.state;if(s.tower!==t||s.floor!==n||s.apartment||tries++>60)return;explorer.pickApartment(i);if(!explorer.state.apartment)setTimeout(pick,120)};pick();
+   let tries=0;const pick=()=>{const s=explorer.state;if(s.tower!==t||s.floor!==n||s.apartment||tries++>60)return;explorer.pickApartment(type);if(!explorer.state.apartment)setTimeout(pick,120)};pick();
   }})).catch(e=>console.error('sales',e))},{rootMargin:'1200px'});near.observe(new URLSearchParams(location.search).has('flat')?document.body:document.getElementById('flats'));   // the link of a flat's PDF opens it at once
  // The walk goes from START_HOUR to the blue hour in the flat, whatever the hour was, and gives that hour back.
  let hourBefore=START_HOUR;
@@ -364,11 +368,23 @@ loadBuilding(gltf=>{
   onEnd:()=>{setHour(hourBefore)},
   onLeave:()=>{if(Math.abs(currentHour-blueHour())<.01)setHour(hourBefore)}});   // back to the hour before the walk, unless another was chosen
  // «Прогулка» opens a small menu: the guided walk by scrolling, or on foot in three places (js/outdoor-walk.js, loaded by its button).
+ const clean=createClean({start:document.getElementById('clean-start'),stop:document.getElementById('clean-stop')});
  const walkStart=document.getElementById('walk-start'),walkMenu=document.getElementById('walk-menu');
  const openMenu=on=>{walkMenu.hidden=!on;walkStart.setAttribute('aria-expanded',String(on))};
  walkStart.addEventListener('click',()=>openMenu(walkMenu.hidden));
  addEventListener('pointerdown',e=>{if(!e.target.closest?.('#walk-menu,#walk-start'))openMenu(false)},true);
- addEventListener('keydown',e=>{if(e.key==='Escape'&&!walkMenu.hidden){openMenu(false);walkStart.focus()}});
+ // Esc is one step back everywhere (owner, 2027-01-01): first the window or the menu on top, then the mode (its own file: «Квартиры»,
+ // the walks, the stages, the gallery), then from «Двор», «Терраса», «Сверху» to «Фасад».
+ addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;const open=document.querySelector('dialog[open]'),menu=document.querySelector('#time-panel[open],#quality-menu[open]');
+  if(open)open.close();
+  else if(!walkMenu.hidden){openMenu(false);walkStart.focus()}
+  else if(menu){menu.open=false;menu.querySelector('summary').focus()}
+  else if(clean.on&&explorer.state.state==='off'&&!stroll?.on&&!construction?.on)clean.set(false);
+  else if(explorer.state.state==='off'&&!stroll?.on&&!construction?.on&&!scrollTour?.touring&&!scrollTour?.starting&&!presentation.running&&!document.querySelector('.lightbox:not([hidden])')&&views.activeView!=='front')document.querySelector('[data-view=front]').click();
+  else return;
+  e.preventDefault();e.stopImmediatePropagation();
+ },{capture:true});
  walkMenu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;openMenu(false);goStroll(b.dataset.stroll)});
  walkHere.addEventListener('click',()=>goStroll(walkHere.dataset.stroll));
  async function goStroll(name){
@@ -412,13 +428,13 @@ loadBuilding(gltf=>{
  const show=()=>{
   renderer.shadowMap.needsUpdate=true;viewButtons.forEach(b=>b.disabled=false);
   status.textContent=CAPTIONS.front[1];
-  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',750);
+  overlay.classList.add('hidden');setTimeout(()=>overlay.style.display='none',1300);
  };
  views.select('front',false);
  if(quality.name==='lite')show();
- else{loadingText.textContent='Готовим вид…';prepareLights().then(()=>{playOpening();show()})}
+ else{built(1);loadingText.textContent='Зажигаем окна…';prepareLights().then(()=>{playOpening();show()})}
 },xhr=>{
- if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));progress.style.width=value+'%';loadingText.textContent='Загрузка модели: '+value+'%';}
+ if(xhr.total){const value=Math.min(100,Math.round(xhr.loaded/xhr.total*100));built(value/100);loadingText.textContent=value<100?`Этаж ${Math.max(1,Math.ceil(value*.17))} из 17`:'Зажигаем окна…';}
  else{loadingText.textContent='Загрузка модели: '+Math.round(xhr.loaded/1048576)+' МБ';}
 },err=>{
  console.error(err);
@@ -486,9 +502,9 @@ function tick(now){
  if(!loaded||document.hidden||!sceneVisible||document.body.classList.contains('film-on'))return;   // before the building is in, the loading screen covers all: drawing under it stopped the page for 2 s while shaders were built
  if(stage.held){lastFrame=now;return}   // an apartment is being prepared behind a snapshot: not a slow frame
  const touch=quality.touch,rest=now-lastTouch,indoors=explorer&&explorer.state.state!=='off';
- const pause=stage.busy||still&&construction?.working?33:!still||rest<250?1000/quality.fps:Math.max(indoors&&rest<2500?33:water||rest>(touch?2500:10000)?(touch?333:250):125,late>40?250:0);
+ const pause=stage.busy||still&&construction?.working?33:!still||rest<250?1000/quality.fps:Math.max(indoors&&rest<2500?33:water||rest>(touch?2500:10000)?(quality.phone&&rest>15000?1000:touch?333:250):125,late>40?250:0);
  if(now-lastFrame<(pause<17?pause*.65:pause-1)){
-  if(water&&still&&late<=40&&!stage.unseen(courtyard.jet)&&now-lastPatch>=(touch||rest>20000?65:32)){lastPatch=now;courtyard.update(now/1000);if(!stage.patch(water))water=null}
+  if(water&&still&&late<=40&&!stage.unseen(courtyard.jet)&&now-lastPatch>=(quality.phone&&rest>15000?125:touch||rest>20000?65:32)){lastPatch=now;courtyard.update(now/1000);if(!stage.patch(water))water=null}
   return;
  }   // .65: 75 and 90 Hz screens draw every refresh, 120 Hz every second one
  // Frame-time watchers see only full-rate frames (an idle gap is not a slow frame).

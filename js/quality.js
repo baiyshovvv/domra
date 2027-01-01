@@ -47,6 +47,9 @@ function weakPhone(){
 // Android turns at an even 30 from the first second (2026-12-30): even the chips of a Galaxy Z Fold or S need some 35 ms for a
 // frame of this scene and lose half of their speed when hot. Trying 60 first meant jerks and heat. The still picture is as sharp as ever.
 if(android())for(const t of [TIERS.mobile,TIERS.tablet])Object.assign(t,{fps:30,slowMs:1000/26,minRatio:1.2});
+// iPhone (owner's 14 Pro glitched after long viewing, 2027-01-01): one picture size, still or turning. Two sizes meant new buffers of 60 MB and more
+// at every stop, and the sharper one nearly doubled the memory. The eye sees no difference at two points per point with 4× MSAA.
+else if(/iPhone|iPod/.test(navigator.userAgent))Object.assign(TIERS.mobile,{still:{ratio:2.15,pixels:1.35e6},move:{ratio:2.15,pixels:1.35e6},coolMs:60000});
 const SLOW='domra.slow',WEEK=6048e5;   // when this device failed to keep up: it starts light for a week, then is tried again
 export function detectTier(){
  const touch=navigator.maxTouchPoints>1||matchMedia('(pointer:coarse)').matches;
@@ -71,6 +74,7 @@ export function createQuality({onChange}){
  let choice=startChoice();
  let name=choice==='auto'?detectTier():choice,scale=1,steady=false;
  let since=0,sum=0,count=0,slow=0,fast=0,upWait=3,lastMove='',steadyLeft=0,steadyWait=20,crawl=0,ease=1;
+ let warm=0,lastFrame=0;   // ms of turning at full speed lately: a phone that never rests gets hot and is slowed down by the system
 
  let w0=1,h0=1;
  const cap=(l,w,h)=>Math.min(devicePixelRatio,l.ratio,Math.sqrt(l.pixels/(w*h)));
@@ -86,6 +90,10 @@ export function createQuality({onChange}){
   const own=TIERS[name].fixed;if(own&&(name!=='desktop'||choice!=='auto'))return;
   if(!since)since=now+3000;
   if(now<since||dt>(own?1500:250)||document.hidden)return;
+  if(TIERS[name].coolMs){   // after a minute of turning an even 30, which is half of the work, until it has rested as long
+   warm=Math.max(0,warm-Math.max(0,now-lastFrame-dt-500))+(steady?0:dt);lastFrame=now;
+   if(warm>TIERS[name].coolMs&&!steady){warm=TIERS[name].coolMs/2;steady=true;steadyLeft=45;scale=1;sum=count=slow=fast=0;onChange?.(api);return}
+  }
   sum+=dt;count++;if(sum<1000)return;
   const t=TIERS[name],avg=sum/count;sum=count=0;
   // A computer that cannot even draw 20 pictures a second for three seconds in a row turns with fewer points, for this visit

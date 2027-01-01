@@ -330,14 +330,18 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  const modelLift=()=>floorData?.modelFloor?floorTop(floor)-floorTop(floorData.modelFloor):0;
  // The flats of an open floor lie on their parquet, bathrooms and loggias on tiles, instead of bare white slabs. Every flat has
  // a shade of its own; under the pointer its floor lights up.
+ const at=([X,Y])=>new THREE.Vector2(modelOffset.x-X/1000,-(modelOffset.z+Y/1000)),inWalls=a=>[...(a.ceilObj?.outer||[]),...(a.floorObj?.outer||[])].map(l=>new THREE.Shape(l.map(at)));
+ function flatFloor(shapes){
+  const geo=new THREE.ShapeGeometry(shapes).rotateX(-Math.PI/2),p=geo.attributes.position,uv=geo.attributes.uv;for(let k=0;k<p.count;k++)uv.setXY(k,p.getX(k)/1.2,-p.getZ(k)/1.2);return geo;
+ }
  function layFloors(d,g,n){
-  const base=interior.bareFloors(),y=floorTop(n),at=([X,Y])=>new THREE.Vector2(modelOffset.x-X/1000,-(modelOffset.z+Y/1000));
+  const base=interior.bareFloors(),y=floorTop(n);
   const lay=(shapes,kind,h,i)=>{
-   const geo=new THREE.ShapeGeometry(shapes).rotateX(-Math.PI/2),p=geo.attributes.position,uv=geo.attributes.uv;for(let k=0;k<p.count;k++)uv.setXY(k,p.getX(k)/1.2,-p.getZ(k)/1.2);
+   const geo=flatFloor(shapes);
    const tint=new THREE.Color(APT_COLORS[i%4]),m=new THREE.Mesh(geo,base[kind].clone());m.material.color.multiply(new THREE.Color(1,1,1).lerp(tint,.22));
    m.position.y=y+h;m.receiveShadow=true;m.userData={bare:base[kind],apt:i};m.raycast=()=>{};g.add(m)};
   d.apartments.forEach((a,i)=>{
-   const own=[...(a.ceilObj?.outer||[]),...(a.floorObj?.outer||[])];if(own.length)lay(own.map(l=>new THREE.Shape(l.map(at))),'wood',.014,i);
+   const own=inWalls(a);if(own.length)lay(own,'wood',.014,i);
    if(a.interior)fetch(`data/interiors/${a.interior}.json`).then(r=>r.json()).then(l=>{
     const rects=[...(l.tiles||[]),...(l.outdoor?.floor||[])];if(aptGroup!==g||!rects.length)return;
     lay(rects.map(([a,b,c,e])=>new THREE.Shape([[a,b],[c,b],[c,e],[a,e]].map(at))),'tile',.02,i);setZoneHover(zoneHover)}).catch(()=>{});
@@ -685,11 +689,13 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    wait.push(new Promise(done=>loadGLB(o.model,gltf=>{
     done();const holder=ghostOf.get(o.model);if(!holder)return;   // the floor was left meanwhile
     gltf.scene.position.copy(modelOffset);gltf.scene.position.y+=.01+modelLift();
-    gltf.scene.traverse(m=>{if(!m.isMesh)return;
+    let wood=null;gltf.scene.traverse(m=>{if(!m.isMesh)return;
      if(isCeiling(m)||!GHOST_MATS.has(m.material.name)){m.visible=false;return}
      doorColour(m.material);m.material=m.material.clone();Object.assign(m.material,{clippingPlanes:planes,clipIntersection:true,side:THREE.FrontSide});maskShader(m.material);
      m.castShadow=false;m.receiveShadow=true;
+     if(m.material.name==='Паркет'){m.visible=false;wood??=m.material}   // the model's own floor runs out through the facade
     });
+    if(wood){const f=new THREE.Mesh(flatFloor(inWalls(o)),wood);f.position.y=floorTop(floorData.floor)+.012;f.receiveShadow=true;holder.add(f)}
     holder.add(gltf.scene);holder.visible=job?.a!==o;ghosts.add(holder);
    },undefined,err=>{done();console.error('apartment ghost',err)})));
   }
@@ -927,7 +933,8 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  }
  const typeName=t=>(touch()?t.replace(/\.?\s*КВ\./i,''):t).replace(/"([^"]+)"/,'«$1»');
  let note=null,twin=null;const interior=createInterior({group,modelOffset,renderer,daylight,smallPictures});daylight?.onNight(setBaked);   // the apartment twin feeds the card and the tour points; nothing of it is drawn in 3D
- function pickApartment(i){
+ function pickApartment(i){   // its place in the floor's file, or its type («B2-2kB»)
+  if(typeof i==='string')i=floorData?.apartments.findIndex(a=>a.variant===i);
   const a=floorData?.apartments[i];if(state!=='floor'&&state!=='apartment'||!a)return;
   if(!a.model){note=`3D-модель квартиры ${a.type.replace(/"([^"]+)"/,'«$1»')} готовится — пока доступен план этажа.`;
    setInfo(tower,floor,plans?.find(p=>p.block===tower&&p.floors.includes(floor)));return}

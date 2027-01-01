@@ -1,6 +1,6 @@
-// The city beyond the OSM context (js/surroundings.js covers 600 m): gently uneven ground that rises toward the
+// The city beyond the OSM context (js/surroundings.js covers 700 m): gently uneven ground that rises toward the
 // Ala-Too foothills (Bishkek slopes up to the south, ~1.5 %), low private houses, microdistrict blocks and
-// tree masses out to the haze. Generated, not mapped: it only has to read as Bishkek at 0.6–2 km in the fog.
+// tree masses out to the haze. Generated, not mapped: it only has to read as Bishkek at 0.7–2 km in the fog.
 // North is +Z, south −Z (js/sun.js).
 import * as THREE from 'three';
 import {mergeVertices,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -16,7 +16,7 @@ function noise2(x,y,seed){
  return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy;
 }
 function fbm2(x,y,seed){let v=0,a=.5,f=1,n=0;for(let o=0;o<4;o++){v+=a*noise2(x*f,y*f,seed+o*7);n+=a;f*=2;a*=.5}return v/n}
-const R0=600,R1=1950;   // R0: RADIUS in tools/surroundings/build.py
+const R0=700,R1=1950;   // R0: RADIUS in tools/surroundings/build.py
 const ramp=r=>THREE.MathUtils.smoothstep(r,R0,R0+170);
 // Ground height (m). Always ≥ 0 so the flat site ground never shows through; 0 at the OSM edge.
 export function outskirtsHeight(x,z){
@@ -28,7 +28,7 @@ export function outskirtsHeight(x,z){
 export function createOutskirts(parent,groundMaterial){
  const group=new THREE.Group();group.name='outskirts';parent.add(group);
  // ── Ground from the site out to the hills: one polar grid (it replaces the flat site ground, js/landscape.js keeps only
- // the far plane beyond R1), so the OSM district and the outskirts share one surface with no seam at 600 m.
+ // the far plane beyond R1), so the OSM district and the outskirts share one surface with no seam at 700 m.
  // Within the district the colour mixes lawns, dusty yards and bare beige ground as in Bishkek, not one even green.
  const seg=288,rows=96,pos=[],col=[],uv=[],idx=[];
  for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2;
@@ -70,7 +70,7 @@ export function createOutskirts(parent,groundMaterial){
  const built=[];
  // Microdistricts: clusters of 5- and 9-storey slabs and a few new towers.
  for(let k=0;k<58;k++){
-  const a=rand()*Math.PI*2,r=700+rand()*1000,cx=Math.cos(a)*r,cz=Math.sin(a)*r,turn=rand()*Math.PI,slabs=4+Math.floor(rand()*7);
+  const a=rand()*Math.PI*2,r=R0+100+rand()*950,cx=Math.cos(a)*r,cz=Math.sin(a)*r,turn=rand()*Math.PI,slabs=4+Math.floor(rand()*7);
   for(let m=0;m<slabs;m++){
    const tall=rand(),h=tall<.55?15:tall<.9?27:32+rand()*20,len=tall>.9?18+rand()*10:40+rand()*45,w=tall>.9?18+rand()*8:12;
    const ox=(rand()-.5)*180,oz=(rand()-.5)*180,yaw=turn+(rand()<.5?0:Math.PI/2);
@@ -80,7 +80,7 @@ export function createOutskirts(parent,groundMaterial){
  // Private sector: low houses on a loose street grid, thinning with distance.
  const lots=new Set();
  for(let k=0;k<7600;k++){
-  const a=rand()*Math.PI*2,r=R0+30+Math.pow(rand(),.8)*1120,row=Math.round(Math.sin(a)*r/27),lot=Math.round(Math.cos(a)*r/16),x=lot*16+(rand()-.5)*3,z=row*27+(rand()-.5)*3,key=row*1000+lot;
+  const a=rand()*Math.PI*2,r=R0+30+Math.pow(rand(),.8)*1030,row=Math.round(Math.sin(a)*r/27),lot=Math.round(Math.cos(a)*r/16),x=lot*16+(rand()-.5)*3,z=row*27+(rand()-.5)*3,key=row*1000+lot;
   if(lots.has(key)||fbm2(x/300,z/300,31)<.36)continue;lots.add(key);   // rows along the streets, one house on a plot   // gaps: parks, fields, wide streets
   const yaw=(rand()<.3?Math.PI/2:0)+(rand()-.5)*.1;
   built.push([x,z,8+rand()*7,3.6+rand()*3,7+rand()*5,yaw,0]);
@@ -122,7 +122,7 @@ export function createOutskirts(parent,groundMaterial){
   crown.setAttribute('color',new THREE.Float32BufferAttribute(c,3));crown.computeVertexNormals();return crown};
  const trees=[];
  for(let k=0;k<6200;k++){
-  const a=rand()*Math.PI*2,r=R0+10+Math.pow(rand(),.85)*1280,x=Math.cos(a)*r,z=(Math.round(Math.sin(a)*r/27-.5)+.5)*27;   // between the rows of houses
+  const a=rand()*Math.PI*2,r=R0+10+Math.pow(rand(),.85)*1180,x=Math.cos(a)*r,z=(Math.round(Math.sin(a)*r/27-.5)+.5)*27;   // between the rows of houses
   if(fbm2(x/260,z/260,41)<.3||Math.hypot(x,z)<R0+8)continue;
   // Small groups along a direction, like street rows and yard trees.
   const dir=rand()<.75?0:Math.PI/2,n=1+Math.floor(rand()*5);
@@ -155,19 +155,19 @@ float lN(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 `+sh.fragmentShader;
   sh.vertexShader='varying vec3 vLeaf;varying vec3 vTreeAt;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLeaf=(instanceMatrix*vec4(transformed,1.)).xyz;vTreeAt=instanceMatrix[3].xyz+.5;')};
  const levels=[];
- // detail 2: rounder crowns, up to 480 m from the complex; 1: plain ones beyond.
+ // detail 2: rounder crowns, up to 480 m from the complex; 1: plain ones up to 600 m; 0: the simplest beyond (owner, 2027-01-01).
  function addCrowns(list,detail,district=false){
-  sectors(list,detail===2?makeTree():makeCrown(1),leafMat,([x,z,rad])=>{
+  sectors(list,detail===2?makeTree():makeCrown(detail),leafMat,([x,z,rad])=>{
    const tall=rand()<.16,w=district?(tall?.5:.78+rand()*.5):1;   // some poplars
    dummy.position.set(x,outskirtsHeight(x,z)+rad*(district&&tall?1.75:1.35),z);dummy.rotation.set(0,rand()*6.28,0);dummy.scale.set(rad*w,rad*(district&&tall?1.65:1.02+rand()*.4),rad*w);
    tmp.setHSL(.19+rand()*.1,.2+rand()*.13,.27+rand()*.12);
   },mesh=>{mesh.castShadow=district;levels.push(mesh)});
  }
- addCrowns(trees,1);
+ addCrowns(trees,0);
  // Phones draw only part of the far trees (they are placed in random order, so the city only thins out).
  return {group,
   // Trees of the OSM district beyond 360 m (js/surroundings.js), shuffled so that thinning is even.
   addDistrictTrees(list){const l=list.map(t=>[t.x,t.z,t.height*.36]);for(let i=l.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[l[i],l[j]]=[l[j],l[i]]}
-   addCrowns(l.filter(([x,z])=>Math.hypot(x,z)<480),2,true);addCrowns(l.filter(([x,z])=>Math.hypot(x,z)>=480),1,true)},
+   const ring=(a,b)=>l.filter(([x,z])=>{const d=Math.hypot(x,z);return d>=a&&d<b});addCrowns(ring(0,480),2,true);addCrowns(ring(480,600),1,true);addCrowns(ring(600,9e3),0,true)},
   setDensity(k){for(const m of levels)m.count=Math.floor(m.instanceMatrix.count*k)},stats:{houses:keep.length,trees:trees.length}};
 }
