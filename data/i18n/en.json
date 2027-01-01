@@ -567,5 +567,10 @@
 "Вернуть надписи": "Bring the captions back",
 "Наличие квартир — на": "Availability as of",
 "Наличие на #.#": "Availability as of #.#",
-"Окно квартиры на сайте: план с названиями комнат, площади и этаж": "The apartment window on the site: a plan with room names, areas and the floor"
+"Окно квартиры на сайте: план с названиями комнат, площади и этаж": "The apartment window on the site: a plan with room names, areas and the floor",
+"На снимках — кадры с сайта, доведённые до вида фотографии.": "The pictures are views from the site, finished to look like photographs.",
+"Гостиная квартиры, фотография по кадру с сайта": "Living room, a photograph made from a view on the site",
+"Кухня, фотография по кадру с сайта": "Kitchen, a photograph made from a view on the site",
+"Спальня, фотография по кадру с сайта": "Bedroom, a photograph made from a view on the site",
+"Гостиная пентхауса, фотография по кадру с сайта": "Penthouse living room, a photograph made from a view on the site"
 }
