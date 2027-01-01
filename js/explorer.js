@@ -1030,7 +1030,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
    if(apt)parts.push(`<span class="explorer-crumb">${typeName(apt.type)}</span>`);
    crumbs.innerHTML=parts.join('<span class="explorer-crumb-sep" aria-hidden="true">›</span>');
   }
-  onState({state,tower,floor});
+  onState({state,tower,floor,apartment:apt?floorData.apartments.indexOf(apt):-1});
  }
 
  function open(){apt=null;showModel(null);state='towers';tower=null;floor=null;setCut(null);showBand(null);showPlan(null,null);showApartments(null,null);

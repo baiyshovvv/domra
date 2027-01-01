@@ -1,0 +1,26 @@
+/* builders.html: what the site can do, for a construction company. Colours and type of the main page. */
+:root{--ink:#102229;--muted:#3d5058;--paper:#fbf8f2;--stone:#efe9de;--copper:#7d4a22;--rule:#1022292b;--serif:"Cormorant Garamond",Palatino,Georgia,serif}
+html[lang=ky]{--serif:Georgia,"Noto Serif","Times New Roman",serif;--sans:system-ui,Roboto,Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--sans,Manrope,Arial,sans-serif);-webkit-text-size-adjust:100%}
+.wrap{width:min(1180px,100% - clamp(40px,10vw,120px));margin-inline:auto}
+h1,h2{margin:0;font-family:var(--serif);font-weight:400;line-height:1.08;text-wrap:balance}h1{font-size:clamp(40px,5.6vw,78px);max-width:15ch}h2{font-size:clamp(32px,3.6vw,50px)}
+p{margin:16px 0 0;max-width:58ch;text-wrap:pretty}img{display:block;max-width:100%}
+.hero{position:relative;display:grid;align-items:end;min-height:min(92svh,860px);background:#0e1a20;color:#f3efe7;overflow:hidden}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0a151be0,#0a151b8c 46%,#0a151b1f 78%),linear-gradient(#0a151b80,transparent 22%)}
+.hero .wrap,.bar{position:relative;z-index:1}.hero .wrap{padding:150px 0 clamp(48px,8vh,88px)}.hero p{font-size:19px;max-width:44ch}
+.bar{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,5vw,60px)}.bar strong{font-weight:400;font-size:24px;letter-spacing:.34em}
+.lang{display:flex;gap:2px}.lang a{padding:11px 10px;font-size:14px;font-weight:600;color:#f3efe7;text-decoration:none;opacity:.78}.lang a:hover{opacity:1}
+html:lang(ru) .lang [hreflang=ru],html:lang(ky) .lang [hreflang=ky],html:lang(en) .lang [hreflang=en]{opacity:1;color:#f0dcbd;box-shadow:inset 0 -1px #f0dcbd}
+.button{display:inline-flex;align-items:center;min-height:50px;margin-top:30px;padding:12px 26px;border-radius:4px;background:#d4b58d;color:#102229;font-weight:600;text-decoration:none}.button:hover{background:#e2c7a3}
+a:focus-visible{outline:2px solid #d4b58d;outline-offset:3px}main a:focus-visible{outline-color:var(--copper)}
+main section{padding-block:clamp(64px,8vw,112px)}.tint{background:var(--stone)}
+.shows{display:grid;gap:clamp(48px,7vw,96px)}.shows article{display:grid;gap:26px}.shows img{width:100%;height:auto;border-radius:6px}
+.gains{display:grid;gap:30px 56px;margin:44px 0 0}.gains div{padding-top:18px;border-top:1px solid var(--rule)}.gains dt{font-weight:600;font-size:18px}.gains dd{margin:6px 0 0;color:var(--muted);max-width:52ch}
+.aside{font-size:15px;color:var(--muted);margin-top:36px}
+.split{display:grid;gap:32px}.split p{color:var(--muted)}section.split+section.split{padding-top:0}
+.steps,.plain{margin:0;padding:0;list-style:none}.steps li,.plain li{padding:16px 0;border-top:1px solid var(--rule)}.steps li:last-child,.plain li:last-child{border-bottom:1px solid var(--rule)}
+.steps li{display:flex;justify-content:space-between;gap:24px}.steps b{font-weight:600;white-space:nowrap}
+.check li{display:flex;gap:14px}.check li::before{content:"";flex:none;width:14px;height:8px;margin-top:8px;border:solid var(--copper);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.end p{max-width:52ch}
+@media(min-width:820px){.shows article{grid-template-columns:1.55fr 1fr;gap:56px;align-items:center}.shows article:nth-child(even) img{order:1}.shows article:nth-child(even){grid-template-columns:1fr 1.55fr}.gains{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr 1.25fr;gap:72px;align-items:start}}
+@media(max-width:480px){body{font-size:16px}.hero p{font-size:17px}}

@@ -112,3 +112,13 @@ body[data-presentation] .caption-facts:not(.keep){display:none}
 [data-steps] .mute,[data-steps][aria-pressed=false] .waves{display:none}
 [data-steps][aria-pressed=false] .mute{display:inline}
 [data-steps][aria-pressed=false]{opacity:.75}
+
+/* Languages under the name (js/i18n.js). The project fonts have no ң ө ү: the Kyrgyz page takes whole fonts that do. */
+.lang{display:flex;gap:2px;margin:6px 0 0 -8px;pointer-events:auto}
+.lang a{padding:7px 8px;font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--ivory);text-decoration:none;opacity:.72;text-shadow:0 1px 8px #0a151bb3}
+.lang a:hover{opacity:1}html:lang(ru) .lang [hreflang=ru],html:lang(ky) .lang [hreflang=ky],html:lang(en) .lang [hreflang=en]{opacity:1;color:#f0dcbd;box-shadow:inset 0 -1px #f0dcbd}
+.lang a:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.is-touch .lang a{padding:11px 9px;font-size:13px}
+html[lang=ky]{--serif:Georgia,"Noto Serif","Times New Roman",serif;--sans:system-ui,Roboto,Arial,sans-serif}
+body:is([data-explorer]:not([data-explorer=off]),.is-building,.is-strolling,.walk-on,.film-on) .lang{display:none}
+@media(max-width:600px) and (orientation:portrait){.lang{position:absolute;top:72px;left:0}body:has(.walk-here:not([hidden])) .lang{display:none}}   /* under the row «Прогулка · Ролик · Стройка» */

@@ -336,7 +336,7 @@ loadBuilding(gltf=>{
  views.setModelBox(modelBox);
  contactFX=createContactShadows(visualGroup,modelBox,quality);carFX=createCarShadows(visualGroup,street.cars,quality);
  explorer=createExplorer({camera,controls,renderer,views,group:visualGroup,host,buildingMaterials,crown,modelOffset:building.position.clone(),daylight,prepare:(...how)=>stage.prepare(...how),free,resting:()=>performance.now()-lastMotion>250,indoor:on=>{showIndoor(on);showBuildingShade(!on)},smallPictures:()=>quality.touch,hold:on=>stage.hold(on),renderFrame:()=>stage.render(),
-  onState:({state})=>{const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);columnLights.show(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
+  onState:({state,tower,floor,apartment})=>{if(state==='apartment')dispatchEvent(new CustomEvent('domra-stat',{detail:`3d-${tower}-${String(floor).padStart(2,'0')}-${apartment+1}`}));const open=state==='floor'||state==='apartment';showIndoor(open);showBuildingShade(!open);columnLights.show(!open);if(state!=='off'&&!presentation?.running)viewCaption('explorer')}});
  stage.setRenderOverride(explorer.render);   // focus mode of a chosen apartment (js/focus.js)
  showIndoor(false);applyQuality();if(quality.name==='lite')stage.warmLights();
  presentation=createPresentation({views,explorer,daylight,getDate:()=>currentDate,onHour:showHour,startHour:START_HOUR,
@@ -353,7 +353,7 @@ loadBuilding(gltf=>{
    if(stroll?.on||construction?.on||scrollTour?.touring||buildOpening||strollLoading)return;
    scrollTo({top:0,behavior:'smooth'});opening?.back();explorer.open();explorer.pickTower(t);explorer.pickFloor(n);
    let tries=0;const pick=()=>{const s=explorer.state;if(s.tower!==t||s.floor!==n||s.apartment||tries++>60)return;explorer.pickApartment(i);if(!explorer.state.apartment)setTimeout(pick,120)};pick();
-  }})).catch(e=>console.error('sales',e))},{rootMargin:'1200px'});near.observe(document.getElementById('flats'));
+  }})).catch(e=>console.error('sales',e))},{rootMargin:'1200px'});near.observe(new URLSearchParams(location.search).has('flat')?document.body:document.getElementById('flats'));   // the link of a flat's PDF opens it at once
  // The walk goes from START_HOUR to the blue hour in the flat, whatever the hour was, and gives that hour back.
  let hourBefore=START_HOUR;
  scrollTour=createScrollTour({views,camera,controls,explorer,quality,makeReady:()=>prepareWalk(true),

@@ -1,11 +1,12 @@
 // «Квартиры и цены» (owner, 2026-12-31): plans by the number of rooms, the chessboard of both towers, the price by months, the
 // instalment calculator, the request. Prices and statuses — data/sales.json only; areas — data/apartment-types.json (sheets АР); drawn
-// plans — tools/sales/plans.py. Nothing is sent anywhere: a request is a text to copy, share or open in WhatsApp of data/sales.json.
+// plans — tools/sales/plans.py; the page for a client — js/flat-pdf.js. The address ?flat=A-07-1 opens one flat. Nothing is sent anywhere: a request is a text to copy, share or open in WhatsApp of data/sales.json.
 const $=(s,r=document)=>r.querySelector(s),el=(tag,cls,html='')=>{const e=document.createElement(tag);if(cls)e.className=cls;e.innerHTML=html;return e};
 const num=(v,d=0)=>v.toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:0}),usd=v=>'$'+num(Math.round(v));
 const MONTHS=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
 const STATUS={free:'Свободна',reserved:'Забронирована',sold:'Продана',closed:'Не в продаже'};
 const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"/></svg>';
+const tr=s=>window.domraT?.(s)??s,stat=name=>dispatchEvent(new CustomEvent('domra-stat',{detail:name}));   // js/i18n.js, js/stats.js
 const KEY='domra.liked';let liked=new Set();try{liked=new Set(JSON.parse(localStorage.getItem(KEY))||[])}catch{}
 
 /** open3D(tower, floor, index) shows the flat in the 3D view. */
@@ -32,20 +33,37 @@ export async function createSales({open3D}){
 <dl class="flat-terms"><div><dt>Первый взнос, ${firstShare*100} %</dt><dd>${usd(price(t)*firstShare)}</dd></div><div><dt>Рассрочка</dt><dd>${months} мес.</dd></div><div><dt>В месяц</dt><dd>${usd(price(t)*(1-firstShare)/months)}</dd></div></dl>`:'<p class="flat-price">Цена по запросу</p>';
  function showFlat(t,flat){
   const where=flat?`${block(t)}, ${flat.floor} этаж`:`${block(t)}, ${floorsOf(t)}`,free=!flat||flat.status==='free';
-  const text=`Здравствуйте! Интересует квартира в комплексе DOMRA: ${t.name}, ${num(t.area,2)} м², ${where}.${t.priced?` Цена на сайте: ${usd(price(t))}.`:''}`;
+  const text=tr(`Здравствуйте! Интересует квартира в комплексе DOMRA: ${t.name}, ${num(t.area,2)} м², ${where}.${t.priced?` Цена на сайте: ${usd(price(t))}.`:''}`),key=flat?.id||t.id;stat('flat-'+key);
   const {whatsapp,phone}=S.contact;
   dialog.innerHTML=`<button type="button" class="flat-close" aria-label="Закрыть">×</button><div class="flat-plan"><img src="${t.plan}" alt="Планировка: ${t.name}"></div>
 <div class="flat-info"><span class="story-eyebrow">${where}</span><h3>${t.name}, ${num(t.area,2)} м²</h3>${flat?`<p class="flat-status" data-status="${flat.status}">${STATUS[flat.status]}</p>`:''}${terms(t)}
 <ul class="flat-rooms">${t.list.map(r=>`<li><span>${r[1]}</span><span>${num(r[2],2)} м²</span></li>`).join('')}</ul>
-<div class="flat-actions"><button type="button" class="sale-button" data-do="3d">Посмотреть в 3D</button>${free?'<button type="button" class="sale-button is-quiet" data-do="ask">Оставить заявку</button>':''}</div>
+<div class="flat-actions"><button type="button" class="sale-button" data-do="3d">Посмотреть в 3D</button>${free?'<button type="button" class="sale-button is-quiet" data-do="ask">Оставить заявку</button>':''}<button type="button" class="sale-button is-quiet" data-do="pdf">Скачать PDF</button></div>
 <div class="flat-ask" hidden><p>${text}</p><div class="flat-actions">${whatsapp?`<a class="sale-button" target="_blank" rel="noopener" href="https://wa.me/${whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent(text)}">Написать в WhatsApp</a>`:''}${phone?`<a class="sale-button is-quiet" href="tel:${phone.replace(/[^\d+]/g,'')}">Позвонить: ${phone}</a>`:''}<button type="button" class="sale-button is-quiet" data-do="copy">Скопировать текст</button>${navigator.share?'<button type="button" class="sale-button is-quiet" data-do="share">Поделиться</button>':''}</div></div></div>`;
   dialog.onclick=async e=>{const b=e.target.closest('[data-do]');if(!b)return;const act=b.dataset.do;
    if(act==='3d'){dialog.close();open3D(t.tower,flat?.floor??t.floors[0],t.index)}
-   else if(act==='ask'){const a=$('.flat-ask',dialog);a.hidden=false;b.hidden=true;a.scrollIntoView({block:'nearest'})}
+   else if(act==='pdf')makePdf(t,flat,where,b);
+   else if(act==='ask'){stat('request-'+key);const a=$('.flat-ask',dialog);a.hidden=false;b.hidden=true;a.scrollIntoView({block:'nearest'})}
    else if(act==='copy'){try{await navigator.clipboard.writeText(text);b.textContent='Скопировано'}catch{b.textContent='Выделите текст выше'}}
    else if(act==='share')navigator.share({text}).catch(()=>{})};
   dialog.showModal();dialog.scrollTop=0;
  }
+ /** The PDF of a flat: shared from a phone (WhatsApp is in its list), saved to the disk on a computer. */
+ async function makePdf(t,flat,where,button){
+  const label=button.textContent;button.disabled=true;button.textContent='Готовим PDF…';
+  try{
+   const {flatPdf}=await import('./flat-pdf.js'),key=flat?.id||`${t.tower}-${String(t.floors[0]).padStart(2,'0')}-${t.index+1}`,page=new URL(location.pathname,location.href),lang=document.documentElement.lang;
+   page.searchParams.set('flat',key);if(lang!=='ru')page.searchParams.set('lang',lang);
+   const on=flat?[flat.floor]:t.floors,blob=await flatPdf({plan:t.plan,name:tr(t.name),area:tr(num(t.area,2)+' м²'),where:tr(where),status:flat?tr(STATUS[flat.status]):'',floors:on,floorLines:[flat?tr(`${flat.floor} этаж`):tr(floorsOf(t)),tr(block(t)),tr('17 этажей')],
+    price:tr(t.priced?usd(price(t)):'Цена по запросу'),som:t.priced?tr(som(price(t))):'',terms:t.priced?[[`Первый взнос, ${firstShare*100} %`,usd(price(t)*firstShare)],['Рассрочка',`${months} мес.`],['В месяц',usd(price(t)*(1-firstShare)/months)],['Цена за м²',usd(S.pricePerM2)]].map(q=>q.map(tr)):[],
+    rooms:t.list.map(q=>[tr(q[1]),tr(num(q[2],2)+' м²')]),notes:[tr(`Цена и наличие на ${date}, источник: ${S.source}.`),tr('Не является публичной офертой, условия уточняйте у застройщика. Мебель на плане — дизайн-концепция.')],contact:S.contact.phone||S.contact.whatsapp,url:page.href},tr);
+   const name=`DOMRA-${key}${flat?'':'-plan'}.pdf`,file=new File([blob],name,{type:'application/pdf'});stat('pdf-'+(flat?.id||t.id));
+   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')save(blob,name)});else save(blob,name);
+   button.textContent=label;
+  }catch(e){console.error('pdf',e);button.textContent='Не получилось, нажмите ещё раз'}
+  button.disabled=false;
+ }
+ function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 
  // ── Plans: tabs by rooms, cards, hearts.
  const tabs=$('.sale-tabs',root),cards=$('.sale-cards',root),summary=$('.sale-summary',root);let tab='3';
@@ -101,4 +119,5 @@ ${H.map((h,i)=>`<text x="${X(i)}" y="${HH-10}" text-anchor="${i===0?'start':i===
   $('[data-out=share]',calc).textContent=`${share.value} %`;$('[data-out=term]',calc).textContent=`${term.value} ${plural(+term.value)}`;
   $('.calc-result').innerHTML=`<p class="calc-month"><small>Платёж в месяц</small>${usd(rest)}<span>${som(rest)}</span></p><dl class="flat-terms"><div><dt>Стоимость</dt><dd>${usd(p)}</dd></div><div><dt>Первый взнос</dt><dd>${usd(f)}</dd></div><div><dt>Остаток</dt><dd>${usd(p-f)}</dd></div></dl>`}
  calc.addEventListener('input',count);count();$('.calc-open').onclick=()=>showFlat(types.find(q=>q.id===pick.value));
+ const asked=flats.find(f=>f.id===new URLSearchParams(location.search).get('flat'));if(asked)showFlat(asked.type,asked);   // the link of the PDF
 }
