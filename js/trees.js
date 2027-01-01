@@ -159,8 +159,9 @@ export function createTrees(group,list,options={}){
  return {meshes,drawCalls,triangles,textureCount:1};
 }
 
-// Split district-wide instance batches on phones. Each tree keeps its original matrix
-// and material; Three culls whole cells for the camera and for each shadow camera.
+// Split district-wide instance batches into cells of 120 m. Each tree keeps its original matrix
+// and material; Three culls whole cells for the camera and for each shadow camera. On computers too since 2027-01-01:
+// the same picture, without the trees behind the viewer.
 export function districtTreeCells(meshes){
  const trees=meshes.filter(mesh=>mesh.userData.treeKind);
  const cells=[];

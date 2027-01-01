@@ -57,15 +57,18 @@ const nightWindows=createNightWindows(THREE);
 const sky=createSky(document.querySelector('#sky-canvas'));
 const stage=createStage(document.querySelector('#three-canvas'),startTier()==='lite');
 const {scene,renderer,camera,controls,visualGroup}=stage;
-const landscape=createLandscape(visualGroup);
+// The world is made in pieces, with a breath between them: the loading screen keeps moving and the page answers.
+const breathe=()=>new Promise(r=>setTimeout(r));
+await breathe();
+const landscape=createLandscape(visualGroup);await breathe();
 const quality=createQuality({onChange:applyQuality});
 const mountains=createMountains(scene,quality.touch);
-const outskirts=createOutskirts(visualGroup,landscape.groundMaterial);
+const outskirts=createOutskirts(visualGroup,landscape.groundMaterial);await breathe();
 const street=createStreetscape(visualGroup,landscape);
 const materials=createMaterials(nightWindows);
 const daylight=createDaylight({stage,landscape,mountains,nightWindows,sky,host});
 // Neighbouring buildings and streets from OpenStreetMap (docs/SURROUNDINGS.md), always on; windows glow after sunset.
-const surroundings=createSurroundings(visualGroup,{light:quality.touch,phone:quality.phone,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);
+const surroundings=createSurroundings(visualGroup,{light:quality.touch,phone:quality.phone,ground:landscape.groundMaterial.color});outskirts.addDistrictTrees(surroundings.farTrees);daylight.onNight(surroundings.setNight);await breathe();
 // Evening and winter around the house (js/evening.js, js/winter.js) and the glow over the picture (js/glow.js).
 const evening=createEveningLights(visualGroup,renderer,surroundings.lamps,[...street.lamps,...landscape.lamps]);daylight.onNight(evening.setNight);
 const newYear=createNewYear(visualGroup,renderer);
@@ -237,7 +240,7 @@ viewButtons.forEach(b=>b.addEventListener('click',()=>{
 let contactFX=null,carFX=null,vignette=null,still=false;
 function applyQuality(){
  mountains.setMobile(quality.touch);
- setTreeShape(scene,false);setTreeCells(quality.touch);setTreeShape(scene,quality.name==='lite');   // the cells copy the full shape
+ setTreeShape(scene,false);setTreeCells(true);setTreeShape(scene,quality.name==='lite');   // the cells copy the full shape
  kits.premium.lite=quality.phone;   // lighter furniture geometry (Codex P4), applied to the next apartment shown
 stage.glow.setOn(quality.name!=='lite');
 stage.setShadowMapSize(quality.tier.shadowMap,quality.tier.cityShadow);outskirts.setDensity({lite:.2,mobile:.45,tablet:.7}[quality.name]||1);contactFX?.update();carFX?.update();vignette?.update();explorer?.focus.setBlur(quality.tier.focusBlur);resize();
@@ -409,7 +412,7 @@ loadBuilding(gltf=>{
    buildLoading??=import('./construction.js').then(({createConstruction})=>createConstruction({stage,views,camera,controls,host,building,visualGroup,quality,
     makeReady:async show=>{
      coverPicture();stage.hold(true);buildSign.classList.add('is-on');await new Promise(r=>setTimeout(r,60));
-     try{setHour(BUILD_HOUR);showBuildingShade(false);columnLights.show(false);show();await stage.prepare()}
+     try{setHour(BUILD_HOUR);showBuildingShade(false);columnLights.show(false);await show();await stage.prepare()}
      finally{buildSign.classList.remove('is-on');stage.hold(false);requestAnimationFrame(()=>uncoverPicture())}
     },
     onStart:()=>{hourBuild=hour;newYear.show(false)},

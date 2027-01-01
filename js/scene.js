@@ -150,7 +150,7 @@ export function createStage(canvas,lite=false){   // lite: js/lite-shaders.js an
  let override=null;   // a pass that draws the frame itself (the Explorer's focus mode, js/focus.js); returns false when off
  function setRenderOverride(f){override=f;}
  const glow=createGlow(renderer);
- const fillLamps=createLamps(scene);   // the same number of lamps at any hour and in any flat (js/lamps.js)
+ const fillLamps=createLamps(scene,renderer);   // the same number of lamps at any hour and in any flat (js/lamps.js)
  async function warmLights(){
   fillLamps();try{await renderer.compileAsync(scene,camera)}catch{}
  }

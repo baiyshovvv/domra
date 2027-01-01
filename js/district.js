@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import data from './surroundings-data.js';
 import {groundLayer} from './detail-noise.js';
 import {snowOn} from './season.js';
+import {createNear} from './near.js';
 
 const inside=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
 // Metres to a rectangle [x0,x1,z0,z1], 0 inside
@@ -19,7 +20,8 @@ const toWall=(x,z,p)=>{
  return m};
 const FIELDS=[[116,402,-575,-196],[-42,108,-472,-286]],park=data.greens.filter(g=>g.t.leisure==='park'||g.id===106655288).map(g=>g.p);
 /** Metres to the nearest block of flats, up to 60. */
-export const toBlock=(x,z)=>{let m=60;for(const [r,p] of blocks)if(away(x,z,r)<m)m=Math.min(m,toWall(x,z,p));return m};
+const blocksAt=createNear(blocks,([r],x,z)=>away(x,z,r),60);
+export const toBlock=(x,z)=>{let m=60;for(const [r,p] of blocksAt(x,z))if(away(x,z,r)<m)m=Math.min(m,toWall(x,z,p));return m};
 /** Metres to the dry field and the old stadium, 0 inside. */
 export const toField=(x,z)=>Math.min(...FIELDS.map(r=>away(x,z,r)));
 export const inPark=(x,z)=>park.some(p=>inside(x,z,p));

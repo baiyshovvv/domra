@@ -1,6 +1,7 @@
 // Streets of the district (centre lines — OSM): carriageways, pavements, rounded corners at the crossings, kerbs, lane lines, stop lines and zebras.
 // Widths, corner radii, kerbs and crossings are typical, not measured.
 import * as THREE from 'three';
+import {createNear} from './near.js';
 
 export const WIDTH={primary:18,secondary:14,tertiary:10,residential:7,living_street:5,service:4,footway:2,path:1.5,pedestrian:4,cycleway:2};
 export const PATHS=new Set(['footway','path','pedestrian','cycleway']);
@@ -107,7 +108,8 @@ export function streetSurfaces(roads,skip,noKerb){
  }
  // Footways end at the pavement: they do not run across a carriageway.
  const seg=ways.flatMap(({p,w,type})=>p.slice(1).map((b,i)=>[p[i],b,w+pavement(type)-.3])).filter(([a,b])=>Math.hypot(...a)<700||Math.hypot(...b)<700);
- const onRoad=(x,z)=>seg.some(([a,b,w])=>{if(x<Math.min(a[0],b[0])-w||x>Math.max(a[0],b[0])+w||z<Math.min(a[1],b[1])-w||z>Math.max(a[1],b[1])+w)return false;
+ const segAt=createNear(seg,([a,b,w],x,z)=>Math.hypot(Math.max(Math.min(a[0],b[0])-x,0,x-Math.max(a[0],b[0])),Math.max(Math.min(a[1],b[1])-z,0,z-Math.max(a[1],b[1])))-w,0);
+ const onRoad=(x,z)=>segAt(x,z).some(([a,b,w])=>{if(x<Math.min(a[0],b[0])-w||x>Math.max(a[0],b[0])+w||z<Math.min(a[1],b[1])-w||z>Math.max(a[1],b[1])+w)return false;
   const dx=b[0]-a[0],dz=b[1]-a[1],t=THREE.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<w+.2});
  for(const r of roads){
   const type=r.t.highway;if(!PATHS.has(type))continue;

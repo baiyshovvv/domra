@@ -6,9 +6,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createMachines} from './construction-machines.js';
-import {createDetails,craneSign} from './construction-details.js';
+import {createDetails,craneSign,twin} from './construction-details.js';
 import {setSeason,snowOn} from './season.js';
 import {detailNoise} from './detail-noise.js';
+import {nextFrame} from './walk.js';
 import {LIFT,sx,sz,sy,LEVELS,PIT,RAFT,STRIP,CELLAR,TOWER,TOWERS,PODIUM,ANNEX,COLUMN,BEAM,SLAB,SHEAR,SHEAR_WALLS,LIFT_SHAFT,PITS,PODIUM_PIT,PILES,PILE_FOOT} from './construction-data.js';
 
 // start — where the stage begins on the slider, show — the moment its button leads to.
@@ -182,10 +183,10 @@ const CUT=3.6,CUT0=3;   // storeys stand at 3.0 + 3.6 n in the scene
 function stagedGeometry(mesh){
  const g=mesh.geometry,pos=g.attributes.position,ix=g.index,name=[].concat(mesh.material)[0].name||'';if(!ix)return null;
  const e=mesh.matrixWorld.elements,world=(i,k)=>e[k]*pos.getX(i)+e[4+k]*pos.getY(i)+e[8+k]*pos.getZ(i)+e[12+k];
- const Y=new Float32Array(pos.count);const X=new Float32Array(pos.count),Z=new Float32Array(pos.count);for(let i=0;i<pos.count;i++){X[i]=world(i,0);Y[i]=world(i,1);Z[i]=world(i,2)}
+ const n0=pos.count,X=new Float32Array(n0),Y=new Float32Array(n0),Z=new Float32Array(n0);for(let i=0;i<n0;i++){X[i]=world(i,0);Y[i]=world(i,1);Z[i]=world(i,2)}
  // Tall panes and pilasters: cut at every storey, so they rise with it.
- const extra=[],yOf=i=>i<pos.count?Y[i]:extra[i-pos.count].y,of=(A,i)=>{if(i<pos.count)return A[i];const q=extra[i-pos.count];return lerp(of(A,q.a),of(A,q.b),q.k)},tris=[];
- const mid=(a,b,y)=>{const ya=yOf(a),yb=yOf(b);extra.push({a,b,k:(y-ya)/(yb-ya),y});return pos.count+extra.length-1};
+ const extra=[],yOf=i=>i<n0?Y[i]:extra[i-n0].y,tris=[];
+ const mid=(a,b,y)=>{const ya=yOf(a),yb=yOf(b);extra.push({a,b,k:(y-ya)/(yb-ya),y});return n0+extra.length-1};
  function cut(a,b,c,depth=0){
   const lo=Math.min(yOf(a),yOf(b),yOf(c)),hi=Math.max(yOf(a),yOf(b),yOf(c));
   if(hi-lo<CUT*1.35||depth>24){tris.push(a,b,c);return}
@@ -206,8 +207,9 @@ function stagedGeometry(mesh){
   out.setAttribute(key,new THREE.BufferAttribute(arr,n));
  }
  // Counting sort by the moment of appearance.
+ const all=A=>{const o=new Float64Array(n0+extra.length);o.set(A);extra.forEach((q,i)=>{o[n0+i]=lerp(o[q.a],o[q.b],q.k)});return o},wx=all(X),wy=all(Y),wz=all(Z);
  const N=4096,n=tris.length/3,slot=new Uint16Array(n),ends=new Uint32Array(N+1);
- for(let i=0;i<n;i++){const [x,y,z]=[X,Y,Z].map(A=>(of(A,tris[i*3])+of(A,tris[i*3+1])+of(A,tris[i*3+2]))/3);slot[i]=Math.min(N-1,Math.floor(timeOf(name,x,y,z)*N));ends[slot[i]+1]++}
+ for(let i=0;i<n;i++){const a=tris[i*3],b=tris[i*3+1],c=tris[i*3+2],x=(wx[a]+wx[b]+wx[c])/3,y=(wy[a]+wy[b]+wy[c])/3,z=(wz[a]+wz[b]+wz[c])/3;slot[i]=Math.min(N-1,Math.floor(timeOf(name,x,y,z)*N));ends[slot[i]+1]++}
  for(let i=0;i<N;i++)ends[i+1]+=ends[i];
  const fill=ends.slice(),index=new Uint32Array(tris.length);
  for(let i=0;i<n;i++){const at=fill[slot[i]]++*3;index[at]=tris[i*3];index[at+1]=tris[i*3+1];index[at+2]=tris[i*3+2]}
@@ -240,7 +242,7 @@ function buildSite(root,mats){
  // The pit is drawn first, then a lid at ground level that writes only depth: every lawn and road over the hole stays behind it.
  const digs=[...PITS.map(p=>[p,DIG,FILL]),[PODIUM_PIT,DIG2,FILL2]].map(([edges,dig,fill])=>{
  const [foot,rim]=[edges.foot,edges.rim].map(e=>e.map(([x,y])=>[sx(x),sz(y)])),pit=new THREE.Group();
- const floor=flat(rim,0,mats.soil.clone(),-10);floor.material.onBeforeCompile=mats.soil.onBeforeCompile;floor.material.customProgramCacheKey=mats.soil.customProgramCacheKey;floor.material.userData.uniforms.uSweep={value:-1e3};
+ const floor=flat(rim,0,twin(mats.soil),-10);floor.material.userData.uniforms.uSweep={value:-1e3};
  const p=[],deep=sy(PIT);for(let i=0;i<foot.length;i++){const j=(i+1)%foot.length,a=rim[i],b=rim[j],c=foot[i],d=foot[j];p.push(a[0],.05,a[1],c[0],deep,c[1],b[0],.05,b[1],b[0],.05,b[1],c[0],deep,c[1],d[0],deep,d[1])}
  const sides=new THREE.BufferGeometry();sides.setAttribute('position',new THREE.Float32BufferAttribute(p,3));sides.computeVertexNormals();
  const bank=new THREE.Mesh(sides,mats.bank);bank.renderOrder=-10;bank.castShadow=bank.receiveShadow=true;bank.frustumCulled=false;
@@ -347,7 +349,9 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
  const $=s=>panel.querySelector(s),name=$('.build-name'),text=$('.build-text'),meta=$('.build-meta'),slider=$('.build-slider'),playButton=$('.build-play'),auto=$('.build-auto'),chips=[...panel.querySelectorAll('[data-stage]')];
  let on=false,starting=false,scene=null,t=0,playing=false,speed=1,glide=null,drawn=-1,shadowAt=0,shadowDue=false,moving=false,wasMoving=false,shown=-1,clock=0,pace=1,working=false,placed=-1,touched=0,calendar=[],yearShown='';
 
- function build(){
+ // In pieces between the frames: in one go it stopped a phone for two seconds.
+ async function build(){
+  let end=performance.now()+12;const rest=async()=>{if(performance.now()>end){await nextFrame();end=performance.now()+12}};
   const root=new THREE.Group();root.name='construction';root.visible=false;
   const mats={
    concrete:material(0xb3b1aa,.9,'concrete'),blocks:material(0xdad8d1,.95,'blocks'),soil:material(0x9a8b78,1,'soil'),bank:material(0x8f7a61,1,'soil',{side:THREE.DoubleSide}),
@@ -358,17 +362,22 @@ export function createConstruction({stage,views,camera,controls,host,building,vi
    gold:new THREE.MeshBasicMaterial({color:0xffd9a0,toneMapped:false})};
   snowOn(mats.soil,{cover:.5});
   building.updateMatrixWorld(true);const meshes=[];building.traverse(o=>{if(o.isMesh&&o.visible)meshes.push(o)});
-  const steps=[field(root,mats.concrete,frame()),field(root,mats.blocks,outerWalls(findPanes(meshes))),buildSite(root,mats)],topping=buildTopping(root,mats),crane=buildCrane(root,mats),machines=createMachines(root,mats.machine),details=createDetails(root,mats.detail,{levels:storeys,lite:quality.name==='lite',gone:YARD[0]+.012});
+  const steps=[];for(const step of [()=>field(root,mats.concrete,frame()),()=>field(root,mats.blocks,outerWalls(findPanes(meshes))),()=>buildSite(root,mats)]){steps.push(step());await rest()}
+  const topping=buildTopping(root,mats),crane=buildCrane(root,mats);await rest();
+  const machines=createMachines(root,mats.machine);await rest();
+  const details=createDetails(root,mats.detail,{levels:storeys,lite:quality.name==='lite',gone:YARD[0]+.012});
   // The newest pieces hang over their place and come down: the same buffers, drawn again as a few narrow bands.
-  const parts=meshes.map(mesh=>{
+  const parts=[];for(const mesh of meshes){
+   await rest();
    const staged=stagedGeometry(mesh),bands=!staged||/BETON|OBSIVKA|DEREVO/.test([].concat(mesh.material)[0].name)?[]:DROP.map((up,i)=>{
     const g=new THREE.BufferGeometry();for(const k in staged.geometry.attributes)g.setAttribute(k,staged.geometry.attributes[k]);g.setIndex(staged.geometry.index);
     const m=new THREE.Mesh(g,mesh.material);m.matrixAutoUpdate=false;m.matrix.makeTranslation(0,up,0).multiply(mesh.matrixWorld);m.frustumCulled=false;root.add(m);return m});
-   return {mesh,whole:mesh.geometry,staged,bands};
-  });
+   parts.push({mesh,whole:mesh.geometry,staged,bands});
+  }
   // Everything of the finished yard and streets inside the fence: hidden till the last stage.
   const yard=[],b=new THREE.Box3(),s=new THREE.Vector3();
-  for(const o of visualGroup.children){
+  for(const o of [...visualGroup.children]){
+   await rest();
    const own=o.userData.yard;   // everything of js/courtyard.js, the green island by the street too
    if(o===building||o.isLight||!o.visible&&!own)continue;b.setFromObject(o);if(b.isEmpty()&&!own)continue;
    const inside=own||b.min.x>-41.4&&b.max.x<42.6&&b.min.z>-45.5&&b.max.z<50.6;
@@ -449,8 +458,8 @@ mesh.geometry=staged.geometry;staged.geometry.setDrawRange(0,n);
   if(on||starting)return;starting=true;
   try{
    await styled;
-   await makeReady(()=>{
-    if(!scene)build();views.cancel();t=.66;drawn=-1;scene.root.visible=true;apply();   // a moment when every material is on the site
+   await makeReady(async()=>{
+    if(!scene)await build();views.cancel();t=.66;drawn=-1;scene.root.visible=true;apply();   // a moment when every material is on the site
     scene.root.traverse(o=>{if(o.isMesh)o.visible=true});scene.root.children.forEach(o=>{o.visible=true});
    });
    on=true;touched=performance.now();onStart();document.body.classList.add('is-building');panel.hidden=false;

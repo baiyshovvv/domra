@@ -15,6 +15,7 @@ import {STREET_EXITS} from './streetscape.js';
 import {createDistrict,realLook,toBlock,toField,inPark,HALL_PLOT} from './district.js';
 import {createUnfinishedHouse,createLandmarks,createStreetHouses,createOffice,UNFINISHED,LANDMARKS,REPLACED,ADDED,STREET_PLOTS,STREET_CARS} from './photo-houses.js';
 import {createVelodrome,inVelodrome} from './velodrome.js';
+import {createNear} from './near.js';
 
 const SITE={minX:-48,maxX:48,minZ:-55,maxZ:55};
 const PATH_TYPES=PATHS;
@@ -30,17 +31,17 @@ for(const road of data.roads){
   const a=road.p[i-1],b=road.p[i];
   const midX=(a[0]+b[0])/2,midZ=(a[1]+b[1])/2;
   if(midX>SITE.minX&&midX<SITE.maxX&&midZ>SITE.minZ&&midZ<SITE.maxZ)continue;
-  roadSegments.push([a,b,half,Math.min(a[0],b[0]),Math.max(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[1],b[1])]);
+  roadSegments.push([a,b,half]);
  }
 }
+const toEdge=([a,b,half],x,z)=>{
+ const dx=b[0]-a[0],dz=b[1]-a[1],length2=dx*dx+dz*dz;
+ const t=length2?THREE.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/length2,0,1):0;
+ return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)-half;
+};
+const nearSegments=createNear(roadSegments,toEdge);
 export function streetEdgeClearance(x,z){
- let nearest=Infinity;
- for(const [a,b,half,x0,x1,z0,z1] of roadSegments){
-  const reach=nearest+half;if(x<x0-reach||x>x1+reach||z<z0-reach||z>z1+reach)continue;   // cannot be nearer than the best so far
-  const dx=b[0]-a[0],dz=b[1]-a[1],length2=dx*dx+dz*dz;
-  const t=length2?THREE.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/length2,0,1):0;
-  nearest=Math.min(nearest,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)-half);
- }
+ let nearest=Infinity;for(const s of nearSegments(x,z))nearest=Math.min(nearest,toEdge(s,x,z));
  return nearest;
 }
 
@@ -118,7 +119,8 @@ export function createSurroundings(group,{light=false,phone=false,ground}={}){
  const inPoly=(x,z,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,zi]=p[i],[xj,zj]=p[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
  const boxes=data.buildings.filter(b=>!gone.has(b)).map(b=>[bounds(b.p),b.p]);for(const p of [UNFINISHED,...STREET_PLOTS])boxes.push([bounds(p),p]);
  const inSite=(x,z,m)=>x>SITE.minX-m&&x<SITE.maxX+m&&z>SITE.minZ-m&&z<SITE.maxZ+m;
- const nearHouse=(x,z,m)=>boxes.some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
+ const boxesAt=createNear(boxes,([b],x,z)=>Math.hypot(Math.max(b.minX-x,0,x-b.maxX),Math.max(b.minZ-z,0,z-b.maxZ)),0);
+ const nearHouse=(x,z,m)=>boxesAt(x,z).some(([b,p])=>x>b.minX-m&&x<b.maxX+m&&z>b.minZ-m&&z<b.maxZ+m&&inPoly(x,z,p));
  const city=createBuildings(group,realLook(list),(x,z)=>inSite(x,z,6)||streetEdgeClearance(x,z)<.4||nearHouse(x,z,.5));
  meshes.push(...city.meshes);
  const brick=createRealHouses(real);group.add(brick);meshes.push(brick);

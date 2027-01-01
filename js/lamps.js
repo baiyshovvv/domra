@@ -38,15 +38,30 @@ function patch(from,to,all=false){
 		if ( directLight.visible ) RE_Direct(`);
 }
 
-export function createLamps(scene){
+export function createLamps(scene,renderer){
  const lamp=()=>{const l=new THREE.PointLight(0xffffff,0,.01);l.userData.spare=true;return l};
  const note=lamp(),spares=new THREE.Group(),list=[],ball=new THREE.Sphere(),one=new THREE.Sphere(),at=new THREE.Vector3();
  for(let i=0;i<POINTS;i++)spares.add(lamp());
  scene.add(note);scene.children.unshift(scene.children.pop());scene.add(spares);
  let lit=false;   // the spotlights
  const collect=(o,l)=>{if(o.isPointLight&&!o.userData.spare)l.push(o);else if(o.isSpotLight)lit||=o.intensity>0;else if(o.visible)for(const c of o.children)collect(c,l);return l};
+ // three.js sends all 23 lamps to the card for every material of every frame, a quarter of what a frame costs the processor by day.
+ // The shaders read only the note and the burning ones, so only these are sent.
+ let sent=POINTS+1,watched=false;
+ function sendLess(){
+  for(const p of renderer.info.programs){
+   if(!p.isReady())continue;const all=p.getUniforms().map.pointLights;if(!all)continue;
+   const kind=Object.getPrototypeOf(all),whole=kind.setValue;watched=true;
+   kind.setValue=function(gl,value,textures){
+    if(this.id!=='pointLights'){whole.call(this,gl,value,textures);return}
+    for(const u of this.seq)if(u.id<sent)u.setValue(gl,value[u.id],textures);
+   };
+   return;
+  }
+ }
  /** Before every drawing and building of shaders. */
  return ()=>{
+  if(!watched)sendLess();
   if(scene.children[scene.children.length-1]!==spares)scene.add(spares);   // last, so the burning lamps stand first
   list.length=0;lit=false;let n=0;ball.makeEmpty();
   for(const l of collect(scene,list)){
@@ -54,6 +69,6 @@ export function createLamps(scene){
    n++;l.getWorldPosition(at);one.set(at,l.distance);ball.isEmpty()?ball.copy(one):ball.union(one);
   }
   note.position.copy(n?ball.center:at.set(0,-500,0));note.distance=n?ball.radius:.01;note.intensity=n;note.decay=lit?1:0;
-  spares.children.forEach((l,i)=>l.visible=i<POINTS-n);
+  sent=n+1;spares.children.forEach((l,i)=>l.visible=i<POINTS-n);
  };
 }

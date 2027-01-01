@@ -62,6 +62,11 @@ export function craneSign(){
 }
 
 // levels(i): [{lo,hi,t0,t1}] of tower i — the storeys under and over the ground in the order they are cast.
+/** A copy of a material with its shader. clone() alone writes the textures in userData out as PNG pictures: 50 ms. */
+export function twin(m){
+ const own=m.userData;m.userData={};const c=m.clone();m.userData=own;
+ c.userData={uniforms:{...own.uniforms}};c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;return c;
+}
 export function createDetails(root,mat,{levels,lite=false,gone}){
  const X=TOWER.x,Y=TOWER.y,mx=(X[0]+X.at(-1))/2,my=(Y[0]+Y.at(-1))/2,at=(x,y)=>[mx-x,y-my],[a,b,c,d]=LIFT_SHAFT;
  const inner=[],outer=[],deck=[];
@@ -105,7 +110,7 @@ export function createDetails(root,mat,{levels,lite=false,gone}){
   for(let i=0;i<p.count;i++){const u=p.getX(i)+.5,v=.5-p.getY(i),x=from+(to-from)*u,mid=(Math.floor(i/6)%N+.5)/N,fold=Math.sin(x*2.9)*.13+Math.sin(x*6.7+1)*.06+Math.sin(x*1.1)*.1;
    p.setXYZ(i,sx(x),.45-v*(6.4+Math.sin(x*.9)*.5+Math.sin(x*2.3)*.25),sz(edge)+side*(.42+fold*(.3+v)-(v<.13?1.1*(1-v/.13):0)));(mid>.34&&mid<.5?white:blue).toArray(col,i*3)}
   g.deleteAttribute('uv');g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g});
- const cover=new THREE.Mesh(mergeGeometries(sheets),mat.clone());cover.material.side=THREE.DoubleSide;cover.material.onBeforeCompile=mat.onBeforeCompile;cover.material.customProgramCacheKey=mat.customProgramCacheKey;
+ const cover=new THREE.Mesh(mergeGeometries(sheets),twin(mat));cover.material.side=THREE.DoubleSide;
  cover.castShadow=cover.receiveShadow=true;cover.frustumCulled=false;cover.renderOrder=-10;root.add(cover);
  // Pines of the street, only while the site stands: afterwards the planting of the project takes their place.
  const pines=new THREE.Group();root.add(pines);
