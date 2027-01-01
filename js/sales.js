@@ -88,9 +88,9 @@ export async function createSales({open3D}){
  let photoList;
  async function roomPhotos(t){
   photoList??=fetch('assets/plans/photos/index.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
-  const at=q=>/Гостиная/.test(q)?0:/Кухня/.test(q)?1:/Спальня|Кабинет/.test(q)?2:/Прихожая|Коридор|Кладовая|Гардероб/.test(q)?4:3,key=t.plan.match(/([^/]+)\.svg/)[1].replace('-06-','-07-16-');
+  const at=q=>/Гостиная/.test(q)?0:/Кухня|Столовая/.test(q)?1:/спальня|Кабинет|Терраса/i.test(q)?2:/Прихожая|Коридор|Кладовая|Гардероб/.test(q)?4:3,key=t.plan.match(/([^/]+)\.svg/)[1].replace('-06-','-07-16-');
   const list=t.list.map((q,i)=>[i+1,q[1],q[2],at(q[1])]).sort((a,b)=>a[3]-b[3]).map(([n,name,area])=>[n,`${tr(name)}, ${tr(num(area,2)+' м²')}`]);
-  list.splice(Math.min(4,list.length),0,[90,tr('Вид из окна, 12 этаж')]);if(t.floors[0]===17)list.find(q=>q[0]===90)[1]=tr('Вид из окна, 17 этаж');
+  list.splice(Math.min(5,list.length),0,[90,tr('Вид из окна, 12 этаж')]);if(t.floors[0]===17)list.find(q=>q[0]===90)[1]=tr('Вид из окна, 17 этаж');
   const have=(await photoList)[key]??[];   // assets/plans/photos/index.json: pictures that are ready to be shown
  return list.filter(([n])=>have.includes(n)).map(([n,label])=>[`assets/plans/photos/${key}_${String(n).padStart(2,'0')}.jpg`,label]);
  }
