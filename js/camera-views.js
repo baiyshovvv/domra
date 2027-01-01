@@ -21,19 +21,28 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
  let modelBox=null,activeView='front',transition=null,fittedAspect=0;
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  function setViewState(view){activeView=view;onViewChange(view)}
+ // «Терраса» is looked at from its open corner, between the south and the east: turned further, the towers stood in the way, and the camera
+ // could not come nearer than 40 m (owner, 2027-01-01). The limits hold while this view is on; anything that leads the camera elsewhere lifts them.
+ const LIMITS={terrace:{minDistance:15,maxDistance:80,minPolarAngle:.5,maxPolarAngle:1.36,minAzimuthAngle:-Math.PI+.04,maxAzimuthAngle:-Math.PI/2-.04}};
+ let free=null;
+ function limit(view){
+  if(free){Object.assign(controls,free);free=null}
+  const l=LIMITS[view];if(!l||view!==activeView)return;
+  free={};for(const k in l)free[k]=controls[k];Object.assign(controls,l);
+ }
  function finish(state){
   const t=transition;if(!t)return;
   transition=null;controls.enableDamping=true;
   onTransition(state);
-  if(state==='end')t.onDone?.();
+  if(state==='end'){limit(activeView);t.onDone?.()}
   t.resolve({status:state});
  }
- function cancel(){finish('cancel')}
+ function cancel(){limit(null);finish('cancel')}
 
  function fittedPose(view){
   if(!modelBox)return null;
   const size=modelBox.getSize(new THREE.Vector3()),target=modelBox.getCenter(new THREE.Vector3());
-  const angles={front:[1.5,Math.PI*1.235],courtyard:[1.05,Math.PI/4],terrace:[1.0,Math.PI*1.25]};
+  const angles={front:[1.5,Math.PI*1.235],courtyard:[1.05,Math.PI/4],terrace:[1.2,Math.PI*1.23]};
   if(!angles[view])return null;
   const [phi,theta]=angles[view];
   const direction=new THREE.Vector3().setFromSpherical(new THREE.Spherical(1,phi,theta));
@@ -46,7 +55,10 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
    distance=Math.max(distance,depth+Math.abs(p.dot(right))/(tanH*.86),depth+Math.abs(p.dot(up))/(tanV*.76));
   }
   if(view==='courtyard')return {target:new THREE.Vector3(target.x+9,4,target.z+11),phi,theta,distance:controls.minDistance};
-  if(view==='terrace')return {target:new THREE.Vector3((target.x+modelBox.min.x)/2,11,(target.z+modelBox.min.z)/2),phi,theta,distance:controls.minDistance};
+  if(view==='terrace'){   // the corner where both rows of pergolas meet; on an upright phone it lies in the middle, or the grey roof took half the picture
+   const narrow=camera.aspect<.75,back=narrow?2:4;
+   return {target:new THREE.Vector3(target.x-back,11.5,target.z-back),phi,theta,distance:narrow?42:camera.aspect>1.2?33:36};
+  }
   // Low, near eye level with the upper floors, from the terrace side: the podium garden between the towers (owner, 2026-12-22).
   // On wide screens the pair sits right of centre, which leaves the lower left corner for the title.
   if(camera.aspect>1.2)target.addScaledVector(right,-size.length()*.07);
@@ -128,7 +140,7 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
  }
  // The camera led from outside, frame by frame (js/scroll-tour.js).
  function drive(position,target){
-  if(transition)cancel();if(activeView!==null)setViewState(null);
+  if(transition)cancel();else limit(null);if(activeView!==null)setViewState(null);
   camera.position.copy(position);controls.target.copy(target);controls.update();
  }
  // step(k) follows the flight from 0 to 1 (the sunset in js/main.js).
@@ -147,7 +159,7 @@ export function createCameraViews(camera,controls,onViewChange=()=>{},onTransiti
  controls.domElement?.addEventListener('wheel',input,{passive:true});
  controls.domElement?.addEventListener('pointerdown',input,{passive:true});
  addEventListener('keydown',e=>{if(e.target?.closest?.('input,textarea,select,[contenteditable]'))return;input()});
- return {setModelBox(box){modelBox=box.clone()},select,refit,flyTo,drive,cancel,intro,update,fittedPose,
+ return {limit,setModelBox(box){modelBox=box.clone()},select,refit,flyTo,drive,cancel,intro,update,fittedPose,
   samplePath(from,to,n=80){const guard=pathHits(from,to,0);return Array.from({length:n+1},(_,i)=>sample(from,to,i/n,0,guard).position)},
   get activeView(){return activeView}};
 }

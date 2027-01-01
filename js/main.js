@@ -162,10 +162,10 @@ function prepareWalk(now=false){
  if(preparing)return preparing.done;
  if(now){setHour(home??currentHour);if(views.activeView==='front')views.select('front',false)}
  const job=preparing={done:null,restore:null},alive=()=>preparing===job,position=camera.position.clone(),target=controls.target.clone();
- coverPicture();daylight.apply(START_HOUR,currentDate);stage.hold(true);
+ views.limit(null);coverPicture();daylight.apply(START_HOUR,currentDate);stage.hold(true);
  job.restore=()=>{
   preparing=null;explorer.unstock();daylight.apply(currentHour,currentDate);
-  camera.position.copy(position);controls.target.copy(target);controls.update();camera.updateMatrixWorld();showIndoor(false);
+  camera.position.copy(position);controls.target.copy(target);views.limit(views.activeView);controls.update();camera.updateMatrixWorld();showIndoor(false);
   lastSunUpdate=performance.now();stage.hold(false);uncoverPicture();
  };
  const frame=()=>{stage.hold(false);stage.render();stage.hold(true)};

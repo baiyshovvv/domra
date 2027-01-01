@@ -59,6 +59,7 @@ export function createOutdoorWalk({stage,views,camera,controls,explorer,host,sce
   if(!PLACES[name]||name===place)return;
   const first=!place;if(first){onStart();if(explorer.state.state!=='off')explorer.close()}
   dissolve.run(()=>{
+   if(first)views.limit(null);
    if(first)saved={fov:camera.fov,near:camera.near,min:controls.minDistance,max:controls.maxDistance,minP:controls.minPolarAngle,maxP:controls.maxPolarAngle,zoom:controls.enableZoom,rot:controls.rotateSpeed};
    place=name;useMap(name);camera.near=.12;lens();stand(name);walker.enable(true);walker.pace=PLACES[name].pace||1.2;
   },500);

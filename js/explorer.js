@@ -768,6 +768,7 @@ export function createExplorer({camera,controls,renderer,views,group,host,buildi
  // The overview camera stops ~40 m from its target; a single apartment needs it closer, only while it is shown.
  let baseLimits=null;
  function apartmentLimits(on){
+  if(on)views.limit(null);
   if(on&&!baseLimits){baseLimits={min:controls.minDistance};controls.minDistance=6}
   else if(!on&&baseLimits){controls.minDistance=baseLimits.min;baseLimits=null}
  }
