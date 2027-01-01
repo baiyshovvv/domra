@@ -564,5 +564,8 @@
 "Этаж # из #": "Floor # of #",
 "Зажигаем окна…": "Lighting the windows…",
 "Только #D, без надписей": "3D only, no captions",
-"Вернуть надписи": "Bring the captions back"
+"Вернуть надписи": "Bring the captions back",
+"Наличие квартир — на": "Availability as of",
+"Наличие на #.#": "Availability as of #.#",
+"Окно квартиры на сайте: план с названиями комнат, площади и этаж": "The apartment window on the site: a plan with room names, areas and the floor"
 }

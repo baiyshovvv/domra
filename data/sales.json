@@ -2,7 +2,7 @@
  "_note": "Цены, рассрочка и статусы квартир для js/sales.js. Меняются только здесь. Источник — карточка комплекса на elitka.kg; застройщиком не подтверждено. Площади и планировки — листы АР (data/apartment-types.json).",
  "updated": "2026-06-27",
  "source": "elitka.kg",
- "pricePerM2": 2200,
+ "showPrices": false, "pricePerM2": 2200,
  "somPerUsd": 87.45,
  "installment": {"firstShare": 0.2, "months": 25},
  "history": [["2026-04", 2000], ["2026-05", 2000], ["2026-06", 2200]],

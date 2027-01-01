@@ -20,12 +20,15 @@ export async function createSales({open3D}){
  const types=[],flats=[];
  for(const v of T.variants)v.apartments.forEach((a,i)=>{
   const rooms=a.label[0],[,part]=a.id.split('-'),base={A1:'A-06',A2:'A-07-16',A3:'A-17',B1:'B-06',B2:'B-07-16',B3:'B-17'}[v.id];
-  const type={id:a.id,tower:v.tower,rooms,area:a.area,floors:v.floors,index:i,list:a.rooms,name:`${rooms}-комнатная «${a.label.match(/"(.)"/)?.[1]||''}»`,plan:`assets/plans/flats/${base}-${part}.svg`,priced:!S.onRequest.includes(rooms)};
+  const type={id:a.id,tower:v.tower,rooms,area:a.area,floors:v.floors,index:i,list:a.rooms,name:`${rooms}-комнатная «${a.label.match(/"(.)"/)?.[1]||''}»`,plan:`assets/plans/flats/${base}-${part}.svg`,priced:S.showPrices&&!S.onRequest.includes(rooms)};
   types.push(type);for(const f of v.floors){const id=`${v.tower}-${String(f).padStart(2,'0')}-${i+1}`;flats.push({id,type,floor:f,status:S.statuses[id]||S.defaultStatus})}
  });
  const price=t=>t.area*S.pricePerM2,som=v=>num(Math.round(v*S.somPerUsd))+' сом',date=S.updated.split('-').reverse().join('.');
  const block=t=>`Башня ${t.tower==='A'?'А':'Б'}`,floorsOf=t=>t.floors.length>1?`${t.floors[0]}–${t.floors.at(-1)} этажи`:`${t.floors[0]} этаж`;
  root.querySelectorAll('[data-updated]').forEach(e=>e.textContent=date);document.querySelectorAll('#prices [data-updated]').forEach(e=>e.textContent=date);
+
+ // Prices are hidden until the company confirms them (owner, 2027-01-01): `showPrices` in data/sales.json brings all of it back.
+ if(S.showPrices){$('#prices').hidden=false;$('[data-price]',root).hidden=false;$('[data-stock]',root).firstChild.data='Цены и наличие — на ';$('.gallery .eyebrow').textContent='07 / ПРОСТРАНСТВО ДЛЯ ЖИЗНИ'}
 
  // ── The window of one flat, also the request.
  const dialog=el('dialog','flat-dialog');dialog.setAttribute('aria-label','Квартира');document.body.append(dialog);
@@ -74,7 +77,7 @@ export async function createSales({open3D}){
    page.searchParams.set('flat',key);if(lang!=='ru')page.searchParams.set('lang',lang);
    const on=flat?[flat.floor]:t.floors,blob=await flatPdf({plan:t.plan,name:tr(t.name),area:tr(num(t.area,2)+' м²'),where:tr(where),status:flat?tr(STATUS[flat.status]):'',house:houseDrawing(t.tower,on),floorLines:[flat?tr(`${flat.floor} этаж`):tr(floorsOf(t)),tr(block(t)),tr('17 этажей')],
     price:tr(t.priced?usd(price(t)):'Цена по запросу'),som:t.priced?tr(som(price(t))):'',terms:t.priced?[[`Первый взнос, ${firstShare*100} %`,usd(price(t)*firstShare)],['Рассрочка',`${months} мес.`],['В месяц',usd(price(t)*(1-firstShare)/months)],['Цена за м²',usd(S.pricePerM2)]].map(q=>q.map(tr)):[],
-    labels:await planLabels(t.plan,t.list.map((q,i)=>[i+1,q[1],num(q[2],1)+' м²']),tr),rooms:t.list.map((q,i)=>[i+1,tr(q[1]),tr(num(q[2],2)+' м²')]),notes:[tr(`Цена и наличие на ${date}, источник: ${S.source}.`),tr('Не является публичной офертой, условия уточняйте у застройщика. Мебель на плане — дизайн-концепция.')],contact:S.contact.phone||S.contact.whatsapp,url:page.href,photos:await roomPhotos(t)},tr);
+    labels:await planLabels(t.plan,t.list.map((q,i)=>[i+1,q[1],num(q[2],1)+' м²']),tr),rooms:t.list.map((q,i)=>[i+1,tr(q[1]),tr(num(q[2],2)+' м²')]),notes:[tr(`${S.showPrices?'Цена и наличие':'Наличие'} на ${date}, источник: ${S.source}.`),tr('Не является публичной офертой, условия уточняйте у застройщика. Мебель на плане — дизайн-концепция.')],contact:S.contact.phone||S.contact.whatsapp,url:page.href,photos:await roomPhotos(t)},tr);
    const name=`DOMRA-${key}${flat?'':'-plan'}.pdf`,file=new File([blob],name,{type:'application/pdf'});stat('pdf-'+(flat?.id||t.id));
    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')save(blob,name)});else save(blob,name);
    button.textContent=label;
@@ -103,7 +106,7 @@ export async function createSales({open3D}){
   summary.textContent=list.length?`${num(Math.min(...areas),1)}–${num(Math.max(...areas),1)} м²${low.length?` · от ${usd(Math.min(...low))}`:''} · ${list.reduce((s,t)=>s+free(t),0)} свободных`:'Отметьте сердечком квартиры, которые понравились, — они соберутся здесь.';
   cards.replaceChildren(...list.map(t=>{
    const c=el('article','sale-card',`<button type="button" class="sale-like" aria-pressed="${liked.has(t.id)}" aria-label="В избранное">${HEART}</button><button type="button" class="sale-open"><span class="sale-plan"><img src="${t.plan}" loading="lazy" decoding="async" alt="Планировка: ${t.name}, ${num(t.area,1)} м²"></span>
-<span class="sale-name">${num(t.area,2)} м²</span><span class="sale-where">${block(t)}, ${floorsOf(t)}</span><span class="sale-price">${t.priced?usd(price(t)):'Цена по запросу'}</span><span class="sale-month">${t.priced?`от ${usd(price(t)*(1-firstShare)/months)} в месяц`:'Пентхаус с террасой'}</span></button>`);
+<span class="sale-name">${num(t.area,2)} м²</span><span class="sale-where">${block(t)}, ${floorsOf(t)}</span>${S.showPrices?`<span class="sale-price">${t.priced?usd(price(t)):'Цена по запросу'}</span>`:''}<span class="sale-month">${t.priced?`от ${usd(price(t)*(1-firstShare)/months)} в месяц`:t.rooms==='5'?'Пентхаус с террасой':''}</span></button>`);
    $('.sale-open',c).onclick=()=>showFlat(t);
    $('.sale-like',c).onclick=()=>{liked.has(t.id)?liked.delete(t.id):liked.add(t.id);try{localStorage.setItem(KEY,JSON.stringify([...liked]))}catch{}
     if(tab==='liked')showCards();else{$('.sale-like',c).setAttribute('aria-pressed',liked.has(t.id));$('[data-tab=liked] b',tabs).textContent=liked.size||''}};
@@ -123,6 +126,9 @@ export async function createSales({open3D}){
  $('.board-towers',root).addEventListener('click',e=>{const b=e.target.closest('[data-tower]');if(b){tower=b.dataset.tower;showBoard()}});showBoard();
  $('.board-legend',root).innerHTML=Object.entries(STATUS).map(([k,v])=>`<li data-status="${k}">${v}</li>`).join('');
 
+ if(S.showPrices)showMoney();
+ const asked=flats.find(f=>f.id===new URLSearchParams(location.search).get('flat'));if(asked)showFlat(asked.type,asked);   // the link of the PDF
+ function showMoney(){
  // ── Price of a square metre by months: one line, so no legend.
  const chart=$('.price-chart'),H=S.history.map(([m,v])=>({m,v,label:`${MONTHS[+m.slice(5)-1]} ${m.slice(0,4)}`})),now=H.at(-1),first=H[0];
  $('.price-now').innerHTML=`<div><dt>Сейчас за м²</dt><dd>${usd(S.pricePerM2)}</dd><small>${som(S.pricePerM2)}</small></div><div><dt>В среднем</dt><dd>${usd(H.reduce((s,h)=>s+h.v,0)/H.length)}</dd><small>за ${H.length} месяца</small></div><div><dt>С начала продаж</dt><dd>+${num((now.v/first.v-1)*100,1)} %</dd><small>+${usd(now.v-first.v)} за м²</small></div>`;
@@ -147,5 +153,5 @@ ${H.map((h,i)=>`<text x="${X(i)}" y="${HH-10}" text-anchor="${i===0?'start':i===
   $('[data-out=share]',calc).textContent=`${share.value} %`;$('[data-out=term]',calc).textContent=`${term.value} ${plural(+term.value)}`;
   $('.calc-result').innerHTML=`<p class="calc-month"><small>Платёж в месяц</small>${usd(rest)}<span>${som(rest)}</span></p><dl class="flat-terms"><div><dt>Стоимость</dt><dd>${usd(p)}</dd></div><div><dt>Первый взнос</dt><dd>${usd(f)}</dd></div><div><dt>Остаток</dt><dd>${usd(p-f)}</dd></div></dl>`}
  calc.addEventListener('input',count);count();$('.calc-open').onclick=()=>showFlat(types.find(q=>q.id===pick.value));
- const asked=flats.find(f=>f.id===new URLSearchParams(location.search).get('flat'));if(asked)showFlat(asked.type,asked);   // the link of the PDF
+ }
 }
